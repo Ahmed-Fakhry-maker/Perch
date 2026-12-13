@@ -1,6 +1,6 @@
 #include "local_calendar_window.h"
 #include "theme.h"
-#include "responsive_layout.h"
+#include "tool_panel.h"
 #include "message_dialog.h"
 #include "../domain/civil_calendar.h"
 #include "../domain/umm_al_qura.h"
@@ -20,10 +20,10 @@ const int firstAllowed=civil::gregorianDay({1971,1,1});
 const int lastAllowed=civil::gregorianDay({2999,12,31});
 }
 struct LocalCalendarWindow::Impl {
-    HWND window=nullptr,heading=nullptr,clock=nullptr,intro=nullptr,date=nullptr,time=nullptr,forceWindows=nullptr;
+    HWND window=nullptr,clock=nullptr,intro=nullptr,date=nullptr,time=nullptr,forceWindows=nullptr;
     HWND gregorianText=nullptr,hijriText=nullptr,dateLabel=nullptr,timeLabel=nullptr,note=nullptr;
     HWND today=nullptr,syncClock=nullptr,apply=nullptr,close=nullptr,monthTitle[2]{},kind[2]{},previous[2]{},next[2]{},cells[84]{};
-    HFONT normal=nullptr,title=nullptr,large=nullptr;
+    HFONT normal=nullptr,large=nullptr;
     HBRUSH canvas=nullptr;
     ui::Palette palette;
     HBRUSH surface=nullptr;
@@ -37,13 +37,13 @@ struct LocalCalendarWindow::Impl {
     ~Impl(){if(IsWindow(window))DestroyWindow(window);destroyFonts();if(canvas)DeleteObject(canvas);if(surface)DeleteObject(surface);}
     ui::ResponsiveLayout viewport;
     int px(int n)const{return MulDiv(n,dpi,96);}
-    void destroyFonts(){for(auto f:{normal,title,large})if(f)DeleteObject(f);normal=title=large=nullptr;}
+    void destroyFonts(){for(auto f:{normal,large})if(f)DeleteObject(f);normal=large=nullptr;}
     void fonts() {
         destroyFonts();
         auto font=[&](int size,int weight){return CreateFontW(-px(size),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");};
-        normal=font(14,FW_NORMAL);title=font(25,FW_SEMIBOLD);large=font(24,FW_SEMIBOLD);
+        normal=font(14,FW_NORMAL);large=font(24,FW_SEMIBOLD);
         for(HWND child=GetWindow(window,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))
-            SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(child==heading?title:child==clock?large:normal),TRUE);
+            SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(child==clock?large:normal),TRUE);
     }
     HWND label(const wchar_t* text,DWORD extra=0) {return CreateWindowExW(0,L"STATIC",text,WS_CHILD|WS_VISIBLE|extra,0,0,0,0,window,nullptr,nullptr,nullptr);}
     HWND button(const wchar_t* text,int id) {
@@ -69,7 +69,7 @@ struct LocalCalendarWindow::Impl {
     }
     void controls() {
         palette.update();canvas=CreateSolidBrush(palette.canvas);surface=CreateSolidBrush(palette.surface);
-        heading=label(L"Calendar");clock=label(L"",SS_RIGHT);
+        clock=label(L"",SS_RIGHT);
         forceWindows=button(L"Force sync Windows",ForceWindows);
         intro=label(L"");
         for(int panel=0;panel<2;++panel) {
@@ -98,9 +98,9 @@ struct LocalCalendarWindow::Impl {
         RECT r{};GetClientRect(window,&r);int width=MulDiv(r.right,96,dpi),content=width-48;
         stacked=width<740;
         bool narrow=width<520;
-        int introY=narrow?160:stacked?108:66;
+        int introY=narrow?96:50;
         int introHeight=ui::wrappedTextHeight(intro,dpi,content,44);
-        panelTop=std::max(narrow?212:stacked?164:116,introY+introHeight+8);
+        panelTop=introY+introHeight+8;
         secondPanelTop=panelTop+(stacked?316:0);
         int below=secondPanelTop+316;
         int gregorianHeight=ui::wrappedTextHeight(gregorianText,dpi,content,27);
@@ -110,12 +110,10 @@ struct LocalCalendarWindow::Impl {
         int noteHeight=ui::wrappedTextHeight(note,dpi,content,stacked?96:78);
         int height=viewport.begin(window,dpi,noteTop+noteHeight+(stacked?116:67));
         panelWidth=stacked?content:(content-24)/2;
-        place(heading,24,18,150,40);
         if(narrow) {
-            place(clock,24,64,content,40);place(forceWindows,24,112,content,36);
+            place(clock,24,4,content,40);place(forceWindows,24,50,content,36);
         } else {
-            place(forceWindows,184,18,188,36);
-            place(clock,stacked?24:width-320,stacked?62:18,stacked?content:296,40);
+            place(forceWindows,24,4,188,36);place(clock,224,4,content-200,40);
         }
         place(intro,24,introY,content,introHeight);
         for(int p=0;p<2;++p) {
@@ -179,7 +177,8 @@ struct LocalCalendarWindow::Impl {
         auto hijri=L"Hijri: "+ummalqura::description(selected);
         SetWindowTextW(gregorianText,greg.c_str());SetWindowTextW(hijriText,hijri.c_str());if(close)layout();
     }
-    void focusDay(int panel){for(int i=panel*42;i<panel*42+42;++i)if(cellDays[i]==selected){SetFocus(cells[i]);break;}}
+    HWND dayButton(int panel) const {for(int i=panel*42;i<panel*42+42;++i)if(cellDays[i]==selected)return cells[i];return date;}
+    void focusDay(int panel){SetFocus(dayButton(panel));}
     void tick() {
         auto reading=googleClock.read();auto seconds=reading.utcMilliseconds/1000;auto now=localTaskTime(seconds);
         auto text=formattedLocalTime(now);
@@ -229,8 +228,8 @@ struct LocalCalendarWindow::Impl {
         case SyncClock:googleClock.sync(ClockSync::Refresh);tick();break;
         case ForceWindows:googleClock.sync(ClockSync::ForceWindows);tick();break;
         case Apply:{civil::Date parsed{};if(!civil::parseISO(windowText(date),parsed)){SetFocus(date);throw std::invalid_argument("Enter a valid Gregorian date as YYYY-MM-DD, between 1971-01-01 and 2999-12-31.");}
-            select(civil::gregorianDay(parsed));auto value=selectedTime();taskTimeFromLocal(value);if(onApply)onApply(value);ShowWindow(window,SW_HIDE);break;}
-        case Close:ShowWindow(window,SW_HIDE);break;
+            select(civil::gregorianDay(parsed));auto value=selectedTime();taskTimeFromLocal(value);auto chosen=onApply;ui::closeTool(window);if(chosen)chosen(value);break;}
+        case Close:ui::closeTool(window);break;
         case PrevGregorian:case NextGregorian:case PrevHijri:case NextHijri:{
             followingToday=pendingNow=false;
             int p=id==PrevHijri||id==NextHijri?1:0;auto& month=months[p];month.month+=(id==PrevGregorian||id==PrevHijri)?-1:1;
@@ -251,9 +250,8 @@ struct LocalCalendarWindow::Impl {
     }
     LRESULT dispatch(UINT message,WPARAM w,LPARAM l) {
         switch(message) {
-        case WM_CREATE:controls();layout();return 0;
+        case WM_CREATE:dpi=ui::windowDpi(window);controls();layout();return 0;
         case WM_SIZE:if(close&&w!=SIZE_MINIMIZED)layout();return 0;
-        case WM_GETMINMAXINFO:ui::minimumClientSize(window,l,dpi,400,280);return 0;
         case WM_DPICHANGED:{dpi=HIWORD(w);fonts();auto r=reinterpret_cast<RECT*>(l);SetWindowPos(window,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);layout();return 0;}
         case WM_SHOWWINDOW:if(w){googleClock.sync();tick();if(!SetTimer(window,1,250,nullptr))throw std::runtime_error("Could not start the calendar clock.");}else KillTimer(window,1);return 0;
         case WM_TIMER:googleClock.sync();tick();return 0;
@@ -275,7 +273,7 @@ struct LocalCalendarWindow::Impl {
         case WM_CTLCOLORSTATIC:{auto dc=reinterpret_cast<HDC>(w);SetTextColor(dc,palette.text);SetBkColor(dc,palette.canvas);return reinterpret_cast<LRESULT>(canvas);}
         case WM_ERASEBKGND:{RECT r{};GetClientRect(window,&r);FillRect(reinterpret_cast<HDC>(w),&r,canvas);return 1;}
         case WM_SETTINGCHANGE:palette=ui::Palette{};palette.update();DeleteObject(canvas);canvas=CreateSolidBrush(palette.canvas);DeleteObject(surface);surface=CreateSolidBrush(palette.surface);RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);return 0;
-        case WM_CLOSE:ShowWindow(window,SW_HIDE);return 0;
+        case WM_CLOSE:ui::closeTool(window);return 0;
         case WM_DESTROY:KillTimer(window,1);return 0;
         case WM_NCDESTROY:SetWindowLongPtrW(window,GWLP_USERDATA,0);window=nullptr;return 0;
         }
@@ -290,27 +288,20 @@ struct LocalCalendarWindow::Impl {
 };
 LocalCalendarWindow::LocalCalendarWindow(GoogleClock& clock):impl_(new Impl(clock)){}
 LocalCalendarWindow::~LocalCalendarWindow()=default;
-void LocalCalendarWindow::show(HWND owner,SYSTEMTIME initial,std::function<void(SYSTEMTIME)> apply,bool useCurrentTime) {
-    if(!IsWindow(impl_->window)) {
-        auto instance=reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(owner,GWLP_HINSTANCE));
-        WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=Impl::procedure;wc.hInstance=instance;wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));wc.lpszClassName=L"Perch.LocalCalendar";
-        if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)throw std::runtime_error("Could not register the local calendar.");
-        impl_->dpi=ui::windowDpi(owner);
-        MONITORINFO monitor{};monitor.cbSize=sizeof(monitor);GetMonitorInfoW(MonitorFromWindow(owner,MONITOR_DEFAULTTONEAREST),&monitor);auto area=monitor.rcWork;
-        int width=std::min(impl_->px(840),static_cast<int>(area.right-area.left)),height=std::min(impl_->px(766),static_cast<int>(area.bottom-area.top));
-        if(!CreateWindowExW(WS_EX_CONTROLPARENT,wc.lpszClassName,L"Calendar - Perch",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_VSCROLL,area.left+(area.right-area.left-width)/2,area.top+(area.bottom-area.top-height)/2,width,height,owner,nullptr,instance,impl_.get()))throw std::runtime_error("Could not open the local calendar.");
-    }
+HWND LocalCalendarWindow::show(HWND parent,SYSTEMTIME initial,std::function<void(SYSTEMTIME)> apply,bool useCurrentTime) {
+    if(!IsWindow(impl_->window))ui::createTool(parent,L"Perch.LocalCalendar",L"Calendar",Impl::procedure,impl_.get());
     impl_->onApply=std::move(apply);impl_->updating=true;DateTime_SetSystemtime(impl_->time,GDT_VALID,&initial);impl_->updating=false;
     impl_->select(civil::gregorianDay({initial.wYear,initial.wMonth,initial.wDay}));
     impl_->pendingNow=impl_->followingToday=useCurrentTime;
-    ShowWindow(impl_->window,IsIconic(impl_->window)?SW_RESTORE:SW_SHOW);SetForegroundWindow(impl_->window);impl_->focusDay(0);
+    return impl_->dayButton(0);
 }
+HWND LocalCalendarWindow::handle() const {return impl_->window;}
 bool LocalCalendarWindow::translate(MSG& message) {
-    if(!impl_->window||(message.hwnd!=impl_->window&&!IsChild(impl_->window,message.hwnd)))return false;
+    if(!ui::belongsTo(impl_->window,message))return false;
     if(message.message==WM_KEYDOWN) {
-        if(message.wParam==VK_ESCAPE){ShowWindow(impl_->window,SW_HIDE);return true;}
+        if(message.wParam==VK_ESCAPE){ui::closeTool(impl_->window);return true;}
         if(message.wParam==VK_RETURN){HWND focused=GetFocus();wchar_t name[32]{};GetClassNameW(focused,name,32);if(std::wstring(name)==L"Button"){SendMessageW(focused,BM_CLICK,0,0);return true;}}
     }
-    return IsDialogMessageW(impl_->window,&message)!=FALSE;
+    return false;
 }
 }

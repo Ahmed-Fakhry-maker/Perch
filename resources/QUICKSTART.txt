@@ -1,25 +1,27 @@
-PERCH 1.2
+PERCH 2.0
 A quiet place for what's next.
 
 Open Perch.exe to start. Requires 64-bit Windows 10 (1607 or later) or Windows 11.
 
 THE NOTCH
-The notch sits at the top of your screen. Click the count to see your next three
-tasks, or + to add one. Click a circle to finish a task and a star to make it
-important. Press Esc or click elsewhere to collapse it. Right-click to hide it;
-Settings & data > Show notch brings it back.
+Everything happens in the notch at the top of your screen. There is no other window.
+Click the count to see your tasks, or + to add one. Click a circle to finish a task,
+a star to make it important, and its title to see and change every detail. Show more
+lists eight tasks instead of three. Press Esc or click elsewhere to collapse it.
+Right-click to hide it; the Perch icon near the clock opens it again.
 
 ALL FEATURES
 Click the four dots in the open notch, or press Ctrl+K. Choose a tile, or type to
 find any feature, setting or task, then press Enter. Try: dark, export, startup.
-Everything opens from here, even while the main window is closed. Click the list
-name to switch lists, and right-click a task to edit, delete or focus on it.
+Each tool opens inside the notch. Back or Esc returns. The pin keeps a tool open
+while you use other apps. Click the list name to switch lists.
 
 QUICK CAPTURE
 It understands English and Arabic:
     Meeting tomorrow at 3pm #important
 Check the suggestions and press Enter. Click a suggestion to remove it, or choose
-Keep original text. Reminders stay off until you choose Remind me.
+Keep original text. Details sets a repeat or another reminder time. Reminders stay
+off until you choose Remind me.
 Settings & data > Quick capture shortcut lets you capture from any app.
 
 FOCUS
@@ -28,16 +30,16 @@ Choose your minutes, then start. Perch waits for you between intervals and
 pauses when the computer sleeps.
 
 TASKS
-Type a task and press Enter. Choose Schedule to add a date, time, reminder or repeat.
-Use the circle, pencil, bin and star on a row to complete, edit, delete or mark it.
-Completing a repeating task moves it to its next date. The To-do lists dropdown
-switches between All tasks, Today & overdue, Upcoming, Important and Completed.
-Reminders appear as cards with Done, Snooze 10 min and Dismiss.
+Click a title, or + with nothing typed, to set the date, time, reminder, repeat and
+importance. Completing a repeating task moves it to its next date. Unsaved changes
+wait for you when the notch closes. The list name switches between All tasks, Today &
+overdue, Upcoming, Important and Completed. Reminders appear as cards with Done,
+Snooze 10 min and Dismiss.
 
 CLOSING AND EXITING
-Closing the window keeps Perch in the tray, so reminders, timers and the notch
-carry on. Exit Perch in the tray menu stops everything. Perch asks first when a
-timer or power schedule is active. Start with Windows is in the same menu.
+Reminders, timers and power schedules carry on while the notch is closed or hidden.
+Exit Perch, in the tray menu or all features, stops everything. Perch asks first when
+something is running or unsaved. Start with Windows is in Settings & data.
 
 PRAYER TIMES
 Choose Prayer times, type your city and select a match. Set the Adhan to play at
@@ -54,20 +56,19 @@ See GOOGLE_CALENDAR_SETUP.txt. Perch publishes scheduled tasks that have reminde
 It does not import changes made in Google Calendar.
 
 STOPWATCH
-Space starts and pauses, L records a lap, R resets, Ctrl+E exports. Hiding the
-window keeps it running. Exiting Perch ends it, so export results first.
+Space starts and pauses, L records a lap, R resets, Ctrl+E exports. It keeps running
+while the notch is closed. Exiting Perch ends it, so export results first.
 
 POWER SCHEDULE
-Schedules one shutdown or restart. Perch must stay running; closing its window is
+Schedules one shutdown or restart. Perch must stay running; closing the notch is
 fine. Apps are closed by force without another warning, so save your work. Cancel
-from the same window. Exiting Perch cancels the schedule.
+in the same place. Exiting Perch cancels the schedule.
 
-KEYBOARD
-Ctrl+N new task            Ctrl+F search             Ctrl+Shift+N quick capture
-Ctrl+K all features        Ctrl+Shift+T stopwatch    Ctrl+Z undo
-Ctrl+Shift+R reminder card
-F2 edit    Space complete    Ctrl+S important    Delete delete
-Ctrl+Left / Ctrl+Right previous / next page
+KEYBOARD (WHILE THE NOTCH IS OPEN)
+Ctrl+N new task            Ctrl+K find anything      Ctrl+Shift+N quick capture
+Ctrl+Z undo                Ctrl+Shift+T stopwatch    Ctrl+Shift+R reminder card
+Up / Down next task        F2 edit                   Space complete
+Ctrl+S important           Delete delete             Page Up / Page Down pages
 
 YOUR DATA
 Tasks stay on this computer in %LOCALAPPDATA%\Perch. The portable edition uses the
@@ -78,7 +79,7 @@ Perch also saves a copy once a day in the backups folder beside your tasks and k
 the last seven. If the task file is ever damaged, Perch offers to restore one.
 
 LIGHT AND DARK
-Perch follows Windows. Settings & data > Appearance lets you choose.
+Perch is dark by default. Settings & data > Theme offers light, or the same as Windows.
 
 PORTABLE EDITION
 Keep Perch.exe, perch.portable and the data folder together. Choose Exit Perch

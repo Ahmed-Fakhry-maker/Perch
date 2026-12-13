@@ -10,7 +10,9 @@ class PowerWindow {
 public:
     PowerWindow();
     ~PowerWindow();
-    void show(HWND owner);
+    // Creates the panel inside parent when needed. Returns the control that should have the keyboard.
+    HWND show(HWND parent);
+    HWND handle() const;
     bool translate(MSG& message);
     void cancelForExit();
     bool scheduled() const;

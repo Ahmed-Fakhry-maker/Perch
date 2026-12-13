@@ -1,6 +1,6 @@
 #include "calendar_window.h"
 #include "theme.h"
-#include "responsive_layout.h"
+#include "tool_panel.h"
 #include "message_dialog.h"
 #include "../infrastructure/calendar_json.h"
 #include <commdlg.h>
@@ -25,23 +25,20 @@ std::string readClientFile(const std::wstring& path) {
 }
 struct CalendarWindow::Impl {
     CalendarSyncService& service;
-    HWND window=nullptr,heading=nullptr,intro=nullptr,client=nullptr,status=nullptr,load=nullptr,connect=nullptr,enabled=nullptr,sync=nullptr,disconnect=nullptr,cancel=nullptr,help=nullptr,close=nullptr,note=nullptr;
-    HFONT normal=nullptr,title=nullptr;HBRUSH canvas=nullptr;ui::Palette palette;int dpi=96;
+    HWND window=nullptr,intro=nullptr,client=nullptr,status=nullptr,load=nullptr,connect=nullptr,enabled=nullptr,sync=nullptr,disconnect=nullptr,cancel=nullptr,help=nullptr,close=nullptr,note=nullptr;
+    HFONT normal=nullptr;HBRUSH canvas=nullptr;ui::Palette palette;int dpi=96;
     explicit Impl(CalendarSyncService& s):service(s){palette.update();}
-    ~Impl(){if(IsWindow(window))DestroyWindow(window);if(normal)DeleteObject(normal);if(title)DeleteObject(title);if(canvas)DeleteObject(canvas);}
+    ~Impl(){if(IsWindow(window))DestroyWindow(window);if(normal)DeleteObject(normal);if(canvas)DeleteObject(canvas);}
     ui::ResponsiveLayout viewport;
     int px(int n)const{return MulDiv(n,dpi,96);}
     void fonts() {
         if(normal)DeleteObject(normal);
-        if(title)DeleteObject(title);
         normal=CreateFontW(-px(14),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-        title=CreateFontW(-px(25),0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
-        for(HWND control:{heading,intro,client,status,load,connect,enabled,sync,disconnect,cancel,help,close,note})if(control)SendMessageW(control,WM_SETFONT,reinterpret_cast<WPARAM>(control==heading?title:normal),TRUE);
+        for(HWND control:{intro,client,status,load,connect,enabled,sync,disconnect,cancel,help,close,note})if(control)SendMessageW(control,WM_SETFONT,reinterpret_cast<WPARAM>(normal),TRUE);
     }
     HWND label(const wchar_t* text,DWORD extra=0) {return CreateWindowExW(0,L"STATIC",text,WS_CHILD|WS_VISIBLE|extra,0,0,0,0,window,nullptr,nullptr,nullptr);}
     HWND button(const wchar_t* text,int id) {return CreateWindowExW(0,L"BUTTON",text,WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,0,0,0,0,window,reinterpret_cast<HMENU>(id),nullptr,nullptr);}
     void controls() {
-        heading=label(L"Google Calendar");
         intro=label(L"Publish task reminders to a separate Perch calendar. Your task time becomes the event time; the reminder keeps its lead time.");
         client=label(L"",SS_ENDELLIPSIS);
         load=button(L"Load client file",Load);help=button(L"Setup help",Help);
@@ -52,13 +49,13 @@ struct CalendarWindow::Impl {
         note=label(L"Changes sync while Perch is running and online. Already published reminders can alert after you exit. Local reminders also stay enabled. Disconnect leaves published events in Calendar.");
         palette.update();canvas=CreateSolidBrush(palette.canvas);fonts();update();viewport.attach(window,[this]{layout();});
     }
-    void place(HWND control,int x,int y,int w,int h){viewport.place(control,x,y,w,h);}
+    void place(HWND control,int x,int y,int w,int h){viewport.place(control,x,y-58,w,h);}
     void layout() {
         RECT r{};GetClientRect(window,&r);int width=MulDiv(r.right,96,dpi),content=width-48;
         bool narrow=content<440;
         int noteHeight=ui::wrappedTextHeight(note,dpi,content,narrow?92:60);
-        int height=viewport.begin(window,dpi,(narrow?638:540)+noteHeight);
-        place(heading,24,22,content,36);place(intro,24,70,content,narrow?76:52);
+        int height=58+viewport.begin(window,dpi,(narrow?580:482)+noteHeight);
+        place(intro,24,70,content,narrow?76:52);
         int top=narrow?156:132;
         place(client,24,top,content,23);
         place(load,24,top+33,156,36);place(help,192,top+33,content-168,36);
@@ -87,7 +84,7 @@ struct CalendarWindow::Impl {
     void command(int id) {
         switch(id) {
         case Load: {
-            wchar_t path[32768]{};OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=window;dialog.lpstrFilter=L"Google OAuth client (*.json)\0*.json\0All files\0*.*\0";dialog.lpstrFile=path;dialog.nMaxFile=32768;dialog.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;dialog.lpstrTitle=L"Choose a Google Desktop OAuth client file";
+            wchar_t path[32768]{};OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=GetAncestor(window,GA_ROOT);dialog.lpstrFilter=L"Google OAuth client (*.json)\0*.json\0All files\0*.*\0";dialog.lpstrFile=path;dialog.nMaxFile=32768;dialog.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;dialog.lpstrTitle=L"Choose a Google Desktop OAuth client file";
             if(GetOpenFileNameW(&dialog)) {
                 auto client=googleDesktopClient(readClientFile(path));
                 service.repository().setCalendarClient(client.first,client.second);
@@ -98,7 +95,7 @@ struct CalendarWindow::Impl {
         case Disconnect:service.disconnect();break;
         case CancelConnect:service.cancelConnect();break;
         case Help:ShellExecuteW(window,L"open",L"https://developers.google.com/identity/protocols/oauth2/native-app",nullptr,nullptr,SW_SHOWNORMAL);break;
-        case Close:ShowWindow(window,SW_HIDE);break;
+        case Close:ui::closeTool(window);break;
         }
         update();
     }
@@ -106,7 +103,6 @@ struct CalendarWindow::Impl {
         switch(message) {
         case WM_CREATE:{dpi=ui::windowDpi(window);controls();layout();return 0;}
         case WM_SIZE:if(close&&w!=SIZE_MINIMIZED)layout();return 0;
-        case WM_GETMINMAXINFO:ui::minimumClientSize(window,l,dpi,400,280);return 0;
         case WM_DPICHANGED:{dpi=HIWORD(w);fonts();auto r=reinterpret_cast<RECT*>(l);SetWindowPos(window,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);layout();return 0;}
         case WM_SETTINGCHANGE:palette.update();DeleteObject(canvas);canvas=CreateSolidBrush(palette.canvas);RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);return 0;
         case WM_COMMAND:if(HIWORD(w)==BN_CLICKED)command(LOWORD(w));return 0;
@@ -116,7 +112,7 @@ struct CalendarWindow::Impl {
             if(item.itemState&ODS_FOCUS){RECT r=item.rcItem;InflateRect(&r,-px(4),-px(4));DrawFocusRect(item.hDC,&r);}return TRUE;}
         case WM_CTLCOLORSTATIC:case WM_CTLCOLOREDIT:{auto dc=reinterpret_cast<HDC>(w);SetTextColor(dc,palette.text);SetBkColor(dc,palette.canvas);return reinterpret_cast<LRESULT>(canvas);}
         case WM_ERASEBKGND:{RECT r{};GetClientRect(window,&r);FillRect(reinterpret_cast<HDC>(w),&r,canvas);return 1;}
-        case WM_CLOSE:ShowWindow(window,SW_HIDE);return 0;
+        case WM_CLOSE:ui::closeTool(window);return 0;
         case WM_NCDESTROY:SetWindowLongPtrW(window,GWLP_USERDATA,0);window=nullptr;return 0;
         }
         return DefWindowProcW(window,message,w,l);
@@ -131,21 +127,15 @@ struct CalendarWindow::Impl {
 };
 CalendarWindow::CalendarWindow(CalendarSyncService& s):impl_(new Impl(s)){}
 CalendarWindow::~CalendarWindow()=default;
-void CalendarWindow::show(HWND owner) {
-    if(!IsWindow(impl_->window)) {
-        HINSTANCE instance=reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(owner,GWLP_HINSTANCE));
-        WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=Impl::procedure;wc.hInstance=instance;wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));wc.lpszClassName=L"Perch.Calendar";
-        if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)throw std::runtime_error("Could not register the Calendar settings window.");
-        impl_->dpi=ui::windowDpi(owner);RECT area=ui::monitorWorkArea(owner);
-        int width=std::min(impl_->px(680),static_cast<int>(area.right-area.left)),height=std::min(impl_->px(680),static_cast<int>(area.bottom-area.top));
-        if(!CreateWindowExW(WS_EX_CONTROLPARENT,wc.lpszClassName,L"Google Calendar - Perch",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_VSCROLL,area.left+(area.right-area.left-width)/2,area.top+(area.bottom-area.top-height)/2,width,height,owner,nullptr,instance,impl_.get()))throw std::runtime_error("Could not open Calendar settings.");
-    }
-    impl_->update();ShowWindow(impl_->window,IsIconic(impl_->window)?SW_RESTORE:SW_SHOW);SetForegroundWindow(impl_->window);SetFocus(impl_->connect);
+HWND CalendarWindow::show(HWND parent) {
+    if(!IsWindow(impl_->window))ui::createTool(parent,L"Perch.Calendar",L"Google Calendar",Impl::procedure,impl_.get());
+    impl_->update();return IsWindowEnabled(impl_->connect)?impl_->connect:impl_->load;
 }
+HWND CalendarWindow::handle() const {return impl_->window;}
 void CalendarWindow::update(){impl_->update();}
 bool CalendarWindow::translate(MSG& message) {
-    if(!impl_->window||(message.hwnd!=impl_->window&&!IsChild(impl_->window,message.hwnd)))return false;
-    if(message.message==WM_KEYDOWN&&message.wParam==VK_ESCAPE){ShowWindow(impl_->window,SW_HIDE);return true;}
-    return IsDialogMessageW(impl_->window,&message)!=FALSE;
+    if(!ui::belongsTo(impl_->window,message))return false;
+    if(message.message==WM_KEYDOWN&&message.wParam==VK_ESCAPE){ui::closeTool(impl_->window);return true;}
+    return false;
 }
 }

@@ -1,6 +1,6 @@
 #include "prayer_window.h"
 #include "theme.h"
-#include "responsive_layout.h"
+#include "tool_panel.h"
 #include "message_dialog.h"
 #include "../platform/adhan_audio.h"
 #include "../platform/google_time.h"
@@ -55,10 +55,10 @@ struct PrayerWindow::Impl {
     prayer::CityClock zone;
     prayer::Schedule times;
     int day=0,highlight=-1,dpi=96;
-    bool editing=false;
+    bool editing=false,shown=false;
     std::vector<prayer::City> matches;
     std::wstring nextTitle,nextValue,countdown,labels[prayer::Count];
-    HWND window=nullptr,sidebar=nullptr,heading=nullptr,intro=nullptr,searchLabel=nullptr,search=nullptr;
+    HWND window=nullptr,intro=nullptr,searchLabel=nullptr,search=nullptr;
     HWND results=nullptr,empty=nullptr,methodLabel=nullptr,method=nullptr,schoolLabel=nullptr,school=nullptr;
     HWND apply=nullptr,cancel=nullptr,forget=nullptr,status=nullptr;
     HWND change=nullptr,city=nullptr,date=nullptr,banner=nullptr,rows[prayer::Count]{},note=nullptr;
@@ -75,9 +75,7 @@ struct PrayerWindow::Impl {
         if(surface)DeleteObject(surface);
     }
     void setSummary(const std::wstring& value) {
-        if(summary==value)return;
         summary=value;
-        setText(sidebar,L"Prayer times, "+summary);
     }
     void restore() {
         try {
@@ -120,7 +118,7 @@ struct PrayerWindow::Impl {
                 countdown.clear();
                 setSummary(L"Time unavailable");
             }
-            if(!window||editing||!IsWindowVisible(window))return;
+            if(!window||editing||!shown)return;
             auto dateText=L"Today, "+civil::longDate(civil::gregorianDate(day))+L"   \u00b7   "+hhmm(local)+L" local time   \u00b7   "+utcOffsetText(offset);
             bool relayout=windowText(city)!=choice.city.name||windowText(date)!=dateText;
             setText(city,choice.city.name);
@@ -137,7 +135,7 @@ struct PrayerWindow::Impl {
         } catch(const std::exception& e) {
             problem=fromUtf8(e.what());
             setSummary(L"Check location");
-            if(window&&!editing)setup();
+            if(window&&!editing&&shown)setup();
         }
     }
     void filter() {
@@ -159,7 +157,6 @@ struct PrayerWindow::Impl {
     }
     void mode(bool setupMode) {
         editing=setupMode;
-        setText(heading,editing?L"Where are you?":L"Prayer times");
         for(HWND c:{intro,searchLabel,search,results,methodLabel,method,schoolLabel,school,status,apply,cancel})
             ShowWindow(c,editing?SW_SHOWNA:SW_HIDE);
         ShowWindow(forget,editing&&choice.city.id?SW_SHOWNA:SW_HIDE);
@@ -208,7 +205,7 @@ struct PrayerWindow::Impl {
         if(id==Change){setup();return;}
         if(id==Cancel) {
             if(choice.city.id&&problem.empty())display();
-            else ShowWindow(window,SW_HIDE);
+            else ui::closeTool(window);
         }
         if(id==Forget) {
             prayer::savePreference(file,{});
@@ -245,7 +242,7 @@ struct PrayerWindow::Impl {
             DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");};
         normal=font(15,FW_NORMAL);title=font(26,FW_SEMIBOLD);bold=font(16,FW_SEMIBOLD);smallFont=font(13,FW_NORMAL);
         for(HWND c=GetWindow(window,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT)) {
-            HFONT f=c==heading?title:c==city?bold:c==note||c==date||c==status||c==intro?smallFont:normal;
+            HFONT f=c==city?bold:c==note||c==date||c==status||c==intro?smallFont:normal;
             SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(f),TRUE);
         }
         SendMessageW(results,LB_SETITEMHEIGHT,0,px(26));
@@ -260,7 +257,6 @@ struct PrayerWindow::Impl {
     void controls() {
         auto label=[&](const wchar_t* value){return control(L"STATIC",value,0,SS_LEFT);};
         auto button=[&](const wchar_t* value,int id){return control(L"BUTTON",value,id,WS_TABSTOP|BS_OWNERDRAW);};
-        heading=control(L"STATIC",L"Prayer times",0,WS_VISIBLE);
         intro=label(L"Choose a city for local prayer times. Your choice is saved offline.");
         searchLabel=label(L"&City or town");
         search=control(L"EDIT",L"",SearchCity,WS_TABSTOP|ES_AUTOHSCROLL,WS_EX_CLIENTEDGE);
@@ -284,7 +280,7 @@ struct PrayerWindow::Impl {
         banner=control(L"STATIC",L"",Banner,SS_OWNERDRAW);
         for(int i=0;i<prayer::Count;++i)rows[i]=control(L"STATIC",L"",FirstRow+i,SS_OWNERDRAW);
         note=label(L"");
-        reminderLabel=label(L"Adhan reminder (works with window closed)");
+        reminderLabel=label(L"Adhan reminder (works while the notch is closed)");
         reminder=control(L"COMBOBOX",L"",Reminder,WS_TABSTOP|CBS_DROPDOWNLIST);
         for(auto text:reminderNames)SendMessageW(reminder,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(text));
         preview=button(L"Preview Adhan",Preview);
@@ -295,19 +291,18 @@ struct PrayerWindow::Impl {
         int w=MulDiv(client.right,96,dpi);
         int width=std::min(w-48,620),x=(w-width)/2;
         bool narrow=width<440;
-        int cityHeight=ui::wrappedTextHeight(city,dpi,width,24),dateHeight=ui::wrappedTextHeight(date,dpi,width,23);
-        int bannerTop=78+cityHeight+dateHeight,rowsTop=bannerTop+97;
+        int textWidth=width-162,cityHeight=ui::wrappedTextHeight(city,dpi,textWidth,24),dateHeight=ui::wrappedTextHeight(date,dpi,textWidth,23);
+        int bannerTop=std::max(58,22+cityHeight+dateHeight),rowsTop=bannerTop+97;
         int noteHeight=ui::wrappedTextHeight(note,dpi,width,49);
-        int h=viewport.begin(window,dpi,editing?(narrow?760:640):std::max(680,rowsTop+noteHeight+104+prayer::Count*52));
+        int h=viewport.begin(window,dpi,editing?(narrow?714:594):rowsTop+noteHeight+104+prayer::Count*46);
         auto place=[&](HWND c,int left,int y,int size,int height) {
             viewport.place(c,x+left,y,size,height);
         };
-        place(heading,0,17,width-158,40);
         if(editing) {
-            place(intro,0,62,width,38);
-            place(searchLabel,0,103,width,22);place(search,0,131,width,31);
+            place(intro,0,8,width,38);
+            place(searchLabel,0,49,width,22);place(search,0,77,width,31);
             int footer=narrow?h-330:h-196;
-            place(results,0,168,width,footer-180);place(empty,0,168,width,footer-180);
+            place(results,0,114,width,footer-126);place(empty,0,114,width,footer-126);
             if(narrow) {
                 place(methodLabel,0,footer,width,22);place(method,0,footer+28,width,220);
                 place(schoolLabel,0,footer+66,width,22);place(school,0,footer+94,width,100);
@@ -320,8 +315,8 @@ struct PrayerWindow::Impl {
                 place(forget,0,h-64,140,40);place(cancel,width-270,h-64,90,40);place(apply,width-168,h-64,168,40);
             }
         } else {
-            place(change,width-150,17,150,37);
-            place(city,0,63,width,cityHeight);place(date,0,66+cityHeight,width,dateHeight);
+            place(change,width-150,8,150,37);
+            place(city,0,6,textWidth,cityHeight);place(date,0,9+cityHeight,textWidth,dateHeight);
             place(banner,0,bannerTop,width,84);
             int step=std::min(66,(h-rowsTop-noteHeight-104)/prayer::Count);
             for(int i=0;i<prayer::Count;++i)place(rows[i],0,rowsTop+i*step,width,step-4);
@@ -369,13 +364,13 @@ struct PrayerWindow::Impl {
     }
     LRESULT dispatch(UINT message,WPARAM w,LPARAM l) {
         switch(message) {
-        case WM_CREATE:controls();return 0;
-        case WM_SIZE:if(note&&!IsIconic(window))layout();return 0;
-        case WM_GETMINMAXINFO:ui::minimumClientSize(window,l,dpi,400,280);return 0;
+        case WM_CREATE:dpi=ui::windowDpi(window);controls();return 0;
+        case WM_SIZE:if(note)layout();return 0;
         case WM_DPICHANGED:{
             dpi=HIWORD(w);fonts();auto r=reinterpret_cast<RECT*>(l);
             SetWindowPos(window,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);
             layout();return 0;}
+        case WM_SHOWWINDOW:shown=w!=0;if(shown)tick();return 0;
         case WM_THEMECHANGED:case WM_SETTINGCHANGE:theme();return 0;
         case WM_COMMAND:
             if(LOWORD(w)==Reminder&&HIWORD(w)==CBN_SELCHANGE) {
@@ -396,14 +391,14 @@ struct PrayerWindow::Impl {
         case WM_DRAWITEM:draw(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
         case WM_CTLCOLORSTATIC:{
             auto c=reinterpret_cast<HWND>(l);auto dc=reinterpret_cast<HDC>(w);
-            SetTextColor(dc,c==status?palette.danger:c==heading||c==city?palette.text:palette.muted);
+            SetTextColor(dc,c==status?palette.danger:c==city?palette.text:palette.muted);
             SetBkColor(dc,palette.canvas);return reinterpret_cast<LRESULT>(canvas);}
         case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:{
             auto dc=reinterpret_cast<HDC>(w);SetTextColor(dc,palette.text);SetBkColor(dc,palette.surface);
             return reinterpret_cast<LRESULT>(surface);}
         case WM_ERASEBKGND:{
             RECT r{};GetClientRect(window,&r);FillRect(reinterpret_cast<HDC>(w),&r,canvas);return 1;}
-        case WM_CLOSE:ShowWindow(window,SW_HIDE);return 0;
+        case WM_CLOSE:ui::closeTool(window);return 0;
         case WM_NCDESTROY:SetWindowLongPtrW(window,GWLP_USERDATA,0);window=nullptr;return 0;
         }
         return DefWindowProcW(window,message,w,l);
@@ -425,7 +420,7 @@ struct PrayerWindow::Impl {
 
 PrayerWindow::PrayerWindow(GoogleClock& clock,const std::wstring& directory):impl_(new Impl(clock,directory)){}
 PrayerWindow::~PrayerWindow()=default;
-void PrayerWindow::attach(HWND button){impl_->sidebar=button;impl_->restore();}
+void PrayerWindow::restore(){impl_->restore();}
 void PrayerWindow::tick(){impl_->tick();}
 bool PrayerWindow::due(PrayerAlert& alert){return impl_->due(alert);}
 bool PrayerWindow::playAdhan(){return impl_->audio.play(impl_->recording);}
@@ -434,41 +429,24 @@ void PrayerWindow::acknowledge(const PrayerAlert& alert){impl_->acknowledge(aler
 const std::wstring& PrayerWindow::summary()const{return impl_->summary;}
 bool PrayerWindow::remindersEnabled()const{return impl_->choice.city.id&&impl_->choice.reminderMinutes!=0;}
 bool PrayerWindow::remindersConfigured()const{return impl_->choice.city.id&&impl_->problem.empty()&&!impl_->countdown.empty();}
-void PrayerWindow::show(HWND owner) {
-    if(!impl_->window) {
-        auto instance=reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(owner,GWLP_HINSTANCE));
-        WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=Impl::procedure;wc.hInstance=instance;
-        wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));
-        wc.lpszClassName=L"Perch.PrayerTimes";
-        if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)
-            throw std::runtime_error("Could not register the prayer times window.");
-        impl_->dpi=ui::windowDpi(owner);
-        MONITORINFO monitor{};monitor.cbSize=sizeof(monitor);
-        GetMonitorInfoW(MonitorFromWindow(owner,MONITOR_DEFAULTTONEAREST),&monitor);
-        auto r=monitor.rcWork;
-        int width=std::min(impl_->px(564),static_cast<int>(r.right-r.left));
-        int height=std::min(impl_->px(700),static_cast<int>(r.bottom-r.top));
-        if(!CreateWindowExW(WS_EX_CONTROLPARENT,wc.lpszClassName,L"Prayer times - Perch",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_VSCROLL,
-            r.left+(r.right-r.left-width)/2,r.top+(r.bottom-r.top-height)/2,width,height,owner,nullptr,instance,impl_.get()))
-            throw std::runtime_error("Could not open prayer times.");
-    }
-    bool visible=IsWindowVisible(impl_->window);
-    ShowWindow(impl_->window,IsIconic(impl_->window)?SW_RESTORE:SW_SHOW);
-    SetForegroundWindow(impl_->window);
-    if(!visible) {
+HWND PrayerWindow::show(HWND parent) {
+    if(!IsWindow(impl_->window))ui::createTool(parent,L"Perch.PrayerTimes",L"Prayer times",Impl::procedure,impl_.get());
+    if(!impl_->shown) {
         if(impl_->choice.city.id&&impl_->problem.empty())impl_->display();
         else impl_->setup();
     }
+    return impl_->editing?impl_->search:impl_->change;
 }
+HWND PrayerWindow::handle() const {return impl_->window;}
 bool PrayerWindow::translate(MSG& message) {
     auto window=impl_->window;
-    if(!window||(message.hwnd!=window&&!IsChild(window,message.hwnd)))return false;
+    if(!ui::belongsTo(window,message))return false;
     if(message.message==WM_KEYDOWN) {
         HWND focus=GetFocus();
-        if((focus==impl_->method||focus==impl_->school||focus==impl_->reminder)&&SendMessageW(focus,CB_GETDROPPEDSTATE,0,0))return false;
+        if(ui::droppedDown(focus))return false;
         if(message.wParam==VK_ESCAPE) {
             if(impl_->editing)impl_->command(Cancel);
-            else ShowWindow(window,SW_HIDE);
+            else ui::closeTool(window);
             return true;
         }
         if(message.wParam==VK_DOWN&&focus==impl_->search&&!impl_->matches.empty()){SetFocus(impl_->results);return true;}
@@ -480,6 +458,6 @@ bool PrayerWindow::translate(MSG& message) {
             }
         }
     }
-    return IsDialogMessageW(window,&message)!=FALSE;
+    return false;
 }
 }

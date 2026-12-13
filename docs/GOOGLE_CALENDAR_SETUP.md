@@ -1,6 +1,6 @@
 # Perch: Google Calendar setup
 
-For Perch 1.2 on Windows 10 version 1607 or later, or Windows 11.
+For Perch 2.0 on Windows 10 version 1607 or later, or Windows 11.
 Google setup steps checked against official documentation on 6 December 2026.
 Console labels may change; use the official links below if a menu moves.
 
@@ -82,7 +82,7 @@ Official instructions: [Desktop OAuth](https://developers.google.com/identity/pr
 
 ## 5. Connect your account in Perch
 
-1. Open **Perch.exe > Google Calendar** in the sidebar.
+1. Open the notch, click the four dots and choose **Google**.
 2. Choose **Load client file** and select the Desktop JSON.
 3. Choose **Connect Google**. Your default browser opens Google sign-in.
 4. Select your intended account and review/allow the requested permissions.
@@ -107,7 +107,7 @@ app owner's verification work described below.
 2. Check its date and choose a time at least 15 minutes in the future.
 3. Choose **5 minutes before** and save with **Add task**.
 4. Keep Perch open and online until its row shows **Calendar: Synced**.
-   **Sync now** is available in the Google Calendar window when publishing is on.
+   **Sync now** is available in the Google Calendar panel when publishing is on.
 5. Open [Google Calendar](https://calendar.google.com/) with the same account.
    Under **My calendars**, enable **Perch** and open the task's date.
 6. Open the event and confirm the title, start time, calendar, and

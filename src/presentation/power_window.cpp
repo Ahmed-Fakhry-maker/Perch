@@ -2,7 +2,7 @@
 #include "../platform/power_control.h"
 #include "../platform/task_time.h"
 #include "theme.h"
-#include "responsive_layout.h"
+#include "tool_panel.h"
 #include <commctrl.h>
 #include <algorithm>
 
@@ -13,10 +13,10 @@
 namespace dayapp {
 namespace { enum { Action=801, Date, Time, Schedule, CancelSchedule }; }
 struct PowerWindow::Impl {
-    HWND window=nullptr, heading=nullptr, intro=nullptr, actionLabel=nullptr, action=nullptr;
+    HWND window=nullptr, intro=nullptr, actionLabel=nullptr, action=nullptr;
     HWND dateLabel=nullptr, date=nullptr, timeLabel=nullptr, time=nullptr;
     HWND scheduleButton=nullptr, cancelButton=nullptr, status=nullptr, hint=nullptr;
-    HFONT normal=nullptr, title=nullptr, smallFont=nullptr;
+    HFONT normal=nullptr, smallFont=nullptr;
     HBRUSH canvas=nullptr, surface=nullptr;
     ui::Palette palette;
     WindowsPowerGateway gateway;
@@ -26,7 +26,7 @@ struct PowerWindow::Impl {
     std::wstring statusValue=L"No power action scheduled.";
     ~Impl() {
         if(IsWindow(window))DestroyWindow(window);
-        for(HFONT font:{normal,title,smallFont})if(font)DeleteObject(font);
+        for(HFONT font:{normal,smallFont})if(font)DeleteObject(font);
         if(canvas)DeleteObject(canvas);
         if(surface)DeleteObject(surface);
     }
@@ -39,13 +39,12 @@ struct PowerWindow::Impl {
         return result;
     }
     void fonts() {
-        for(HFONT font:{normal,title,smallFont})if(font)DeleteObject(font);
+        for(HFONT font:{normal,smallFont})if(font)DeleteObject(font);
         auto make=[&](int size,int weight) { return CreateFontW(-px(size),0,0,0,weight,FALSE,FALSE,FALSE,
             DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI"); };
-        normal=make(15,FW_NORMAL);title=make(29,FW_SEMIBOLD);smallFont=make(13,FW_NORMAL);
+        normal=make(15,FW_NORMAL);smallFont=make(13,FW_NORMAL);
         for(HWND c:{intro,actionLabel,action,dateLabel,date,timeLabel,time,scheduleButton,cancelButton,status})
             SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(normal),TRUE);
-        SendMessageW(heading,WM_SETFONT,reinterpret_cast<WPARAM>(title),TRUE);
         SendMessageW(hint,WM_SETFONT,reinterpret_cast<WPARAM>(smallFont),TRUE);
     }
     void theme() {
@@ -56,7 +55,6 @@ struct PowerWindow::Impl {
         RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
     }
     void controls() {
-        heading=control(L"STATIC",L"Power schedule",0);
         intro=control(L"STATIC",L"Choose when this computer shuts down or restarts.",0);
         actionLabel=control(L"STATIC",L"&Action",0);
         action=control(L"COMBOBOX",L"Power action",Action,WS_TABSTOP|CBS_DROPDOWNLIST);
@@ -76,8 +74,8 @@ struct PowerWindow::Impl {
         scheduleButton=control(L"BUTTON",L"Schedule shutdown",Schedule,WS_TABSTOP|BS_OWNERDRAW);
         cancelButton=control(L"BUTTON",L"Cancel schedule",CancelSchedule,WS_TABSTOP|BS_OWNERDRAW);
         status=control(L"STATIC",statusValue.c_str(),0);
-        hint=control(L"STATIC",L"Windows local time. Perch must stay running; closing it to the tray is fine.\r\n"
-            L"Hiding this window keeps the schedule. Exiting Perch cancels it.\r\n"
+        hint=control(L"STATIC",L"Windows local time. Perch must stay running; closing the notch is fine.\r\n"
+            L"Exiting Perch cancels the schedule.\r\n"
             L"Missed times are skipped. Save your work before the chosen time.\r\n"
             L"Applications close forcibly at the chosen time, without a warning.",0);
         fonts();theme();update();viewport.attach(window,[this]{layout();});
@@ -86,9 +84,9 @@ struct PowerWindow::Impl {
         RECT r{};GetClientRect(window,&r);int w=MulDiv(r.right,96,dpi),content=w-48;
         bool narrow=content<460;
         int hintHeight=ui::wrappedTextHeight(hint,dpi,content,narrow?122:94);
-        viewport.begin(window,dpi,(narrow?590:462)+hintHeight+16);
-        auto place=[&](HWND c,int x,int y,int width,int height) { viewport.place(c,x,y,width,height); };
-        place(heading,24,24,content,42);place(intro,24,78,content,48);
+        viewport.begin(window,dpi,(narrow?524:396)+hintHeight+16);
+        auto place=[&](HWND c,int x,int y,int width,int height) { viewport.place(c,x,y-66,width,height); };
+        place(intro,24,78,content,48);
         place(actionLabel,24,140,content,22);place(action,24,168,content,180);
         int dateWidth=narrow?content:(content-20)*3/5;
         place(dateLabel,24,222,dateWidth,22);place(date,24,250,dateWidth,32);
@@ -163,9 +161,8 @@ struct PowerWindow::Impl {
     }
     LRESULT dispatch(UINT message,WPARAM w,LPARAM l) {
         switch(message) {
-        case WM_CREATE:controls();layout();return 0;
+        case WM_CREATE:dpi=ui::windowDpi(window);controls();layout();return 0;
         case WM_SIZE:if(hint&&w!=SIZE_MINIMIZED)layout();return 0;
-        case WM_GETMINMAXINFO:ui::minimumClientSize(window,l,dpi,400,280);return 0;
         case WM_DPICHANGED:{dpi=HIWORD(w);fonts();auto r=reinterpret_cast<RECT*>(l);SetWindowPos(window,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);layout();return 0;}
         case WM_SETTINGCHANGE:case WM_THEMECHANGED:theme();return 0;
         case WM_COMMAND:
@@ -178,11 +175,11 @@ struct PowerWindow::Impl {
             return TRUE;
         case WM_DRAWITEM:drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
         case WM_CTLCOLORSTATIC:{auto dc=reinterpret_cast<HDC>(w);auto c=reinterpret_cast<HWND>(l);
-            SetTextColor(dc,c==status&&error?palette.danger:c==heading||c==status?palette.text:palette.muted);
+            SetTextColor(dc,c==status&&error?palette.danger:c==status?palette.text:palette.muted);
             SetBkColor(dc,palette.canvas);return reinterpret_cast<LRESULT>(canvas);}
         case WM_CTLCOLORLISTBOX:{auto dc=reinterpret_cast<HDC>(w);SetTextColor(dc,palette.text);SetBkColor(dc,palette.surface);return reinterpret_cast<LRESULT>(surface);}
         case WM_ERASEBKGND:{RECT r{};GetClientRect(window,&r);FillRect(reinterpret_cast<HDC>(w),&r,canvas);return 1;}
-        case WM_CLOSE:ShowWindow(window,SW_HIDE);return 0;
+        case WM_CLOSE:ui::closeTool(window);return 0;
         case WM_DESTROY:KillTimer(window,1);return 0;
         case WM_NCDESTROY:SetWindowLongPtrW(window,GWLP_USERDATA,0);window=nullptr;return 0;
         }
@@ -202,28 +199,16 @@ struct PowerWindow::Impl {
 };
 PowerWindow::PowerWindow():impl_(new Impl){}
 PowerWindow::~PowerWindow()=default;
-void PowerWindow::show(HWND owner) {
-    if(!IsWindow(impl_->window)) {
-        auto instance=reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(owner,GWLP_HINSTANCE));
-        WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=Impl::procedure;wc.hInstance=instance;
-        wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));wc.lpszClassName=L"Perch.PowerSchedule";
-        if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)throw std::runtime_error("Could not register the power scheduler.");
-        impl_->dpi=ui::windowDpi(owner);
-        RECT work=ui::monitorWorkArea(owner);
-        int width=std::min(impl_->px(640),static_cast<int>(work.right-work.left));
-        int height=std::min(impl_->px(600),static_cast<int>(work.bottom-work.top));
-        if(!CreateWindowExW(WS_EX_CONTROLPARENT,wc.lpszClassName,L"Power schedule - Perch",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_VSCROLL,
-            work.left+(work.right-work.left-width)/2,work.top+(work.bottom-work.top-height)/2,width,height,nullptr,nullptr,instance,impl_.get()))
-            throw std::runtime_error("Could not open the power scheduler.");
-    }
-    ShowWindow(impl_->window,IsIconic(impl_->window)?SW_RESTORE:SW_SHOW);
-    impl_->update();SetForegroundWindow(impl_->window);SetFocus(impl_->schedule.active()?impl_->cancelButton:impl_->action);
+HWND PowerWindow::show(HWND parent) {
+    if(!IsWindow(impl_->window))ui::createTool(parent,L"Perch.PowerSchedule",L"Power schedule",Impl::procedure,impl_.get());
+    impl_->update();return impl_->schedule.active()?impl_->cancelButton:impl_->action;
 }
+HWND PowerWindow::handle() const {return impl_->window;}
 bool PowerWindow::translate(MSG& message) {
     HWND window=impl_->window;
-    if(!window||(message.hwnd!=window&&!IsChild(window,message.hwnd)))return false;
-    if(message.message==WM_KEYDOWN&&message.wParam==VK_ESCAPE) { ShowWindow(window,SW_HIDE);return true; }
-    return IsDialogMessageW(window,&message)!=FALSE;
+    if(!ui::belongsTo(window,message))return false;
+    if(message.message==WM_KEYDOWN&&message.wParam==VK_ESCAPE&&!ui::droppedDown(GetFocus())) { ui::closeTool(window);return true; }
+    return false;
 }
 void PowerWindow::cancelForExit() { if(impl_->schedule.active())impl_->cancel(); }
 bool PowerWindow::scheduled() const {return impl_->schedule.active();}

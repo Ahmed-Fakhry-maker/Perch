@@ -11,7 +11,9 @@ class LocalCalendarWindow {
 public:
     explicit LocalCalendarWindow(GoogleClock& clock);
     ~LocalCalendarWindow();
-    void show(HWND owner,SYSTEMTIME initial,std::function<void(SYSTEMTIME)> apply,bool useCurrentTime=false);
+    // Creates the panel inside parent when needed. Returns the control that should have the keyboard.
+    HWND show(HWND parent,SYSTEMTIME initial,std::function<void(SYSTEMTIME)> apply,bool useCurrentTime=false);
+    HWND handle() const;
     bool translate(MSG& message);
 };
 }

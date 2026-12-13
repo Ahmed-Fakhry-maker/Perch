@@ -179,6 +179,9 @@ int main() {
             tasks.remove(scheduled.id);
             expect(repository.dueReminders(due+10000,1).empty(), "Deleted task cannot notify");
             tasks.undo(); expect(repository.get(scheduled.id).reminderMinutes==15, "Undo deletion restores schedule");
+            {Task before=repository.get(scheduled.id);tasks.edit(scheduled.id,NewTask(L"All at once",due+60,15,!before.starred));
+            Task after=repository.get(scheduled.id);expect(after.starred!=before.starred&&after.dueAt==due+60&&after.title==L"All at once","Every field changes in one edit");
+            tasks.undo();after=repository.get(scheduled.id);expect(after.starred==before.starred&&after.dueAt==before.dueAt&&after.title==before.title,"One undo restores every field");}
             tasks.edit(scheduled.id,L"No reminder",due,-1);
             expect(repository.dueReminders(due+10000,1).empty(), "Task time can be retained with reminders off");
             tasks.edit(scheduled.id,L"No time",0,-1);

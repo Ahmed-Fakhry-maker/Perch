@@ -64,6 +64,6 @@ public:
         return added;
     }
     void remove(){if(added)Shell_NotifyIconW(NIM_DELETE,&icon);added=false;}
-    void shellRestarted(){added=false;}
+    void shellRestarted(){remove();} // adding an icon that somehow survived would fail
 };
 }

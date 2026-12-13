@@ -4,11 +4,13 @@
 
 ![The open notch](images/notch.png)
 
+**Since Perch 2.0 the notch is the whole app.** There is no workspace window. Where the plan below says a workspace or an existing window opens, the notch now opens it inside itself: the task editor for details, the stopwatch, calendar, prayer times, power schedule and Google Calendar as panels with a Back button, and messages as a sheet. **Show more** lists eight tasks, search lists every match, and a pin keeps a tool open beside other apps. [Architecture](ARCHITECTURE.md#notch-and-reminder-cards) explains how.
+
 What differs from the plan:
 
-- Closing the workspace keeps the notch, reminders, focus and power schedule running. There is no Adhan-only mode.
+- Closing the notch keeps reminders, focus and the power schedule running. There is no Adhan-only mode.
 - Click a suggestion to remove it. Change it by editing the text.
-- **Show notch** is in the **Settings & data** menu and is remembered.
+- **Keep the notch on screen** is in the **Settings & data** menu and is remembered. When it is off, the tray icon opens the notch.
 - The notch and reminder cards can appear together, because cards no longer block.
 
 ## One short interaction
@@ -78,13 +80,13 @@ Offer an optional, configurable **Ctrl+Alt+N** global shortcut while the workspa
 
 ### 4. All features
 
-Every feature is one click or two away in the notch, even while the workspace is closed.
+Every feature is one click or two away in the notch.
 
 - **Open it** from the four dots in the task view, **Ctrl+K** or the right-click menu. Twelve tiles cover the main tools.
 - **Search** features, settings and tasks together. Match the start of any word, in English or Arabic. Complete words come before partial ones, and names before related words. Show the current state, such as **On** or **Scheduled**, on the row.
-- **Change settings in place.** Theme, shortcut and on/off choices keep the notch open. A tool with its own window opens it and collapses the notch.
+- **Change settings in place.** Theme, shortcut and on/off choices keep the notch open. A tool opens inside it, with Back.
 - **Work with lists.** The list name switches between the five lists, with paging and reopening. Collapsing returns to the usual list, so the resting notch never changes meaning.
-- **Say what happened.** When the workspace is out of sight, a card reports the result, such as where a backup was saved.
+- **Say what happened.** A line in the open notch reports the result, such as where a backup was saved. If the notch has closed, a card does.
 - **Keyboard:** Down enters the tiles or results, arrow keys move, Enter opens, and Esc clears the search, then returns to the tasks, then collapses.
 
 ## Shape, color and movement

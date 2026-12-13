@@ -18,7 +18,8 @@ class MainWindow {
 public:
     MainWindow(SqliteRepository& repository, std::wstring dataDirectory, std::unique_ptr<CalendarGateway> gateway, AppOptions options = {});
     ~MainWindow();
-    HWND create(HINSTANCE instance, int showCommand);
+    // Starts Perch behind the notch. In the background it waits closed; otherwise the notch opens.
+    HWND create(HINSTANCE instance, bool background);
     bool translate(MSG& message);
 };
 }

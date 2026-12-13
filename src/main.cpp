@@ -71,7 +71,7 @@ BOOL CALLBACK findExistingWindow(HWND window,LPARAM parameter) {
 }
 }
 
-int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int showCommand) {
+int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int) {
     // The one-shot elevated operation never opens the task database or starts the UI.
     if(std::string(arguments)=="--sync-windows-clock") {
         try {return static_cast<int>(dayapp::runClockHelper());}
@@ -120,12 +120,12 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int showCommand)
             app.installed=!options.explicitDirectory&&!options.portable;
             app.synchronizeClock=true;
             dayapp::MainWindow application(repository,directory,std::unique_ptr<dayapp::CalendarGateway>(new dayapp::GoogleCalendarGateway),app);
-            HWND window=application.create(instance,options.background?SW_HIDE:showCommand);
+            HWND window=application.create(instance,options.background);
             if(!SetPropW(window,name.c_str(),reinterpret_cast<HANDLE>(1)))throw std::runtime_error("Could not enable reopening Perch from its shortcut.");
             MSG message{};BOOL next;
             while((next=GetMessageW(&message,nullptr,0,0))>0){
                 if(application.translate(message))continue;
-                if(!IsDialogMessageW(window,&message)){TranslateMessage(&message);DispatchMessageW(&message);}
+                TranslateMessage(&message);DispatchMessageW(&message);
             }
             if(next==-1)result=1;
             if(IsWindow(window))RemovePropW(window,name.c_str());

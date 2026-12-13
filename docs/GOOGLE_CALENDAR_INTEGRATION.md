@@ -49,7 +49,7 @@ worker result -> WM_APP+41 -> UI-thread acknowledgement
 
 Connection settings show the first pending error even when its task has been deleted, so failed remote cleanup remains discoverable and retryable. Task-row status remains visible after a schedule is cleared.
 
-SQLite remains on the UI thread. The worker never receives a database handle. It is created only when needed and sleeps on Windows events when idle. One job/result slot and one operation are in flight. Status is cached with the current 128-row UI page; drawing/accessibility callbacks perform no database I/O.
+SQLite remains on the UI thread. The worker never receives a database handle. It is created only when needed and sleeps on Windows events when idle. One job/result slot and one operation are in flight. Status is read when a task is opened in the editor; drawing performs no database I/O.
 
 ## Three-table durable state
 

@@ -15,7 +15,6 @@ struct NotchFeature {
     std::wstring words;  // other words people may type, in English and Arabic
     std::wstring state;  // shown at the end of the row, such as On or the current choice
     std::wstring tile;   // short label; features with one are shown before anything is typed
-    bool stays = false;  // the notch remains open
 };
 // Every typed word must start a word of the name or its other words. Name matches come first.
 inline std::vector<NotchFeature> matchFeatures(const std::vector<NotchFeature>& features, const std::wstring& text, std::size_t limit) {

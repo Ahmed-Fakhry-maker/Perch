@@ -16,7 +16,7 @@ class PrayerWindow {
 public:
     PrayerWindow(GoogleClock& clock,const std::wstring& directory);
     ~PrayerWindow();
-    void attach(HWND button);
+    void restore(); // reads the saved city and starts the summary
     void tick();
     // The next alert to show now. It stays due until acknowledged.
     bool due(PrayerAlert& alert);
@@ -24,7 +24,9 @@ public:
     // Plays adhan.mp3 from the data folder when present, otherwise the built-in recording.
     bool playAdhan();
     void stopAdhan();
-    void show(HWND owner);
+    // Creates the panel inside parent when needed. Returns the control that should have the keyboard.
+    HWND show(HWND parent);
+    HWND handle() const;
     bool translate(MSG& message);
     const std::wstring& summary() const;
     bool remindersEnabled() const;

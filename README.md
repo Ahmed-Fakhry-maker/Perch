@@ -1,6 +1,6 @@
 # Perch
 
-**A quiet place for what's next.** Perch is a small, offline task manager for Windows with a notch at the top of your screen. Capture a task from any app, see what is due and reach every feature without opening the full window.
+**A quiet place for what's next.** Perch is a small, offline task manager for Windows with a notch at the top of your screen. Capture a task from any app, see what is due and do everything else in the same place. There is no other window.
 
 ![The open notch with a running focus session, a stopwatch and three tasks](docs/images/notch.png)
 
@@ -26,18 +26,22 @@ For a USB drive, use `dist\Perch-Portable-Windows.zip`. It keeps everything in a
 | Click the four dots or press **Ctrl+K** | All features |
 | Click the list name | Switch to Today, Upcoming, Important or Completed |
 | Use the arrows below the tasks, the wheel or **Page Down** | More tasks |
-| Right-click a task | Start focus, edit, delete or open it |
-| Right-click elsewhere | All features, open the workspace or hide the notch |
+| Click **Show more** | Eight tasks instead of three. Perch remembers your choice |
+| Click a task's title | Open it with every detail |
+| Right-click a task | Start focus, edit, complete, mark important or delete it |
+| Right-click elsewhere | New task, all features or hide the notch |
 
 Collapsed, it never shows a task title. It shows one thing at a time, in this order: the last minute before a scheduled shutdown, a task due within five minutes, a finished task, focus or break, a running stopwatch, a scheduled shutdown, then your open count or next prayer.
 
 ### All features
 
-The first screen has twelve tiles: today's tasks, focus, stopwatch, calendar, prayer times, power schedule, Google Calendar, the workspace, theme, backup, settings and help. Everything works while the workspace is closed.
+The first screen has twelve tiles: today's tasks, focus, stopwatch, calendar, prayer times, power schedule, Google Calendar, new task, theme, backup, settings and help.
 
 ![All features in the notch](docs/images/features.png)
 
-Start typing to find anything else, such as `dark`, `export`, `startup` or the name of a task, in English or Arabic. Press **Enter** to open the first result, or use the arrow keys.
+Start typing to find anything else, such as `dark`, `export`, `startup` or the name of a task, in English or Arabic. Press **Enter** to open the first result, or use the arrow keys. When more tasks match than fit, the last line lists them all.
+
+Each tool opens inside the notch, which grows to fit it. **Back** or **Esc** returns to where you were. Clicking another app closes the notch; click it again within two minutes to return to the same tool. The pin keeps a tool open while you work elsewhere.
 
 ### Quick capture
 
@@ -51,7 +55,7 @@ Type naturally in English or Arabic, check the suggestions, then press Enter.
 | `اجتماع غدًا الساعة ٣ مساءً #مهم` | اجتماع, tomorrow at 15:00, important |
 | `Pick up coffee beans` | Exactly that |
 
-Click a suggestion to remove it and put its words back. **Keep original text** saves the sentence as typed. Reminders are off until you choose **Remind me**. Perch asks before adding a task you already have.
+Click a suggestion to remove it and put its words back. **Keep original text** saves the sentence as typed. Reminders are off until you choose **Remind me**. Choose **Details** for a repeat or another reminder time. Perch asks before adding a task you already have.
 
 To capture from any app, choose a shortcut under **Settings & data > Quick capture shortcut**. It is off by default.
 
@@ -61,27 +65,30 @@ Click the clock in the notch, or right-click a task and choose **Start focus**. 
 
 ## Tasks
 
-- Click **Schedule** to give a task a date, time, reminder and repeat: daily, weekdays, weekly or monthly. Completing a repeating task moves it to its next date.
-- Switch between **All tasks**, **Today & overdue**, **Upcoming**, **Important** and **Completed**.
+![A task open in the notch with its date, time, reminder and repeat](docs/images/editor.png)
+
+- Click a task's title, or **+** with nothing typed, to set its date, time, reminder, repeat and importance. Completing a repeating task moves it to its next date.
+- Unsaved changes are kept when the notch closes, and it opens on them next time. Perch warns before you leave without saving.
+- Switch between **All tasks**, **Today & overdue**, **Upcoming**, **Important** and **Completed** from the list name.
 - Reminders appear as small cards with **Done**, **Snooze 10 min** and **Dismiss**. They never take over your keyboard or block each other.
-- Click a row's circle, pencil, bin or star to complete, edit, delete or mark it important.
-- **Ctrl+Z** undoes the last change, from either the notch or the window.
+- **Ctrl+Z** undoes the last change.
 
-![The Perch workspace with a list of tasks](docs/images/workspace.png)
+Perch is dark by default. Choose **Theme** in all features for light, or to follow Windows.
 
-Perch follows your Windows light or dark setting. To choose one yourself, open **Settings & data > Appearance**.
+![The same task in the light theme](docs/images/editor-light.png)
 
-![The same workspace in dark mode](docs/images/workspace-dark.png)
+These shortcuts work while the notch is open:
 
 | Shortcut | Action |
 | --- | --- |
-| Ctrl+N / Ctrl+F | New task / search |
-| Ctrl+K | All features in the notch |
-| Ctrl+Shift+N | Quick capture in the notch |
+| Ctrl+N | New task with every detail |
+| Ctrl+K or Ctrl+F | Find any feature, setting or task |
+| Ctrl+Shift+N | Quick capture |
 | Ctrl+Shift+R | Go to the first reminder card |
 | Ctrl+Shift+T | Stopwatch |
-| F2, Space, Ctrl+S, Delete | Edit, complete, star, delete the selected task |
-| Ctrl+Left / Ctrl+Right | Previous / next page of 128 tasks |
+| Up / Down, Page Up / Page Down | Move between tasks and pages |
+| F2, Space, Ctrl+S, Delete | Edit, complete, star, delete the chosen task |
+| Ctrl+Enter while typing | Open the text with every detail |
 
 ## Also included
 
@@ -93,7 +100,7 @@ Perch follows your Windows light or dark setting. To choose one yourself, open *
 
 ## Closing and exiting
 
-Closing the window keeps Perch running in the tray, so reminders, timers and the notch carry on. **Exit Perch** in the tray or the settings menu stops everything, and asks first when a timer or power schedule is active. Turn on **Start with Windows** in the same menu if you want reminders after every sign-in.
+Reminders, timers and power schedules carry on while the notch is closed or hidden. If you hide the notch, the Perch icon near the clock opens it again. **Exit Perch** in the tray menu or all features stops everything, and asks first when something is running or unsaved. Turn on **Start with Windows** in the same menu if you want reminders after every sign-in.
 
 ## Your data
 

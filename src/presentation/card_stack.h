@@ -6,7 +6,7 @@
 
 namespace dayapp {
 // Small notification cards in the bottom corner. They never take focus and never block
-// each other, the workspace, or a later alert.
+// each other, the notch, or a later alert.
 struct Card {
     std::wstring key;       // one card per key
     std::wstring heading, title, body;

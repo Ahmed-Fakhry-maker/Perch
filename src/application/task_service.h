@@ -30,13 +30,18 @@ public:
         edit(id, title, task.dueAt, task.reminderMinutes, task.repeat);
     }
     void edit(TaskId id, const std::wstring& title, std::int64_t dueAt, int reminderMinutes, int repeat = RepeatNone) {
-        validateSchedule(dueAt, reminderMinutes);
-        validateRepeat(dueAt, repeat);
+        edit(id, NewTask(title, dueAt, reminderMinutes, repository_.get(id).starred, repeat));
+    }
+    // Every field is one change, so one Undo restores them all.
+    void edit(TaskId id, const NewTask& value) {
+        validateSchedule(value.dueAt, value.reminderMinutes);
+        validateRepeat(value.dueAt, value.repeat);
         Task before = repository_.get(id), after = before;
-        after.title = validatedTitle(title);
-        after.dueAt = dueAt;
-        after.reminderMinutes = reminderMinutes;
-        after.repeat = repeat;
+        after.title = validatedTitle(value.title);
+        after.dueAt = value.dueAt;
+        after.reminderMinutes = value.reminderMinutes;
+        after.repeat = value.repeat;
+        after.starred = value.starred;
         after.reminderDeliveredAt = after.snoozeUntil = 0; // Used only when the schedule changed.
         repository_.update(after);
         previous_ = before;

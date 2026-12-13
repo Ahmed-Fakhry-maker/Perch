@@ -41,11 +41,15 @@ inline void minimumClientSize(HWND window, LPARAM value, int dpi, int width, int
         std::min(bounds.bottom - bounds.top, work.bottom - work.top)};
 }
 
+// A panel inside the notch tells it the height its content needs, so the notch can fit around it.
+constexpr UINT toolFitMessage = WM_APP + 91;
+constexpr const wchar_t* toolFitProperty = L"Perch.Fit";
+
 // Layout coordinates stay in DIPs. Only placement and scroll-to-focus convert to pixels.
 class ResponsiveLayout {
     HWND window_ = nullptr;
     std::function<void()> relayout_;
-    int dpi_ = 96, offset_ = 0, limit_ = 0, page_ = 0, wheel_ = 0;
+    int dpi_ = 96, offset_ = 0, limit_ = 0, page_ = 0, wheel_ = 0, fit_ = 0;
     static constexpr UINT widthChanged = WM_APP + 0x3A1;
     static bool isClass(HWND child, const wchar_t* expected) {
         wchar_t name[40]{}; GetClassNameW(child, name, 40); return !_wcsicmp(name, expected);
@@ -108,6 +112,23 @@ class ResponsiveLayout {
         DrawTextW(dc, hint, -1, &text, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
         SelectObject(dc, old); EndPaint(edit, &state); return true;
     }
+    // Drop-down lists look like the other fields: quiet, rounded, with one chevron.
+    static bool paintCombo(HWND combo) {
+        Palette palette; palette.update();
+        if (palette.highContrast || (GetWindowLongPtrW(combo, GWL_STYLE) & 3) != CBS_DROPDOWNLIST) return false;
+        PAINTSTRUCT state{}; HDC target = BeginPaint(combo, &state); RECT r{}; GetClientRect(combo, &r);
+        {
+            Buffered buffer(target, r); HDC dc = buffer.dc(); float unit = windowDpi(combo) / 96.f;
+            bool enabled = IsWindowEnabled(combo) != 0, focused = GetFocus() == combo;
+            fill(dc, r, palette.canvas);
+            rounded(dc, r, 8 * unit, enabled ? palette.surface : palette.disabledSurface, focused ? palette.accent : palette.line);
+            if (focused) outlined(dc, r, 8 * unit, palette.accent, std::max(2.f, 2 * unit));
+            RECT text = r; text.left += static_cast<int>(10 * unit); text.right -= static_cast<int>(28 * unit);
+            label(dc, windowText(combo), text, reinterpret_cast<HFONT>(SendMessageW(combo, WM_GETFONT, 0, 0)), enabled ? palette.text : palette.muted);
+            icon(dc, Icon::Chevron, r.right - 23 * unit, (r.bottom - 13 * unit) / 2, 13 * unit, palette.muted);
+        }
+        EndPaint(combo, &state); return true;
+    }
     static void themeChild(HWND child) {
         Palette palette; palette.update();
         if (isClass(child, WC_COMBOBOXW) || isClass(child, WC_EDITW)) {
@@ -132,6 +153,7 @@ class ResponsiveLayout {
         auto self = reinterpret_cast<ResponsiveLayout*>(data);
         if (message == WM_PAINT && dateField(child) && paintDate(child)) return 0;
         if (message == WM_PAINT && isClass(child, WC_EDITW) && paintHint(child)) return 0;
+        if (message == WM_PAINT && isClass(child, WC_COMBOBOXW) && paintCombo(child)) return 0;
         if (message == WM_NOTIFY && reinterpret_cast<NMHDR*>(l)->code == NM_CUSTOMDRAW && reinterpret_cast<NMHDR*>(l)->hwndFrom == ListView_GetHeader(child)) {
             // Windows keeps dark text on dark column titles.
             Palette palette; palette.update(); auto draw = reinterpret_cast<NMCUSTOMDRAW*>(l);
@@ -140,6 +162,9 @@ class ResponsiveLayout {
         }
         LRESULT result = DefSubclassProc(child, message, w, l);
         if (message == WM_SETFOCUS) self->ensureVisible(child);
+        // Windows draws the closed list directly in these cases.
+        if ((message == WM_SETFOCUS || message == WM_KILLFOCUS || message == CB_SETCURSEL || message == WM_ENABLE || message == WM_LBUTTONUP || message == WM_MOUSEMOVE || message == WM_MOUSELEAVE || message == WM_COMMAND || message == WM_KEYDOWN) && isClass(child, WC_COMBOBOXW))
+            InvalidateRect(child, nullptr, FALSE);
         if (message == WM_NCDESTROY) RemoveWindowSubclass(child, childProcedure, 42);
         return result;
     }
@@ -185,6 +210,11 @@ public:
     }
     int begin(HWND window, int dpi, int minimumHeight) {
         dpi_ = dpi;
+        if (fit_ != minimumHeight && GetWindowLongPtrW(window, GWL_STYLE) & WS_CHILD) {
+            fit_ = minimumHeight;
+            SetPropW(window, toolFitProperty, reinterpret_cast<HANDLE>(static_cast<INT_PTR>(fit_)));
+            PostMessageW(GetParent(window), toolFitMessage, 0, reinterpret_cast<LPARAM>(window));
+        }
         RECT client{}; GetClientRect(window, &client);
         page_ = MulDiv(client.bottom, 96, dpi);
         int height = std::max(page_, minimumHeight);

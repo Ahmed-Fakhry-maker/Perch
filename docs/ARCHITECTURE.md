@@ -12,7 +12,10 @@ Rust/Slint was the initial candidate. Native Win32 was selected after inspecting
 main.cpp: composition and application lifetime
     |
     +-- presentation/MainWindow --> application/TaskService --> TaskRepository
-    |           |                                           ^
+    |     (never shown)                                     ^
+    |           |                                           |
+    |           +-- NotchWindow: the whole interface        |
+    |           |       +-- tool panels and TaskEditor      |
     |           +-------------- read queries ---------------|
     |                                                       |
     +-- infrastructure/SqliteRepository ---------------- implements
@@ -30,7 +33,7 @@ Perch normally runs in one process. Manual Windows clock sync can briefly start 
 - `domain/`: task values and title validation. No Windows UI or SQL.
 - `application/`: repository interface and task use cases. A bounded, one-step undo record captures the previous task only after successful writes.
 - `infrastructure/`: SQLite C ABI loader, RAII statements, schema migrations, parameterized queries, ordered pages, aggregate counts, and transactional initialization.
-- `presentation/`: native input fields, accessible buttons, owner-drawn task rows, focus, responsive layout, high-DPI fonts, and feedback. `theme.h` shares semantic palette tokens and drawing primitives across windows; `message_dialog.cpp` presents themed native messages and confirmations. It uses application services for writes and the repository interface for reads.
+- `presentation/`: the notch, its tool panels, the task editor, reminder cards and themed messages, built from native controls. `theme.h` shares palette tokens and drawing primitives; `message_dialog.cpp` presents confirmations as a sheet below the notch. It uses application services for writes and the repository interface for reads.
 - `platform/` and `main.cpp`: local data location, settings, tray icon, startup entry, portable mode and an instance guard per data path.
 
 ## Data model and persistence
@@ -53,11 +56,11 @@ Future schema changes must add explicit, transactional `user_version` migrations
 
 ## Keeping memory bounded
 
-- SQL reads are capped at 256 rows by the repository interface; the UI requests 128.
-- The native list also contains at most 128 rows. This bounds allocations inside the OS accessibility provider, which exceeded the target when it enumerated a 10,001-row owner-data list during stress testing.
-- All current-page rows are fetched before updating the control. Painting and accessibility callbacks do not perform database I/O.
+- SQL reads are capped at 256 rows by the repository interface. The notch asks for one page of at most eight, so memory does not grow with the number of tasks.
+- Rows are read before the view changes. Painting performs no database I/O.
+- A tool panel is created the first time it opens and kept, so its state survives while the notch is closed.
 - The SQLite page-cache target is 512 KiB. SQLite can use additional memory for statements and sorting; the process-level measurement is the actual acceptance criterion.
-- Undo holds one task. Search and task input have fixed length limits. Fonts and the row-height image list are recreated only on DPI changes and released after use.
+- Undo holds one task. Search and task input have fixed length limits. Fonts are recreated only on DPI changes and released after use.
 - The app uses direct native painting, small generated geometric assets, and system fonts. Windows are painted through a temporary bitmap. Only the notch keeps its surface between frames, at most the size of the open shape.
 
 Do not trim the working set to manufacture a low RAM reading. Record both private committed memory and total lifetime peak working set. Repeat memory verification after feature additions and dependency/toolchain changes.
@@ -72,11 +75,11 @@ Keep reads synchronous only while their measured latency remains appropriate for
 
 ## Stopwatch
 
-`domain/stopwatch.h` owns elapsed time, pause/resume, and bounded lap/split history. Callers supply monotonic milliseconds; calendar changes cannot affect timing. `presentation/stopwatch_window.cpp` resolves the Windows 64-bit uptime clock, including sleep, and owns a modeless native window, keyboard handling, clipboard/CSV export, and lap statistics. Its display timer only repaints; elapsed time is calculated from clock samples, so delayed messages do not accumulate drift. Pausing stops display updates and excludes the paused interval. Laps are capped at 1,000 and exposed to Windows in pages of 128. Hiding the window retains the session; exiting the app releases it. No database migration or task writes are involved.
+`domain/stopwatch.h` owns elapsed time, pause/resume, and bounded lap/split history. Callers supply monotonic milliseconds; calendar changes cannot affect timing. `presentation/stopwatch_window.cpp` resolves the Windows 64-bit uptime clock, including sleep, and owns a panel in the notch, keyboard handling, clipboard/CSV export, and lap statistics. Its display timer only repaints; elapsed time is calculated from clock samples, so delayed messages do not accumulate drift. Pausing stops display updates and excludes the paused interval. Laps are capped at 1,000 and exposed to Windows in pages of 128. Closing the notch retains the session; exiting the app releases it. No database migration or task writes are involved.
 
 ## Automatic Windows clock correction
 
-The main window owns one `GoogleClock` with Windows correction enabled and shares it with the local calendar. A lightweight timer starts a bounded network worker at startup and every five minutes, with immediate checks after resume, system-time changes, or Sync Google. Neither minimizing Perch nor closing Calendar stops this check. Failed network attempts retry after one minute. Default `GoogleClock` instances, including the live test probe, only read time.
+The main window owns one `GoogleClock` with Windows correction enabled and shares it with the local calendar. A lightweight timer starts a bounded network worker at startup and every five minutes, with immediate checks after resume, system-time changes, or Sync Google. Closing the notch does not stop this check. Failed network attempts retry after one minute. Default `GoogleClock` instances, including the live test probe, only read time.
 
 After a successful network sample, `platform/google_time.cpp` compares the current Windows UTC time with the sample advanced by monotonic elapsed milliseconds. `correctComputerClock` ignores unsynchronized, failed, in-progress, stale (over ten seconds), and out-of-range samples. Automatic checks and Sync Google ignore NTP drift below two seconds and HTTPS drift below five seconds. The production setter converts UTC milliseconds to `SYSTEMTIME` and calls `SetSystemTime`, preserving the time zone. Automatic corrections over five minutes also need a Google HTTPS response that agrees within ten seconds, because NTP is unauthenticated. `WM_TIMECHANGE` handling rearms reminders.
 
@@ -84,7 +87,7 @@ Only the Calendar button requests `ClockSync::ForceWindows`. It skips the drift 
 
 ## Prayer times
 
-The sidebar, prayer window and prayer reminders share the main clock's one-second timer. The selected city determines the local Gregorian day independently of the task calendar and Windows display time zone. The window caches three solar days and compares UTC instants, including an Isha that crosses midnight and the following Fajr. It recalculates at the city's date change or when preferences change. `application/prayer_reminder.h` selects undelivered prayers within the chosen lead window and skips prayers already started. The lead setting and per-prayer delivery watermarks persist in prayer.ini. There is no additional worker or background service.
+The notch, the prayer panel and prayer reminders share the main clock's one-second timer. The selected city determines the local Gregorian day independently of the task calendar and Windows display time zone. The window caches three solar days and compares UTC instants, including an Isha that crosses midnight and the following Fajr. It recalculates at the city's date change or when preferences change. `application/prayer_reminder.h` selects undelivered prayers within the chosen lead window and skips prayers already started. The lead setting and per-prayer delivery watermarks persist in prayer.ini. There is no additional worker or background service.
 
 `platform/adhan_audio.h` plays `adhan.mp3` from the data folder when it exists, otherwise the embedded recording, through Windows MCI. The timetable offers Off, at prayer time, or 5, 10, 15 or 30 minutes before. A failed playback keeps the card. The embedded recording and its CC0 dedication are listed in `resources/THIRD_PARTY_NOTICES.txt`.
 
@@ -96,15 +99,19 @@ The city picker scans an embedded [GeoNames](https://www.geonames.org/export/) e
 
 `application/notch_presenter.h` turns a snapshot of the app into the one activity to show. `application/focus_timer.h` owns intervals on a monotonic clock. `domain/quick_capture.h` parses capture text. All three are free of windows and covered by `tests/feature_tests.cpp`.
 
-`presentation/notch_window.cpp` draws the shape in a layered window and places native controls in a second window above it. `MainWindow` implements its `NotchHost` interface, so both surfaces share one `TaskService` and one Undo. `presentation/card_stack.cpp` shows reminders without activating them.
+`presentation/notch_window.cpp` draws the shape in a layered window and places native controls in a second window above it. `MainWindow` is a hidden top-level window. It implements the `NotchHost` interface and owns the `TaskService`, the one Undo, every timer and the tray icon, so they outlive any open view. `presentation/card_stack.cpp` shows reminders without activating them.
 
-`MainWindow::notchFeatures` is the one list of what the app can do. The notch draws its tiles and answers its search from that list, and `notchRun` carries out a choice with the same commands as the workspace and tray. To make a new feature reachable, add one entry. `application/notch_features.h` holds the matching rules.
+`MainWindow::notchFeatures` is the one list of what the app can do. The notch draws its tiles and answers its search from that list, and `notchRun` carries out a choice with the same commands as the tray menu. To make a new feature reachable, add one entry. `application/notch_features.h` holds the matching rules.
 
 `presentation/motion.h` is the single animation clock. A small thread waits for the display's refresh and posts at most one frame at a time to the window thread, which does all the drawing. A late frame pauses the clock, so motion is never skipped. The thread sleeps when nothing moves.
 
-The task list is a native list view with its own painting. Windows still owns selection, scrolling and accessibility, so only the picture is eased.
+Tools are child windows of the notch, created by `createTool` in `tool_panel.h`. A tool's `show` returns the control that should have the keyboard; `NotchWindow::showTool` gives it a width and shows it. `ResponsiveLayout::begin` reports the height the content needs, and the notch fits around it. `closeTool` asks the notch to return to the previous view. To add a tool, follow that pattern and add an entry to `notchFeatures`.
 
-Closing hides the workspace only. `exitPerchCommand` ends the process.
+`task_editor.cpp` edits a `TaskDraft` and knows nothing about storage. `MainWindow::editorAction` saves it as one change, so one Undo restores every field. A draft with unsaved changes stays in the hidden panel and is reopened by `notchResume`.
+
+Menus, confirmations and file pickers opened from the notch count as part of the visit. Any other window coming to the front collapses it, unless the open tool is pinned.
+
+`exitPerchCommand` ends the process.
 
 ## Release packaging
 

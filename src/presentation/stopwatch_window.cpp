@@ -1,7 +1,7 @@
 #include "stopwatch_window.h"
 #include "../domain/stopwatch.h"
 #include "theme.h"
-#include "responsive_layout.h"
+#include "tool_panel.h"
 #include "message_dialog.h"
 #include <commctrl.h>
 #include <commdlg.h>
@@ -24,19 +24,18 @@ std::uint64_t monotonicMilliseconds() {
     if(!ticks)throw std::runtime_error("The stopwatch requires Windows 10 or later.");
     return ticks();
 }
-enum { Toggle = 701, Lap, Reset, Copy, Export, Pin, Laps, Previous, Next };
+enum { Toggle = 701, Lap, Reset, Copy, Export, Laps, Previous, Next };
 constexpr int lapPageSize = 128;
 }
 struct StopwatchWindow::Impl {
     HWND window = nullptr, toggle = nullptr, lap = nullptr, reset = nullptr;
-    HWND copy = nullptr, exportButton = nullptr, pin = nullptr, list = nullptr;
+    HWND copy = nullptr, exportButton = nullptr, list = nullptr;
     HWND display = nullptr, detail = nullptr, stats = nullptr, hint = nullptr;
     HWND previous = nullptr, next = nullptr, pageLabel = nullptr;
     HFONT normal = nullptr, clockFont = nullptr, smallFont = nullptr;
     HBRUSH canvas = nullptr;
     ui::Palette palette;
     Stopwatch clock;
-    bool pinned = false;
     int dpi = 96, page = 0;
     std::wstring lastDisplay, lastDetail;
 
@@ -61,7 +60,7 @@ struct StopwatchWindow::Impl {
         };
         normal=make(15,FW_NORMAL,L"Segoe UI"); smallFont=make(12,FW_NORMAL,L"Segoe UI");
         clockFont=make(38,FW_SEMIBOLD,L"Consolas");
-        for(HWND c:{toggle,lap,reset,copy,exportButton,pin,list,detail,stats,previous,next,pageLabel})
+        for(HWND c:{toggle,lap,reset,copy,exportButton,list,detail,stats,previous,next,pageLabel})
             SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(normal),TRUE);
         SendMessageW(display,WM_SETFONT,reinterpret_cast<WPARAM>(clockFont),TRUE);
         SendMessageW(hint,WM_SETFONT,reinterpret_cast<WPARAM>(smallFont),TRUE);
@@ -80,7 +79,6 @@ struct StopwatchWindow::Impl {
         display=control(L"STATIC",L"00:00:00.00",0,SS_CENTER);
         detail=control(L"STATIC",L"Ready  /  Current lap  00:00:00.00",0,SS_CENTER);
         toggle=button(L"Start",Toggle); lap=button(L"Lap",Lap); reset=button(L"Reset",Reset);
-        pin=button(L"Keep on top: Off",Pin);
         stats=control(L"STATIC",L"No laps yet. Start the stopwatch, then record a lap.",0,SS_CENTER);
         list=control(WC_LISTVIEWW,L"Recorded stopwatch laps",Laps,WS_TABSTOP|WS_BORDER|LVS_REPORT|LVS_OWNERDATA|LVS_SINGLESEL|LVS_SHOWSELALWAYS);
         ListView_SetExtendedListViewStyle(list,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
@@ -92,19 +90,19 @@ struct StopwatchWindow::Impl {
         previous=button(L"Previous",Previous); next=button(L"Next",Next);
         pageLabel=control(L"STATIC",L"",0,SS_CENTER);
         copy=button(L"Copy results",Copy); exportButton=button(L"Export CSV",Export);
-        hint=control(L"STATIC",L"Space: start/pause   L: lap   R: reset   Ctrl+C: copy   Ctrl+E: export\r\nEsc: hide (keeps running). Closing Perch ends this session.",0,SS_CENTER);
+        hint=control(L"STATIC",L"Space: start/pause   L: lap   R: reset   Ctrl+C: copy   Ctrl+E: export\r\nThe stopwatch keeps running while the notch is closed. Exiting Perch ends it.",0,SS_CENTER);
         fonts(); theme(); updateLaps(); update();viewport.attach(window,[this]{layout();});
     }
     void layout() {
         RECT client{}; GetClientRect(window,&client);
         int w=MulDiv(client.right,96,dpi),content=w-48;
-        int h=viewport.begin(window,dpi,650);
+        int h=viewport.begin(window,dpi,590);
         auto place=[&](HWND c,int x,int y,int width,int height){viewport.place(c,x,y,width,height);};
-        place(display,24,25,content,70); place(detail,24,100,content,48);
+        place(display,24,9,content,70); place(detail,24,84,content,48);
         int buttonWidth=(content-24)/3;
-        place(toggle,24,160,buttonWidth,44);place(lap,36+buttonWidth,160,buttonWidth,44);place(reset,48+2*buttonWidth,160,buttonWidth,44);
-        place(pin,w-198,217,174,32);place(stats,24,261,content,68);
-        place(list,24,341,content,h-519);
+        place(toggle,24,144,buttonWidth,44);place(lap,36+buttonWidth,144,buttonWidth,44);place(reset,48+2*buttonWidth,144,buttonWidth,44);
+        place(stats,24,202,content,68);
+        place(list,24,282,content,h-460);
         int available=px(content)-GetSystemMetrics(SM_CXVSCROLL)-4;
         // Keep full time strings readable; the native list scrolls horizontally on narrow windows.
         ListView_SetColumnWidth(list,0,std::max(px(48),available*14/100));
@@ -183,7 +181,7 @@ struct StopwatchWindow::Impl {
     void exportResults() {
         // Snapshot before the modal dialog; timing continues while choosing a file.
         std::wstring text=report(L','); wchar_t filename[32768]=L"Perch-stopwatch.csv";
-        OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=window;
+        OPENFILENAMEW dialog{};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=GetAncestor(window,GA_ROOT);
         dialog.lpstrFilter=L"CSV files (*.csv)\0*.csv\0All files\0*.*\0";dialog.lpstrFile=filename;
         dialog.nMaxFile=32768;dialog.lpstrDefExt=L"csv";
         dialog.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
@@ -214,8 +212,6 @@ struct StopwatchWindow::Impl {
             } break;
         case Copy:copyResults();break;
         case Export:exportResults();break;
-        case Pin:pinned=!pinned;SetWindowPos(window,pinned?HWND_TOPMOST:HWND_NOTOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
-            SetWindowTextW(pin,pinned?L"Keep on top: On":L"Keep on top: Off");break;
         case Previous:if(page>0)--page;updateLaps();break;
         case Next:if((page+1)*lapPageSize<static_cast<int>(clock.splits().size()))++page;updateLaps();break;
         }
@@ -234,10 +230,9 @@ struct StopwatchWindow::Impl {
         switch(message) {
         case WM_CREATE:{dpi=ui::windowDpi(window);controls();layout();return 0;}
         case WM_SIZE:if(list&&w!=SIZE_MINIMIZED)layout();return 0;
-        case WM_GETMINMAXINFO:ui::minimumClientSize(window,l,dpi,400,280);return 0;
         case WM_DPICHANGED:{dpi=HIWORD(w);fonts();auto r=reinterpret_cast<RECT*>(l);SetWindowPos(window,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);layout();return 0;}
         case WM_SETTINGCHANGE:theme();return 0;
-        case WM_TIMER:if(w==1&&!IsIconic(window)&&IsWindowVisible(window))update();return 0;
+        case WM_TIMER:if(w==1&&IsWindowVisible(window))update();return 0;
         case WM_COMMAND:if(HIWORD(w)==BN_CLICKED)command(LOWORD(w));return 0;
         case WM_NOTIFY:{
             auto header=reinterpret_cast<NMHDR*>(l);
@@ -256,7 +251,7 @@ struct StopwatchWindow::Impl {
         case WM_DRAWITEM:drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
         case WM_CTLCOLORSTATIC:{auto dc=reinterpret_cast<HDC>(w);SetTextColor(dc,reinterpret_cast<HWND>(l)==display?palette.text:palette.muted);SetBkColor(dc,palette.canvas);return reinterpret_cast<LRESULT>(canvas);}
         case WM_ERASEBKGND:{RECT r{};GetClientRect(window,&r);FillRect(reinterpret_cast<HDC>(w),&r,canvas);return 1;}
-        case WM_CLOSE:ShowWindow(window,SW_HIDE);return 0;
+        case WM_CLOSE:ui::closeTool(window);return 0;
         case WM_DESTROY:KillTimer(window,1);return 0;
         case WM_NCDESTROY:SetWindowLongPtrW(window,GWLP_USERDATA,0);window=nullptr;return 0;
         }
@@ -272,30 +267,18 @@ struct StopwatchWindow::Impl {
 };
 StopwatchWindow::StopwatchWindow():impl_(new Impl){}
 StopwatchWindow::~StopwatchWindow()=default;
-void StopwatchWindow::show(HWND owner) {
-    if(!IsWindow(impl_->window)) {
-        HINSTANCE instance=reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(owner,GWLP_HINSTANCE));
-        WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.lpfnWndProc=Impl::procedure;wc.hInstance=instance;
-        wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));wc.lpszClassName=L"Perch.Stopwatch";
-        if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)throw std::runtime_error("Could not register the stopwatch window.");
-        impl_->dpi=ui::windowDpi(owner);
-        RECT work=ui::monitorWorkArea(owner);
-        int width=std::min(impl_->px(720),static_cast<int>(work.right-work.left));
-        int height=std::min(impl_->px(760),static_cast<int>(work.bottom-work.top));
-        if(!CreateWindowExW(WS_EX_CONTROLPARENT,wc.lpszClassName,L"Stopwatch - Perch",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_VSCROLL,
-            work.left+(work.right-work.left-width)/2,work.top+(work.bottom-work.top-height)/2,width,height,nullptr,nullptr,instance,impl_.get()))
-            throw std::runtime_error("Could not open the stopwatch.");
-    }
-    ShowWindow(impl_->window,IsIconic(impl_->window)?SW_RESTORE:SW_SHOW);
-    impl_->update(); SetForegroundWindow(impl_->window); SetFocus(impl_->toggle);
+HWND StopwatchWindow::show(HWND parent) {
+    if(!IsWindow(impl_->window))ui::createTool(parent,L"Perch.Stopwatch",L"Stopwatch",Impl::procedure,impl_.get());
+    impl_->update();return impl_->toggle;
 }
+HWND StopwatchWindow::handle() const {return impl_->window;}
 bool StopwatchWindow::translate(MSG& message) {
     HWND window=impl_->window;
-    if(!window||(message.hwnd!=window&&!IsChild(window,message.hwnd)))return false;
+    if(!ui::belongsTo(window,message))return false;
     if(message.message==WM_KEYDOWN) {
         bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0,alt=(GetKeyState(VK_MENU)&0x8000)!=0;
         int action=0;
-        if(message.wParam==VK_ESCAPE){ShowWindow(window,SW_HIDE);return true;}
+        if(message.wParam==VK_ESCAPE){ui::closeTool(window);return true;}
         if(!alt){
             if(!ctrl&&message.wParam==VK_SPACE)action=Toggle;
             if(!ctrl&&message.wParam=='L')action=Lap;
@@ -305,9 +288,8 @@ bool StopwatchWindow::translate(MSG& message) {
         }
         if(action){if(!(message.lParam&(1L<<30)))SendMessageW(window,WM_COMMAND,MAKEWPARAM(action,BN_CLICKED),0);return true;}
     }
-    return IsDialogMessageW(window,&message)!=FALSE;
+    return false;
 }
 bool StopwatchWindow::running() const {return impl_->clock.running();}
-bool StopwatchWindow::hidden() const {return !impl_->window||!IsWindowVisible(impl_->window)||IsIconic(impl_->window);}
 std::uint64_t StopwatchWindow::elapsed() const {return impl_->clock.elapsed(monotonicMilliseconds());}
 }

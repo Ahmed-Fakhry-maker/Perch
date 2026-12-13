@@ -3,6 +3,7 @@
 #include "../src/presentation/stopwatch_window.h"
 #include "../src/presentation/power_window.h"
 #include "../src/presentation/prayer_window.h"
+#include "../src/presentation/task_editor.h"
 #include "../src/presentation/message_dialog.h"
 #include "../src/presentation/responsive_layout.h"
 #include "../src/infrastructure/sqlite_repository.h"
@@ -36,9 +37,12 @@ std::string describe(HWND child) {
     auto name=windowText(child);std::string text(name.begin(),name.end());return text+" #"+std::to_string(GetDlgCtrlID(child));
 }
 void check(HWND window,const char* name) {
+    expect(window&&(GetWindowLongPtrW(window,GWL_STYLE)&WS_CHILD),std::string(name)+": a panel of its owner");ShowWindow(window,SW_SHOWNA);
+    int checked=0;
     const int sizes[][2]={{1100,800},{800,500},{620,340},{440,310},{1100,800}};
     for(auto& size:sizes) {
         SetWindowPos(window,nullptr,0,0,size[0],size[1],SWP_NOZORDER|SWP_NOACTIVATE);
+        for(MSG message{};PeekMessageW(&message,nullptr,0,0,PM_REMOVE);)DispatchMessageW(&message); // a scroll bar changes the width
         RECT client{};GetClientRect(window,&client);
         std::vector<HWND> children;std::vector<RECT> bounds;
         for(HWND child=GetWindow(window,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
@@ -50,14 +54,15 @@ void check(HWND window,const char* name) {
                 RECT overlap{};
                 expect(!IntersectRect(&overlap,&r,&bounds[i]),std::string(name)+": overlap: "+describe(child)+" / "+describe(children[i]));
             }
-            children.push_back(child);bounds.push_back(r);
+            children.push_back(child);bounds.push_back(r);++checked;
         }
         SendMessageW(window,WM_VSCROLL,SB_BOTTOM,0);
         int bottom=0;
         for(HWND child:children){RECT r{};GetWindowRect(child,&r);MapWindowPoints(nullptr,window,reinterpret_cast<POINT*>(&r),2);bottom=std::max(bottom,static_cast<int>(r.bottom));}
-        expect(bottom<=client.bottom,std::string(name)+": bottom controls reachable");
+        expect(bottom<=client.bottom,std::string(name)+": bottom controls reachable at "+std::to_string(size[0])+": "+std::to_string(bottom)+" of "+std::to_string(client.bottom));
         SendMessageW(window,WM_VSCROLL,SB_TOP,0);
     }
+    expect(checked>20,std::string(name)+": its controls were checked");
     ShowWindow(window,SW_HIDE);
 }
 std::string modalError;
@@ -79,21 +84,24 @@ int main() {
     INITCOMMONCONTROLSEX init{sizeof(init),ICC_LISTVIEW_CLASSES|ICC_DATE_CLASSES|ICC_STANDARD_CLASSES};InitCommonControlsEx(&init);
     Gdiplus::GdiplusStartupInput startup;ULONG_PTR token=0;Gdiplus::GdiplusStartup(&token,&startup,nullptr);
     WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpfnWndProc=DefWindowProcW;wc.lpszClassName=L"Perch.LayoutOwner";RegisterClassW(&wc);
-    HWND owner=CreateWindowW(wc.lpszClassName,L"Layout test owner",WS_OVERLAPPEDWINDOW,0,0,800,600,nullptr,nullptr,wc.hInstance,nullptr);
+    HWND owner=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,wc.lpszClassName,L"Layout test owner",WS_POPUP,-4000,-4000,1400,900,nullptr,nullptr,wc.hInstance,nullptr);
+    ShowWindow(owner,SW_SHOWNOACTIVATE); // panels count as visible only inside a visible owner
     int result=0;
     try {
         SqliteRepository repository(L":memory:");
         CalendarSyncService service(repository,std::unique_ptr<CalendarGateway>(new OfflineGateway));
         GoogleClock clock(false);
-        {CalendarWindow window(service);window.show(owner);check(ownWindow(L"Perch.Calendar"),"Google Calendar");}
-        {StopwatchWindow window;window.show(owner);check(ownWindow(L"Perch.Stopwatch"),"Stopwatch");}
-        {PowerWindow window;window.show(owner);check(ownWindow(L"Perch.PowerSchedule"),"Power schedule");}
-        {LocalCalendarWindow window(clock);SYSTEMTIME now{};GetLocalTime(&now);window.show(owner,now,[](SYSTEMTIME){});check(ownWindow(L"Perch.LocalCalendar"),"Local calendar");}
+        {CalendarWindow window(service);window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.Calendar",nullptr),"Google Calendar");}
+        {TaskEditor window([](EditorAction){});TaskDraft draft;window.show(owner,draft);check(window.handle(),"New task");
+            draft.id=1;draft.title=L"Edit";draft.dueAt=1798761600;draft.detail=L"Added today";window.show(owner,draft);window.fail(L"A message that explains what is missing before this task can be saved.");check(window.handle(),"Edit task");}
+        {StopwatchWindow window;window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.Stopwatch",nullptr),"Stopwatch");}
+        {PowerWindow window;window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.PowerSchedule",nullptr),"Power schedule");}
+        {LocalCalendarWindow window(clock);SYSTEMTIME now{};GetLocalTime(&now);window.show(owner,now,[](SYSTEMTIME){});check(FindWindowExW(owner,nullptr,L"Perch.LocalCalendar",nullptr),"Local calendar");}
         wchar_t temp[MAX_PATH]{},folder[MAX_PATH]{};GetTempPathW(MAX_PATH,temp);GetTempFileNameW(temp,L"tdl",0,folder);DeleteFileW(folder);CreateDirectoryW(folder,nullptr);
-        {PrayerWindow window(clock,folder);window.show(owner);check(ownWindow(L"Perch.PrayerTimes"),"Prayer setup");}
+        {PrayerWindow window(clock,folder);window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.PrayerTimes",nullptr),"Prayer setup");}
         prayer::Preference pref;auto cities=prayer::findCities(L"Cairo");expect(!cities.empty(),"prayer fixture city");pref.city=cities.front();pref.reminderMinutes=0;
         auto file=std::wstring(folder)+L"\\prayer.ini";prayer::savePreference(file,pref);
-        {PrayerWindow window(clock,folder);HWND sidebar=CreateWindowW(L"BUTTON",L"Prayer",WS_CHILD,0,0,100,30,owner,nullptr,wc.hInstance,nullptr);window.attach(sidebar);window.show(owner);check(ownWindow(L"Perch.PrayerTimes"),"Prayer timetable");DestroyWindow(sidebar);}
+        {PrayerWindow window(clock,folder);window.restore();window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.PrayerTimes",nullptr),"Prayer timetable");}
         DeleteFileW(file.c_str());RemoveDirectoryW(folder);
         SetTimer(nullptr,0,50,modalTest);ui::confirmMessage(owner,L"Resize check",L"Reset stopwatch and clear recorded laps?",L"A long message wraps within the body.\nThe body scrolls when the window is short.\nThe confirmation actions remain visible.",L"Reset stopwatch");
         expect(modalError.empty(),modalError);

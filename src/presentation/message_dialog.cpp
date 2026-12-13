@@ -12,6 +12,7 @@ struct MessageDialog {
     const std::wstring& heading;
     const std::wstring& body;
     bool error,question;
+    bool sheet=false; // opened from the notch: a borderless sheet that hangs from it
     Palette palette;
     HFONT normal=nullptr, headingFont=nullptr, buttonFont=nullptr;
     HBRUSH background=nullptr;
@@ -88,8 +89,15 @@ struct MessageDialog {
             int lines=1+static_cast<int>(std::count(self->body.begin(),self->body.end(),L'\n'));
             int width=std::min(self->px(650),static_cast<int>(work.right-work.left));
             int height=std::min(self->px(std::min(690,std::max(360,lines*21+240))),static_cast<int>(work.bottom-work.top));
+            if(self->sheet)width=std::min(self->px(460),static_cast<int>(work.right-work.left));
             int x=std::max(work.left,std::min(work.right-width,owner.left+(owner.right-owner.left-width)/2));
             int y=std::max(work.top,std::min(work.bottom-height,owner.top+(owner.bottom-owner.top-height)/2));
+            if(self->sheet) {
+                bool open=owner.bottom-owner.top>self->px(80);
+                y=open?owner.top+self->px(52):owner.bottom+self->px(8);
+                height=std::min(height,static_cast<int>(work.bottom)-y-self->px(12));
+                SetWindowRgn(window,CreateRoundRectRgn(0,0,width+1,height+1,self->px(36),self->px(36)),FALSE);
+            }
             SetWindowPos(window,HWND_TOP,x,y,width,height,0);self->layout(window);
             SetFocus(self->question?self->cancel:self->close);SetForegroundWindow(window);return FALSE;
         }
@@ -127,7 +135,10 @@ struct MessageDialog {
 }
 static INT_PTR runMessage(HWND owner,const std::wstring& caption,const std::wstring& heading,const std::wstring& body,bool error,bool question,const std::wstring& action=L"") {
     MessageDialog state(caption,heading,body,error,question);state.action=action;
+    wchar_t name[40]{};if(owner){owner=GetAncestor(owner,GA_ROOT);GetClassNameW(owner,name,40);}
+    state.sheet=!std::wcscmp(name,L"Perch.Notch")&&IsWindowVisible(owner);
     DLGTEMPLATE dialog{};dialog.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|DS_MODALFRAME|DS_CENTER;
+    if(state.sheet)dialog.style=WS_POPUP|WS_CLIPCHILDREN;
     dialog.dwExtendedStyle=WS_EX_CONTROLPARENT;dialog.cx=400;dialog.cy=260;
     std::vector<WORD> memory((sizeof(dialog)+3*sizeof(WORD)+sizeof(WORD)-1)/sizeof(WORD),0);
     std::memcpy(memory.data(),&dialog,sizeof(dialog));

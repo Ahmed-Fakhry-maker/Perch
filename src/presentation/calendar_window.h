@@ -9,7 +9,9 @@ class CalendarWindow {
 public:
     explicit CalendarWindow(CalendarSyncService& service);
     ~CalendarWindow();
-    void show(HWND owner);
+    // Creates the panel inside parent when needed. Returns the control that should have the keyboard.
+    HWND show(HWND parent);
+    HWND handle() const;
     void update();
     bool translate(MSG& message);
 };

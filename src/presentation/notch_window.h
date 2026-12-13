@@ -6,26 +6,31 @@
 #include <vector>
 
 namespace dayapp {
-// Everything the notch can read or change. The main window implements it, so both views
-// share one task service, one undo step and one set of timers.
+// Everything the notch can read or change. The background window implements it and owns the
+// task service, the undo step and every timer, so they outlive any open view.
 class NotchHost {
 public:
     virtual ~NotchHost()=default;
     virtual NotchSnapshot notchSnapshot()=0;
     virtual Counts notchCounts()=0;
-    virtual std::vector<Task> notchTasks(Filter filter,int offset,int limit)=0;
-    virtual std::vector<Task> notchFind(const std::wstring& text,int limit)=0;
+    // With search text, every matching task counts, finished ones included.
+    virtual std::vector<Task> notchTasks(Filter filter,const std::wstring& search,int offset,int limit)=0;
+    virtual int notchMatches(const std::wstring& search)=0;
     virtual std::vector<NotchFeature> notchFeatures()=0;
     virtual void notchRun(int feature,POINT menuAt)=0;
     virtual void notchDelete(TaskId id)=0;
-    virtual void notchEdit(TaskId id)=0;
     virtual void notchComplete(TaskId id)=0;
     virtual void notchStar(TaskId id)=0;
     virtual void notchAdd(const NewTask& task)=0;
     virtual TaskId notchDuplicate(const std::wstring& title,std::int64_t dueAt)=0;
     virtual bool notchCanUndo()=0;
     virtual void notchUndo()=0;
-    virtual void notchOpenTask(TaskId id)=0; // zero opens the workspace unchanged
+    virtual void notchOpenTask(TaskId id)=0;          // every detail, in the editor
+    virtual bool notchCompose(const NewTask& task)=0; // the same for a task that is not saved yet; false when unsaved work came first
+    virtual bool notchResume()=0;                     // reopens unsaved details, if there are any
+    virtual bool notchToolClosed(HWND tool)=0;        // true when something else was opened instead
+    virtual bool notchExpanded()=0;                   // the long task list
+    virtual void notchExpand(bool on)=0;
     virtual void notchOpenActivity(NotchActivity activity)=0;
     virtual FocusTimer& notchFocus()=0;
     virtual FocusDurations notchDurations()=0;
@@ -44,6 +49,7 @@ public:
     void enable(bool on,HWND reference);
     bool enabled() const;
     bool open() const;
+    bool showing(HWND tool) const;
     void refresh(); // tasks, counts or settings changed
     void tick();    // once a second, and after any activity change
     void capture(HWND reference); // opens quick entry, temporarily when the notch is off
@@ -51,7 +57,12 @@ public:
     void showFocus();
     void showFeatures(HWND reference);            // everything Perch can do, with search
     void showList(Filter filter,HWND reference);
-    void captureText(const std::wstring& text,HWND reference); // adds words to the draft
+    void showTasks(HWND reference);
+    // Creates the notch when needed. Tools are created as children of the returned window.
+    HWND prepare(HWND reference);
+    // Opens a tool inside the notch, which fits around its content. Some tools stay open when another app is used.
+    void showTool(HWND tool,HWND focus,int width,bool keepOpen=false);
+    void say(const std::wstring& text,bool error); // a line in the open notch
     void collapse(bool returnFocus);
     bool translate(MSG& message);
     HWND handle() const;

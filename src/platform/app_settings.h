@@ -22,11 +22,10 @@ class AppSettings {
     }
 public:
     bool notch=true,notchPrayer=false;
-    int shortcut=0,appearance=0; // 0 follows Windows, 1 light, 2 dark
-    RECT windowPlace{};
-    bool windowMaximized=false;
+    int shortcut=0,appearance=2; // 0 follows Windows, 1 light, 2 dark
+    bool longList=false;
     FocusDurations focus;
-    bool trayHintShown=false,importOffered=false,startupOffered=false;
+    bool importOffered=false,startupOffered=false;
     explicit AppSettings(const std::wstring& directory):file_(directory+L"\\settings.ini") {
         notch=read(L"Notch",1)!=0;
         notchPrayer=read(L"NotchPrayer",0)!=0;
@@ -35,23 +34,18 @@ public:
         focus.focus=FocusDurations::clamp(read(L"FocusMinutes",25));
         focus.rest=FocusDurations::clamp(read(L"BreakMinutes",5));
         focus.longRest=FocusDurations::clamp(read(L"LongBreakMinutes",15));
-        appearance=read(L"Appearance",0);
-        if(appearance<0||appearance>2)appearance=0;
-        windowPlace={read(L"WindowLeft",0),read(L"WindowTop",0),read(L"WindowRight",0),read(L"WindowBottom",0)};
-        windowMaximized=read(L"WindowMaximized",0)!=0;
-        trayHintShown=read(L"TrayHintShown",0)!=0;
+        // Until 1.2 "Appearance" colored the window and the notch was always dark. Only a chosen light theme carries over.
+        appearance=read(L"Theme",read(L"Appearance",2)==1?1:2);
+        if(appearance<0||appearance>2)appearance=2;
+        longList=read(L"LongList",0)!=0;
         importOffered=read(L"ImportOffered",0)!=0;
         startupOffered=read(L"StartupOffered",0)!=0;
     }
-    void savePlacement() const {
-        write(L"WindowLeft",windowPlace.left);write(L"WindowTop",windowPlace.top);write(L"WindowRight",windowPlace.right);write(L"WindowBottom",windowPlace.bottom);
-        write(L"WindowMaximized",windowMaximized);
-    }
     void save() const {
-        write(L"Appearance",appearance);
+        write(L"Theme",appearance);write(L"LongList",longList);
         write(L"Notch",notch);write(L"NotchPrayer",notchPrayer);write(L"CaptureShortcut",shortcut);
         write(L"FocusMinutes",focus.focus);write(L"BreakMinutes",focus.rest);write(L"LongBreakMinutes",focus.longRest);
-        write(L"TrayHintShown",trayHintShown);write(L"ImportOffered",importOffered);write(L"StartupOffered",startupOffered);
+        write(L"ImportOffered",importOffered);write(L"StartupOffered",startupOffered);
     }
 };
 }
