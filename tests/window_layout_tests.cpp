@@ -95,7 +95,7 @@ int main() {
         auto file=std::wstring(folder)+L"\\prayer.ini";prayer::savePreference(file,pref);
         {PrayerWindow window(clock,folder);HWND sidebar=CreateWindowW(L"BUTTON",L"Prayer",WS_CHILD,0,0,100,30,owner,nullptr,wc.hInstance,nullptr);window.attach(sidebar);window.show(owner);check(ownWindow(L"Perch.PrayerTimes"),"Prayer timetable");DestroyWindow(sidebar);}
         DeleteFileW(file.c_str());RemoveDirectoryW(folder);
-        SetTimer(nullptr,0,50,modalTest);ui::confirmMessage(owner,L"Resize check",L"Reset stopwatch and clear recorded laps?",L"A long message wraps within the body.\nThe body scrolls when the window is short.\nThe confirmation actions remain visible.");
+        SetTimer(nullptr,0,50,modalTest);ui::confirmMessage(owner,L"Resize check",L"Reset stopwatch and clear recorded laps?",L"A long message wraps within the body.\nThe body scrolls when the window is short.\nThe confirmation actions remain visible.",L"Reset stopwatch");
         expect(modalError.empty(),modalError);
         std::cout<<"PASS: "<<checks<<" window layout checks across five sizes, both prayer modes, and confirmation dialog.\n";
     }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<'\n';result=1;}

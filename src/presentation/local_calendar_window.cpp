@@ -26,6 +26,7 @@ struct LocalCalendarWindow::Impl {
     HFONT normal=nullptr,title=nullptr,large=nullptr;
     HBRUSH canvas=nullptr;
     ui::Palette palette;
+    HBRUSH surface=nullptr;
     GoogleClock& googleClock;
     int dpi=96,selected=firstAllowed,todayDay=0,cellDays[84]{};
     civil::Date months[2]{{1971,1,1},{1390,11,1}};
@@ -33,7 +34,7 @@ struct LocalCalendarWindow::Impl {
     HWND hovered=nullptr;
     std::function<void(SYSTEMTIME)> onApply;
     explicit Impl(GoogleClock& source):googleClock(source){}
-    ~Impl(){if(IsWindow(window))DestroyWindow(window);destroyFonts();if(canvas)DeleteObject(canvas);}
+    ~Impl(){if(IsWindow(window))DestroyWindow(window);destroyFonts();if(canvas)DeleteObject(canvas);if(surface)DeleteObject(surface);}
     ui::ResponsiveLayout viewport;
     int px(int n)const{return MulDiv(n,dpi,96);}
     void destroyFonts(){for(auto f:{normal,title,large})if(f)DeleteObject(f);normal=title=large=nullptr;}
@@ -67,7 +68,7 @@ struct LocalCalendarWindow::Impl {
         return DefSubclassProc(hwnd,message,w,l);
     }
     void controls() {
-        palette.update();canvas=CreateSolidBrush(palette.canvas);
+        palette.update();canvas=CreateSolidBrush(palette.canvas);surface=CreateSolidBrush(palette.surface);
         heading=label(L"Calendar");clock=label(L"",SS_RIGHT);
         forceWindows=button(L"Force sync Windows",ForceWindows);
         intro=label(L"");
@@ -270,9 +271,10 @@ struct LocalCalendarWindow::Impl {
                 RECT cell{px(x),px(y),px(x+panelWidth/7),px(y+26)};ui::label(dc,days[i],cell,normal,palette.muted,DT_CENTER);
             }
             EndPaint(window,&state);return 0;}
+        case WM_CTLCOLOREDIT:{auto dc=reinterpret_cast<HDC>(w);SetTextColor(dc,palette.text);SetBkColor(dc,palette.surface);return reinterpret_cast<LRESULT>(surface);}
         case WM_CTLCOLORSTATIC:{auto dc=reinterpret_cast<HDC>(w);SetTextColor(dc,palette.text);SetBkColor(dc,palette.canvas);return reinterpret_cast<LRESULT>(canvas);}
         case WM_ERASEBKGND:{RECT r{};GetClientRect(window,&r);FillRect(reinterpret_cast<HDC>(w),&r,canvas);return 1;}
-        case WM_SETTINGCHANGE:palette=ui::Palette{};palette.update();DeleteObject(canvas);canvas=CreateSolidBrush(palette.canvas);RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);return 0;
+        case WM_SETTINGCHANGE:palette=ui::Palette{};palette.update();DeleteObject(canvas);canvas=CreateSolidBrush(palette.canvas);DeleteObject(surface);surface=CreateSolidBrush(palette.surface);RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN);return 0;
         case WM_CLOSE:ShowWindow(window,SW_HIDE);return 0;
         case WM_DESTROY:KillTimer(window,1);return 0;
         case WM_NCDESTROY:SetWindowLongPtrW(window,GWLP_USERDATA,0);window=nullptr;return 0;

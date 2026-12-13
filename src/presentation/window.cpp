@@ -5,6 +5,7 @@
 #include "prayer_window.h"
 #include "power_window.h"
 #include "theme.h"
+#include "motion.h"
 #include "responsive_layout.h"
 #include "message_dialog.h"
 #include "card_stack.h"
@@ -23,6 +24,7 @@
 #include <cmath>
 #include <ctime>
 #include <cwchar>
+#include <map>
 #include <utility>
 
 #ifndef EM_SETCUEBANNER
@@ -40,10 +42,10 @@ namespace {
 using namespace ui;
 enum Control { TaskLists = 101, About = 104, Add, Cancel, Undo,
                Search = 201, Input, Tasks, Edit, Star, Remove, Complete, DueDate, DueTime, Reminder,
-               PreviousPage = 301, NextPage, OpenStopwatch, OpenCalendar, OpenPower, OpenLocalCalendar, OpenPrayer, OpenSettings, RepeatRule };
+               PreviousPage = 301, NextPage, OpenStopwatch, OpenCalendar, OpenPower, OpenLocalCalendar, OpenPrayer, OpenSettings, RepeatRule, Schedule };
 enum Command { CompleteCommand = 401, StarCommand, EditCommand, DeleteCommand, FocusCommand };
 enum SettingsCommand { ToggleNotch = 501, ToggleNotchPrayer, ToggleStartup, BackupCommand, ImportCommand, ExportCommand,
-                       OpenDataFolder, QuickCapture, OpenWindow, ExitWindow, ShortcutBase = 520 };
+                       OpenDataFolder, QuickCapture, OpenWindow, ExitWindow, AppearanceBase = 540, ShortcutBase = 520 };
 const int captureHotkey = 1;
 const UINT updateTaskListsMessage = WM_APP + 37;
 const int reminderOffsets[] = {-1,0,5,15,30,60,1440};
@@ -107,7 +109,7 @@ struct MainWindow::Impl : NotchHost {
     HWND searchLabel = nullptr, inputLabel = nullptr, statusText = nullptr;
     HWND previousPage = nullptr, nextPage = nullptr, pageText = nullptr;
     HWND dueDateLabel = nullptr, dueDate = nullptr, dueTimeLabel = nullptr, dueTime = nullptr;
-    HWND reminderLabel = nullptr, reminder = nullptr, reminderHint = nullptr;
+    HWND reminderLabel = nullptr, reminder = nullptr;
     HWND repeatLabel = nullptr, repeat = nullptr;
     HFONT normal = nullptr, smallFont = nullptr, title = nullptr, bold = nullptr, brand = nullptr;
     HBRUSH surfaceBrush = nullptr, canvasBrush = nullptr, railBrush = nullptr;
@@ -119,17 +121,29 @@ struct MainWindow::Impl : NotchHost {
     int listTop = 365, pageSize = 128;
     bool compact=false,stackedSearch=false,stackedSchedule=false,stackedActions=false;
     int rightEdge=0,headerY=35,searchY=57,composerY=165,dateY=230,reminderY=230,repeatY=230;
-    int hintY=295,shortcutY=317,countY=339,dateWidth=190,timeX=0;
+    int countY=200,dateWidth=190,timeX=0,footer=56;
+    static constexpr int railHeight=118;
     std::vector<Task> cache;
     TaskId editingId = 0;
     bool refreshing = false, failed = false;
-    HWND hovered = nullptr;
+    HoverFade fades;
+    HWND scheduleButton = nullptr, tooltip = nullptr;
+    std::wstring tooltipText;
+    bool scheduleOpen = false, restoreMaximized = false, layingOut = false;
+    // List motion. The native list keeps selection, scrolling and accessibility; only drawing is eased.
+    double scrollY = 0, scrollFrom = 0, scrollTarget = 0, scrollStart = 0, glideStart = 0;
+    std::map<TaskId, double> glide; // distance from the old position
+    std::vector<TaskId> appearing;
+    TaskId hotTask = 0;
+    int hotZone = 0;
+    double hotValue = 0;
     std::wstring status = L"All changes saved on this device.";
     Impl(SqliteRepository& tasks, std::wstring directory, std::unique_ptr<CalendarGateway> gateway, AppOptions appOptions)
         : repository(tasks), service(tasks), calendarSync(tasks,std::move(gateway)), calendarWindow(calendarSync), options(appOptions),
           googleClock(appOptions.synchronizeClock), localCalendar(googleClock), prayers(googleClock,directory), settings(directory),
-          calendarRepository(tasks), dataDirectory(std::move(directory)) { palette.update(); }
+          calendarRepository(tasks), dataDirectory(std::move(directory)) { appearance()=settings.appearance; palette.update(); }
     ~Impl() {
+        for (const void* owner : {static_cast<const void*>(&scrollY), static_cast<const void*>(&glide), static_cast<const void*>(&hotTask)}) Motion::shared().stop(owner);
         if (rowHeight) ImageList_Destroy(rowHeight);
         destroyFonts(); if (surfaceBrush) DeleteObject(surfaceBrush); if (canvasBrush) DeleteObject(canvasBrush); if (railBrush) DeleteObject(railBrush);
     }
@@ -146,15 +160,15 @@ struct MainWindow::Impl : NotchHost {
     }
     void createFonts() {
         destroyFonts(); normal=font(15); smallFont=font(12); title=font(29,FW_SEMIBOLD); bold=font(14,FW_SEMIBOLD); brand=font(22,FW_SEMIBOLD);
-        for (HWND control : {input, search, list, taskLists, about, stopwatchButton, calendarButton, localCalendarButton, prayerButton, powerButton, settingsButton, repeat, add, cancel, undo, edit, star, remove, complete, previousPage, nextPage, dueDate, dueTime, reminder})
+        for (HWND control : {input, search, list, taskLists, about, stopwatchButton, calendarButton, localCalendarButton, prayerButton, powerButton, settingsButton, repeat, add, cancel, undo, edit, star, remove, complete, previousPage, nextPage, dueDate, dueTime, reminder, scheduleButton})
             if (control) SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(normal), TRUE);
-        for (HWND control : {searchLabel, inputLabel, statusText, pageText, dueDateLabel, dueTimeLabel, reminderLabel, repeatLabel, reminderHint}) if (control) SendMessageW(control,WM_SETFONT,reinterpret_cast<WPARAM>(smallFont),TRUE);
+        for (HWND control : {searchLabel, inputLabel, statusText, pageText, dueDateLabel, dueTimeLabel, reminderLabel, repeatLabel}) if (control) SendMessageW(control,WM_SETFONT,reinterpret_cast<WPARAM>(smallFont),TRUE);
         for(HWND combo:{reminder,repeat})if(combo) { SendMessageW(combo,CB_SETITEMHEIGHT,static_cast<WPARAM>(-1),px(34)); SendMessageW(combo,CB_SETITEMHEIGHT,0,px(34)); }
         if(taskListsLabel) SendMessageW(taskListsLabel,WM_SETFONT,reinterpret_cast<WPARAM>(bold),TRUE);
         // Keep the native popup width tied to the field as the layout and DPI change.
         if(taskLists) { SendMessageW(taskLists,CB_SETITEMHEIGHT,static_cast<WPARAM>(-1),px(38)); SendMessageW(taskLists,CB_SETITEMHEIGHT,0,px(38)); }
         if (list) {
-            HIMAGELIST next = ImageList_Create(1, px(88), ILC_COLOR32, 1, 0);
+            HIMAGELIST next = ImageList_Create(1, px(64), ILC_COLOR32, 1, 0);
             ListView_SetImageList(list, next, LVSIL_SMALL);
             if (rowHeight) ImageList_Destroy(rowHeight);
             rowHeight = next;
@@ -185,10 +199,10 @@ struct MainWindow::Impl : NotchHost {
         inputLabel=CreateWindowExW(0,L"STATIC",L"Quick add",WS_CHILD|WS_VISIBLE,0,0,0,0,window,nullptr,nullptr,nullptr);
         input=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|ES_AUTOHSCROLL,0,0,0,0,window,reinterpret_cast<HMENU>(Input),nullptr,nullptr);
         SendMessageW(input,EM_LIMITTEXT,240,0); SendMessageW(input,EM_SETCUEBANNER,TRUE,reinterpret_cast<LPARAM>(L"What would you like to get done?"));
-        add=button(L"Add task",Add); cancel=button(L"Cancel",Cancel); undo=button(L"Undo",Undo);
+        scheduleButton=button(L"Schedule",Schedule);add=button(L"Add task",Add); cancel=button(L"Cancel",Cancel); undo=button(L"Undo",Undo);
         auto fieldLabel=[&](const wchar_t* text) { return CreateWindowExW(0,L"STATIC",text,WS_CHILD|WS_VISIBLE,0,0,0,0,window,nullptr,nullptr,nullptr); };
-        dueDateLabel=fieldLabel(L"Task date (optional)");
-        dueDate=CreateWindowExW(0,DATETIMEPICK_CLASSW,L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|DTS_SHOWNONE|DTS_SHORTDATEFORMAT,0,0,0,0,window,reinterpret_cast<HMENU>(DueDate),nullptr,nullptr);
+        dueDateLabel=fieldLabel(L"Date");
+        dueDate=CreateWindowExW(0,DATETIMEPICK_CLASSW,L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|DTS_SHORTDATEFORMAT,0,0,0,0,window,reinterpret_cast<HMENU>(DueDate),nullptr,nullptr);
         SYSTEMTIME range[2]{}; range[0].wYear=1971; range[0].wMonth=1; range[0].wDay=1;
         range[1].wYear=2999; range[1].wMonth=12; range[1].wDay=31;
         DateTime_SetRange(dueDate,GDTR_MIN|GDTR_MAX,range);
@@ -209,11 +223,10 @@ struct MainWindow::Impl : NotchHost {
         resetSchedule();
         list=CreateWindowExW(0,WC_LISTVIEWW,L"Tasks",WS_CHILD|WS_VISIBLE|WS_TABSTOP|LVS_REPORT|LVS_OWNERDATA|LVS_NOCOLUMNHEADER|LVS_SINGLESEL|LVS_SHOWSELALWAYS,
             0,0,0,0,window,reinterpret_cast<HMENU>(Tasks),nullptr,nullptr);
-        ListView_SetExtendedListViewStyle(list,LVS_EX_FULLROWSELECT);
+        ListView_SetExtendedListViewStyle(list,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
         ListView_SetBkColor(list,palette.canvas); ListView_SetTextBkColor(list,palette.canvas); ListView_SetTextColor(list,palette.text);
         LVCOLUMNW column{}; column.mask=LVCF_WIDTH|LVCF_TEXT; column.cx=px(600); column.pszText=const_cast<wchar_t*>(L"Task"); ListView_InsertColumn(list,0,&column);
         complete=button(L"Complete",Complete); edit=button(L"Edit",Edit); star=button(L"Mark important",Star); remove=button(L"Delete",Remove);
-        reminderHint=fieldLabel(L"Reminders keep working after you close this window. Exit from the tray icon to stop them.");
         statusText=CreateWindowExW(0,L"STATIC",status.c_str(),WS_CHILD|WS_VISIBLE|SS_LEFT|SS_CENTERIMAGE|SS_ENDELLIPSIS,
             0,0,0,0,window,nullptr,nullptr,nullptr);
         previousPage=button(L"Previous",PreviousPage); nextPage=button(L"Next",NextPage);
@@ -221,12 +234,18 @@ struct MainWindow::Impl : NotchHost {
             0,0,0,0,window,nullptr,nullptr,nullptr);
         surfaceBrush=CreateSolidBrush(palette.surface); canvasBrush=CreateSolidBrush(palette.canvas); railBrush=CreateSolidBrush(palette.rail); createFonts();
         applyControlTheme();
+        tooltip=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,WS_POPUP|TTS_NOPREFIX|TTS_ALWAYSTIP,0,0,0,0,window,nullptr,nullptr,nullptr);
+        for(HWND tool:{stopwatchButton,localCalendarButton,prayerButton,calendarButton,powerButton,settingsButton,about,scheduleButton,add}) {
+            TOOLINFOW info{};info.cbSize=sizeof(info);info.uFlags=TTF_IDISHWND|TTF_SUBCLASS;info.hwnd=window;
+            info.uId=reinterpret_cast<UINT_PTR>(tool);info.lpszText=LPSTR_TEXTCALLBACKW;SendMessageW(tooltip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&info));
+        }
         viewport.attach(window,[this]{layout();});
         ShowWindow(cancel,SW_HIDE); refresh(false); SetFocus(input);
     }
     void place(HWND control, int x, int y, int w, int h) { viewport.place(control,x,y,w,h); }
-    int searchWidthForLayout() const { return stackedSearch?rightEdge-mainX:std::min(230,(rightEdge-mainX)/2-15); }
+    int searchWidthForLayout() const { return stackedSearch?rightEdge-mainX:std::min(260,(rightEdge-mainX)/2-15); }
     void applyControlTheme() {
+        themeMenus(palette);themeScroll(list,palette);
         // Preserve native date editing, calendar geometry and system accessibility.
         for(HWND combo:{reminder,repeat,taskLists}) {
             SetWindowTheme(combo,L"",L"");
@@ -236,17 +255,16 @@ struct MainWindow::Impl : NotchHost {
     }
     static LRESULT CALLBACK controlProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
         auto self=reinterpret_cast<Impl*>(data);
-        if(message==WM_MOUSEMOVE&&self->hovered!=hwnd) {
-            HWND previous=self->hovered;self->hovered=hwnd;
-            if(previous)InvalidateRect(previous,nullptr,FALSE);
-            TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,hwnd,0};TrackMouseEvent(&track);
-            InvalidateRect(hwnd,nullptr,FALSE);
+        if(message==WM_MOUSEMOVE&&!GetPropW(hwnd,L"Perch.Hover")) {
+            SetPropW(hwnd,L"Perch.Hover",reinterpret_cast<HANDLE>(1));
+            TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,hwnd,0};TrackMouseEvent(&track);self->fades.set(hwnd,true);
         }
-        if(message==WM_MOUSELEAVE&&self->hovered==hwnd){self->hovered=nullptr;InvalidateRect(hwnd,nullptr,FALSE);}
+        if(message==WM_MOUSELEAVE){RemovePropW(hwnd,L"Perch.Hover");self->fades.set(hwnd,false);}
+        if(message==WM_ERASEBKGND)return 1;
         if(message==WM_SETFOCUS||message==WM_KILLFOCUS||message==WM_ENABLE) {
             InvalidateRect(self->window,nullptr,FALSE);InvalidateRect(hwnd,nullptr,FALSE);
         }
-        if(message==WM_NCDESTROY)RemoveWindowSubclass(hwnd,controlProcedure,1);
+        if(message==WM_NCDESTROY){RemovePropW(hwnd,L"Perch.Hover");RemoveWindowSubclass(hwnd,controlProcedure,1);}
         return DefSubclassProc(hwnd,message,w,l);
     }
     std::wstring comboChoice(HWND combo, int index, bool compact=false) const {
@@ -288,7 +306,8 @@ struct MainWindow::Impl : NotchHost {
     static LRESULT CALLBACK comboProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
         auto self=reinterpret_cast<Impl*>(data);
         if(message==WM_PAINT) {
-            PAINTSTRUCT state{};HDC dc=BeginPaint(hwnd,&state);RECT r{};GetClientRect(hwnd,&r);
+            PAINTSTRUCT state{};HDC target=BeginPaint(hwnd,&state);RECT r{};GetClientRect(hwnd,&r);
+            {Buffered buffer(target,r);HDC dc=buffer.dc();
             bool enabled=IsWindowEnabled(hwnd),focus=GetFocus()==hwnd;
             bool onRail=hwnd==self->taskLists;
             fill(dc,r,onRail?self->palette.rail:self->palette.canvas);
@@ -300,7 +319,7 @@ struct MainWindow::Impl : NotchHost {
             COLORREF fg=onRail?self->palette.railText:enabled?self->palette.text:self->palette.muted;
             label(dc,self->comboChoice(hwnd,index,true),text,onRail?self->bold:self->normal,fg);
             icon(dc,Icon::Chevron,static_cast<float>(r.right-self->px(27)),static_cast<float>((r.bottom-self->px(16))/2),static_cast<float>(self->px(16)),fg);
-            if(focus){RECT ring=r;InflateRect(&ring,-self->px(4),-self->px(4));DrawFocusRect(dc,&ring);}
+            if(focus){RECT ring=r;InflateRect(&ring,-self->px(4),-self->px(4));DrawFocusRect(dc,&ring);}}
             EndPaint(hwnd,&state);return 0;
         }
         if(message==WM_ERASEBKGND)return 1;
@@ -309,43 +328,56 @@ struct MainWindow::Impl : NotchHost {
         return DefSubclassProc(hwnd,message,w,l);
     }
     void layout() {
+        if(layingOut)return;
+        layingOut=true;
+        // Showing or hiding the scroll bar changes the width once; lay out again for the new width.
+        for(int pass=0;pass<3;++pass) {
+            RECT before{},after{};GetClientRect(window,&before);arrange();GetClientRect(window,&after);
+            if(before.right==after.right)break;
+        }
+        layingOut=false;
+        InvalidateRect(window,nullptr,FALSE);
+    }
+    void arrange() {
         RECT client{};GetClientRect(window,&client);width=MulDiv(client.right,96,dpi);
-        compact=width<760;rail=width<870?180:218;
+        compact=width<760;rail=width<870?188:218;
         mainX=compact?24:rail+36;rightEdge=width-(compact?24:36);
         int content=rightEdge-mainX;
-        stackedSearch=content<620;stackedSchedule=content<520;bool wideSchedule=content>=700;stackedActions=content<420;
-        headerY=compact?310:35;
-        searchY=stackedSearch?headerY+111:headerY+22;
-        int inputLabelY=stackedSearch?searchY+64:headerY+101;
-        composerY=inputLabelY+29;dateY=composerY+65;
-        reminderY=dateY+(stackedSchedule?67:0);
-        repeatY=wideSchedule||stackedSchedule?reminderY:reminderY+67;
-        hintY=repeatY+65;shortcutY=hintY+30;countY=shortcutY+27;
-        int pageY=countY+(stackedSearch?27:-4);
-        listTop=pageY+34;
-        int footer=stackedActions?158:114;
-        height=viewport.begin(window,dpi,std::max(compact?0:650,listTop+180+footer));
+        stackedSearch=stackedActions=content<560;stackedSchedule=content<520;bool wideSchedule=content>=700;
+        headerY=compact?railHeight+20:30;
+        searchY=stackedSearch?headerY+56:headerY+8;
+        composerY=stackedSearch?searchY+54:headerY+92;
+        dateY=composerY+66;
+        reminderY=dateY+(stackedSchedule?64:0);
+        repeatY=wideSchedule||stackedSchedule?reminderY:reminderY+64;
+        countY=scheduleOpen?repeatY+70:composerY+68;
+        listTop=countY+(stackedActions?74:40);
+        bool paged=total>pageSize;
+        footer=paged&&stackedActions?92:56;
+        height=viewport.begin(window,dpi,std::max(compact?0:580,listTop+150+footer));
         if(compact) {
-            place(taskListsLabel,200,12,width-224,22);place(taskLists,200,40,width-224,190);
-            int toolWidth=(width-60)/2,index=0;
-            for(HWND tool:{stopwatchButton,localCalendarButton,prayerButton,calendarButton,powerButton,settingsButton,about}) {
-                place(tool,24+(index%2)*(toolWidth+12),100+(index/2)*44,toolWidth,36);++index;
-            }
+            place(taskListsLabel,198,14,1,1);place(taskLists,200,17,width-224,190);
+            int slot=(width-48)/7,index=0;
+            for(HWND tool:{stopwatchButton,localCalendarButton,prayerButton,calendarButton,powerButton,settingsButton,about})
+                place(tool,24+slot*index++,66,slot-4,40);
         } else {
-            place(taskListsLabel,28,145,rail-48,22);place(taskLists,16,174,rail-32,190);
-            int toolY=239;
+            place(taskListsLabel,28,133,rail-48,22);place(taskLists,16,160,rail-32,190);
+            int toolY=222;
             for(HWND tool:{stopwatchButton,localCalendarButton,prayerButton,calendarButton,powerButton}) {
-                place(tool,16,toolY,rail-32,46);toolY+=54;
+                place(tool,12,toolY,rail-24,44);toolY+=48;
             }
-            place(settingsButton,16,height-118,rail-32,46);place(about,16,height-64,rail-32,36);
+            place(settingsButton,12,height-108,rail-24,44);place(about,12,height-58,rail-24,40);
         }
         int searchWidth=searchWidthForLayout(),searchX=rightEdge-searchWidth;
-        place(searchLabel,searchX,searchY-25,searchWidth,18);place(search,searchX+38,searchY+10,searchWidth-54,24);
-        place(inputLabel,mainX,inputLabelY,content,18);
-        int actionWidth=editingId?163:124;
-        place(input,mainX+18,composerY+13,content-actionWidth-48,28);
-        place(add,rightEdge-(editingId?159:116),composerY+6,editingId?82:108,43);
-        place(cancel,rightEdge-71,composerY+6,71,43);ShowWindow(cancel,editingId?SW_SHOW:SW_HIDE);
+        place(searchLabel,searchX-2,searchY,1,1);place(search,searchX+38,searchY+10,searchWidth-54,22);
+        place(inputLabel,mainX-2,composerY,1,1);
+        bool roomy=content>=560;
+        int addWidth=editingId?82:roomy?112:44,scheduleWidth=roomy?scheduleTextWidth()+50:44,cancelWidth=editingId?76:0;
+        int addX=rightEdge-7-cancelWidth-addWidth,scheduleX=addX-6-scheduleWidth;
+        place(input,mainX+18,composerY+15,scheduleX-mainX-24,24);
+        place(scheduleButton,scheduleX,composerY+7,scheduleWidth,40);
+        place(add,addX,composerY+7,addWidth,40);
+        place(cancel,rightEdge-77,composerY+7,70,40);ShowWindow(cancel,editingId?SW_SHOW:SW_HIDE);
         dateWidth=stackedSchedule?content-132:std::min(190,content-322);timeX=mainX+dateWidth+12;
         int reminderX=stackedSchedule?mainX:timeX+132;
         place(dueDateLabel,mainX,dateY,dateWidth,18);place(dueDate,mainX+8,dateY+27,dateWidth-16,24);
@@ -354,21 +386,19 @@ struct MainWindow::Impl : NotchHost {
         int repeatX=wideSchedule||stackedSchedule?reminderX+choiceWidth+12:mainX,repeatWidth=wideSchedule||stackedSchedule?choiceWidth:dateWidth;
         place(reminderLabel,reminderX,reminderY,choiceWidth,18);place(reminder,reminderX,reminderY+21,choiceWidth,250);
         place(repeatLabel,repeatX,repeatY,repeatWidth,18);place(repeat,repeatX,repeatY+21,repeatWidth,250);
-        place(reminderHint,mainX,hintY,content,30);
+        for(HWND control:{dueDateLabel,dueDate,dueTimeLabel,dueTime,reminderLabel,reminder,repeatLabel,repeat})ShowWindow(control,scheduleOpen?SW_SHOW:SW_HIDE);
         place(list,mainX,listTop,content,height-listTop-footer);
-        ListView_SetColumnWidth(list,0,std::max(px(100),px(content)-GetSystemMetrics(SM_CXVSCROLL)-2));
-        int actionY=height-(stackedActions?140:96);
-        if(stackedActions) {
-            int buttonWidth=(content-12)/2;
-            place(complete,mainX,actionY,buttonWidth,34);place(edit,mainX+buttonWidth+12,actionY,buttonWidth,34);
-            place(star,mainX,actionY+44,buttonWidth,34);place(remove,mainX+buttonWidth+12,actionY+44,buttonWidth,34);
-        } else {
-            place(complete,mainX,actionY,90,32);place(edit,mainX+98,actionY,68,32);
-            place(star,mainX+174,actionY,137,32);place(remove,mainX+319,actionY,68,32);
-        }
-        place(undo,rightEdge-80,height-48,80,30);place(statusText,mainX,height-49,content-92,30);
-        place(previousPage,rightEdge-245,pageY,86,25);place(pageText,rightEdge-157,pageY,78,25);place(nextPage,rightEdge-76,pageY,76,25);
-        RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
+        int column=std::max(px(100),px(content)-GetSystemMetrics(SM_CXVSCROLL)-2);
+        if(ListView_GetColumnWidth(list,0)!=column)ListView_SetColumnWidth(list,0,column);
+        // Actions share the count's line, so selecting a task never moves the list.
+        int actionY=countY+(stackedActions?34:0),x=stackedActions?mainX:rightEdge-358;
+        place(complete,x,actionY,88,32);place(edit,x+94,actionY,60,32);place(star,x+160,actionY,128,32);place(remove,x+294,actionY,64,32);
+        place(undo,rightEdge-84,height-43,84,32);
+        int pageY=stackedActions?height-80:height-43,pageX=stackedActions?mainX:rightEdge-84-246;
+        place(previousPage,pageX,pageY,84,32);place(pageText,pageX+88,pageY,76,32);place(nextPage,pageX+168,pageY,66,32);
+        place(statusText,mainX,height-42,(paged&&!stackedActions?pageX:rightEdge-92)-mainX-8,30);
+        if(scrollTarget!=nativeScroll())snapScroll();
+        InvalidateRect(list,nullptr,FALSE);
     }
     Task* taskAt(int index) {
         // Native accessibility providers may materialize one object per list row.
@@ -379,13 +409,22 @@ struct MainWindow::Impl : NotchHost {
     TaskId selectedId() {
         Task* task=taskAt(ListView_GetNextItem(list,-1,LVNI_SELECTED)); return task?task->id:0;
     }
+    static void setText(HWND control,const std::wstring& text) {if(windowText(control)!=text)SetWindowTextW(control,text.c_str());}
     void updateActions() {
         int index=ListView_GetNextItem(list,-1,LVNI_SELECTED);
         Task* task=taskAt(index);
         bool selected=task!=nullptr;
-        EnableWindow(complete,selected); EnableWindow(edit,selected); EnableWindow(star,selected); EnableWindow(remove,selected); EnableWindow(undo,service.canUndo());
-        SetWindowTextW(complete,task&&task->completed?L"Reopen":L"Complete");
-        SetWindowTextW(star,task&&task->starred?L"Unmark important":L"Mark important");
+        HWND focused=GetFocus();
+        for(HWND action:{complete,edit,star,remove}) {
+            bool visible=(GetWindowLongPtrW(action,GWL_STYLE)&WS_VISIBLE)!=0;
+            if(visible==selected)continue;
+            if(focused==action)SetFocus(list);
+            ShowWindow(action,selected?SW_SHOWNA:SW_HIDE);
+        }
+        bool canUndo=service.canUndo();
+        if((IsWindowEnabled(undo)!=FALSE)!=canUndo){if(focused==undo)SetFocus(list);EnableWindow(undo,canUndo);}
+        setText(complete,task&&task->completed?L"Reopen":L"Complete");
+        setText(star,task&&task->starred?L"Unmark important":L"Mark important");
     }
     // Follow the selected task by ID. After completing or deleting a row here, stay on
     // the same row so the next task is ready.
@@ -393,6 +432,7 @@ struct MainWindow::Impl : NotchHost {
         TaskId followed=keepSelection&&!byRow?selectedId():0;
         int selection=keepSelection?ListView_GetNextItem(list,-1,LVNI_SELECTED):-1;
         refreshing=true;
+        auto before=visibleRows();bool wasPaged=total>pageSize,wasEmpty=total==0;
         try {
             query.dayEnd=localDayEnd(currentTime());
             Counts nextCounts=repository.counts(query.dayEnd); int nextTotal=repository.count(query);
@@ -401,42 +441,132 @@ struct MainWindow::Impl : NotchHost {
             counts=nextCounts; total=nextTotal; offset=nextOffset; cache=std::move(nextRows);
             int visibleCount=static_cast<int>(cache.size());
             if(followed) for(int i=0;i<visibleCount;++i) if(cache[i].id==followed) selection=i;
+            SendMessageW(list,WM_SETREDRAW,FALSE,0);
             ListView_SetItemCountEx(list,visibleCount,LVSICF_NOSCROLL);
             ListView_SetItemState(list,-1,0,LVIS_SELECTED|LVIS_FOCUSED);
             if (selection>=0 && visibleCount>0) ListView_SetItemState(list,std::min(selection,visibleCount-1),LVIS_SELECTED|LVIS_FOCUSED,LVIS_SELECTED|LVIS_FOCUSED);
+            SendMessageW(list,WM_SETREDRAW,TRUE,0);
             bool paged=total>pageSize;
-            for(HWND control:{previousPage,nextPage,pageText})ShowWindow(control,paged?SW_SHOW:SW_HIDE);
+            for(HWND control:{previousPage,nextPage,pageText})ShowWindow(control,paged?SW_SHOWNA:SW_HIDE);
+            if(paged!=wasPaged)layout();
             EnableWindow(previousPage,offset>0); EnableWindow(nextPage,offset+pageSize<total);
             std::wstring pageName=dayapp::number(offset/pageSize+1)+L" / "+dayapp::number((total+pageSize-1)/pageSize);
-            SetWindowTextW(pageText,pageName.c_str());
+            setText(pageText,pageName);
+            setText(list,total?L"Tasks":query.search.empty()?L"Tasks: no tasks in this view":L"Tasks: no matching tasks");
             updateTaskLists();
-            refreshing=false; updateActions(); InvalidateRect(list,nullptr,FALSE); InvalidateRect(window,nullptr,FALSE);
+            refreshing=false; updateActions();
+            snapScroll();startGlide(before,keepSelection&&!wasEmpty);
+            InvalidateRect(list,nullptr,FALSE);
+            RECT heading=rect(mainX,headerY-viewport.offset(),rightEdge-mainX,countY-headerY+34);InvalidateRect(window,&heading,FALSE);
             calendarStatuses.clear();
             if(!calendarRepository.calendarConnection().subject.empty())
                 for(const auto& task:cache)calendarStatuses.push_back(calendarRepository.calendarTaskStatus(task.id));
             calendarWindow.update();
             armReminder();
             tasksChanged();
-        } catch (...) { refreshing=false; throw; }
+        } catch (...) { refreshing=false; SendMessageW(list,WM_SETREDRAW,TRUE,0); throw; }
+    }
+    // List motion --------------------------------------------------------------------------
+    double pitch() const {
+        RECT r{};return total&&ListView_GetItemRect(list,0,&r,LVIR_BOUNDS)&&r.bottom>r.top?r.bottom-r.top:px(64);
+    }
+    double nativeScroll() const {return total?ListView_GetTopIndex(list)*pitch():0;}
+    void snapScroll() {Motion::shared().stop(&scrollY);scrollY=scrollTarget=nativeScroll();}
+    void followScroll() {
+        double target=nativeScroll();if(target==scrollTarget)return;
+        if(!motionEnabled()||!IsWindowVisible(list)){snapScroll();InvalidateRect(list,nullptr,FALSE);return;}
+        RECT r{};GetClientRect(list,&r);
+        // Long jumps start one screen away, so they stay quick and readable.
+        scrollFrom=std::max(target-r.bottom,std::min(target+r.bottom,scrollY));scrollTarget=target;scrollStart=motionTime()-16;
+        auto step=[this]{
+            double t=(motionTime()-scrollStart)/220;
+            scrollY=t<1?scrollFrom+(scrollTarget-scrollFrom)*easeOut(t):scrollTarget;
+            InvalidateRect(list,nullptr,FALSE);UpdateWindow(list);return t<1;
+        };
+        if(step())Motion::shared().run(&scrollY,step); // the first frame answers the wheel at once
+    }
+    std::map<TaskId,double> visibleRows() {
+        std::map<TaskId,double> rows;
+        if(!list||!IsWindowVisible(list)||cache.empty())return rows;
+        RECT r{};GetClientRect(list,&r);double step=pitch();
+        for(int i=std::max(0,static_cast<int>(scrollY/step));i<static_cast<int>(cache.size())&&i*step-scrollY<r.bottom;++i)rows[cache[i].id]=i*step-scrollY;
+        return rows;
+    }
+    // Rows travel from where they were. New ones fade in.
+    void startGlide(const std::map<TaskId,double>& before,bool sameList) {
+        Motion::shared().stop(&glide);glide.clear();appearing.clear();
+        if(!motionEnabled()||!IsWindowVisible(list))return;
+        for(const auto& row:visibleRows()) {
+            auto old=before.find(row.first);
+            if(old==before.end())appearing.push_back(row.first);
+            else if(sameList&&std::abs(old->second-row.second)>=1)glide[row.first]=old->second-row.second;
+        }
+        if(glide.empty()&&appearing.empty())return;
+        glideStart=motionTime();
+        Motion::shared().run(&glide,[this]{
+            bool more=motionTime()-glideStart<240;if(!more){glide.clear();appearing.clear();}
+            InvalidateRect(list,nullptr,FALSE);UpdateWindow(list);return more;
+        });
+    }
+    void setHot(TaskId task,int zone) {
+        if(task==hotTask&&zone==hotZone)return;
+        bool changed=task!=hotTask;hotTask=task;hotZone=zone;
+        if(changed) {
+            Motion::shared().stop(&hotTask);hotValue=motionEnabled()?0:1;
+            double start=motionTime();
+            if(task&&hotValue<1)Motion::shared().run(&hotTask,[this,start]{
+                hotValue=std::min(1.,(motionTime()-start)/120);InvalidateRect(list,nullptr,FALSE);return hotValue<1;});
+        }
+        InvalidateRect(list,nullptr,FALSE);
+    }
+    // From the left: 1 check, 2 title, 3 edit, 4 delete, 5 star.
+    int zoneAt(int x) const {
+        RECT r{};GetClientRect(list,&r);
+        return x<px(50)?1:x>=r.right-px(46)?5:x>=r.right-px(82)?4:x>=r.right-px(118)?3:2;
+    }
+    void hover(POINT point) {
+        LVHITTESTINFO hit{};hit.pt=point;
+        Task* task=total?taskAt(ListView_HitTest(list,&hit)):nullptr;
+        setHot(task?task->id:0,task?zoneAt(point.x):0);
+        TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,list,0};TrackMouseEvent(&track);
+    }
+    void paintList(HDC dc) {
+        if(!total){drawEmpty(dc);return;}
+        RECT client{};GetClientRect(list,&client);fill(dc,client,palette.canvas);
+        double step=pitch(),remaining=1-easeOut((motionTime()-glideStart)/240);
+        int count=static_cast<int>(cache.size());
+        for(int i=std::max(0,static_cast<int>(scrollY/step)-1);i<count&&i*step-scrollY<client.bottom+step;++i) {
+            double y=i*step-scrollY;auto moving=glide.find(cache[i].id);
+            if(moving!=glide.end())y+=moving->second*remaining;
+            RECT r{0,static_cast<LONG>(std::lround(y)),client.right,static_cast<LONG>(std::lround(y+step))};
+            if(r.bottom<=0||r.top>=client.bottom)continue;
+            if(std::find(appearing.begin(),appearing.end(),cache[i].id)==appearing.end()){drawRow(dc,i,r);continue;}
+            RECT local{0,0,r.right,r.bottom-r.top};
+            HDC layer=CreateCompatibleDC(dc);HBITMAP bitmap=CreateCompatibleBitmap(dc,local.right,local.bottom);auto old=SelectObject(layer,bitmap);
+            fill(layer,local,palette.canvas);drawRow(layer,i,local);
+            BLENDFUNCTION mix{AC_SRC_OVER,0,static_cast<BYTE>(255*(1-remaining)),0};
+            GdiAlphaBlend(dc,0,r.top,local.right,local.bottom,layer,0,0,local.right,local.bottom,mix);
+            SelectObject(layer,old);DeleteObject(bitmap);DeleteDC(layer);
+        }
     }
     void notice(const std::wstring& message, bool error=false) {
         status=message; failed=error;
         if (statusText) {
-            SetWindowTextW(statusText,status.c_str());
+            setText(statusText,status);
             InvalidateRect(statusText,nullptr,TRUE);
             NotifyWinEvent(EVENT_OBJECT_NAMECHANGE,statusText,OBJID_CLIENT,CHILDID_SELF);
         }
-        RECT footer=rect(mainX,height-56-viewport.offset(),rightEdge-mainX-92,44); InvalidateRect(window,&footer,FALSE);
     }
     void report(const std::exception& error) {
         std::wstring text;
         try { text=fromUtf8(error.what()); } catch (...) { text=L"Something went wrong. Please try again."; }
         notice(text,true);
-        if (window && list) { updateActions(); InvalidateRect(window,nullptr,FALSE); }
+        if (window && list) updateActions();
     }
+    bool chosenDate(SYSTEMTIME& date) const {return scheduleOpen&&DateTime_GetSystemtime(dueDate,&date)==GDT_VALID;}
     void updateScheduleControls() {
         SYSTEMTIME date{};
-        bool scheduled=dueDate && DateTime_GetSystemtime(dueDate,&date)==GDT_VALID;
+        bool scheduled=dueDate&&chosenDate(date);
         if(dueTime) EnableWindow(dueTime,scheduled);
         if(reminder) {
             EnableWindow(reminder,scheduled);
@@ -449,11 +579,33 @@ struct MainWindow::Impl : NotchHost {
     }
     void resetSchedule() {
         SYSTEMTIME local=localTaskTime(currentTime()+3600);
-        DateTime_SetSystemtime(dueDate,GDT_VALID,&local);
-        DateTime_SetSystemtime(dueDate,GDT_NONE,nullptr);
-        DateTime_SetSystemtime(dueTime,GDT_VALID,&local);
+        scheduleOpen=false;DateTime_SetSystemtime(dueDate,GDT_VALID,&local);DateTime_SetSystemtime(dueTime,GDT_VALID,&local);
         SendMessageW(reminder,CB_SETCURSEL,0,0);SendMessageW(repeat,CB_SETCURSEL,0,0);
         updateScheduleControls();
+    }
+    std::wstring scheduleText() const {
+        SYSTEMTIME date{},time{};
+        if(!chosenDate(date)||DateTime_GetSystemtime(dueTime,&time)!=GDT_VALID)return L"Schedule";
+        date.wHour=time.wHour;date.wMinute=time.wMinute;date.wSecond=time.wSecond;
+        try {return friendlyTaskTime(taskTimeFromLocal(date),currentTime());}catch(const std::exception&){return L"Schedule";}
+    }
+    int scheduleTextWidth() const {
+        HDC dc=GetDC(window);auto old=SelectObject(dc,smallFont);SIZE size{};auto text=windowText(scheduleButton);
+        GetTextExtentPoint32W(dc,text.c_str(),static_cast<int>(text.size()),&size);SelectObject(dc,old);ReleaseDC(window,dc);
+        return MulDiv(size.cx,96,dpi)+2;
+    }
+    void updateScheduleText() {
+        auto text=scheduleText();if(windowText(scheduleButton)==text)return;
+        SetWindowTextW(scheduleButton,text.c_str());layout();
+    }
+    // Opening the row suggests the next full hour. Closing it removes the time.
+    void toggleSchedule() {
+        scheduleOpen=!scheduleOpen;
+        if(scheduleOpen) {
+            SYSTEMTIME local=localTaskTime((currentTime()/3600+1)*3600);
+            DateTime_SetSystemtime(dueDate,GDT_VALID,&local);DateTime_SetSystemtime(dueTime,GDT_VALID,&local);updateScheduleControls();
+        } else resetSchedule();
+        setText(scheduleButton,scheduleText());layout();SetFocus(scheduleOpen?dueDate:input);
     }
     // Reminders ----------------------------------------------------------------------------
     void armReminder() {
@@ -653,14 +805,14 @@ struct MainWindow::Impl : NotchHost {
     }
     void cancelEdit() {
         editingId=0; SetWindowTextW(input,L""); SetWindowTextW(inputLabel,L"Quick add"); SetWindowTextW(add,L"Add task");
-        resetSchedule();
+        resetSchedule();setText(scheduleButton,L"Schedule");
         SendMessageW(input,EM_SETCUEBANNER,TRUE,reinterpret_cast<LPARAM>(L"What would you like to get done?")); layout();
     }
     void save() {
         std::wstring value=windowText(input);
         bool wasEditing=editingId!=0;
         SYSTEMTIME date{}, time{}; std::int64_t dueAt=0; int minutes=-1,rule=RepeatNone;
-        if (DateTime_GetSystemtime(dueDate,&date)==GDT_VALID) {
+        if (chosenDate(date)) {
             if (DateTime_GetSystemtime(dueTime,&time)!=GDT_VALID) throw std::invalid_argument("Choose a task time.");
             date.wHour=time.wHour; date.wMinute=time.wMinute; date.wSecond=time.wSecond; dueAt=taskTimeFromLocal(date);
             int choice=static_cast<int>(SendMessageW(reminder,CB_GETCURSEL,0,0));
@@ -684,11 +836,13 @@ struct MainWindow::Impl : NotchHost {
         resetSchedule();
         if (task.dueAt) {
             SYSTEMTIME local=localTaskTime(task.dueAt);
+            scheduleOpen=true;
             DateTime_SetSystemtime(dueDate,GDT_VALID,&local); DateTime_SetSystemtime(dueTime,GDT_VALID,&local);
             for (int i=0;i<7;++i) if(reminderOffsets[i]==task.reminderMinutes) SendMessageW(reminder,CB_SETCURSEL,i,0);
             SendMessageW(repeat,CB_SETCURSEL,task.repeat,0);
             updateScheduleControls();
         }
+        scheduleOpen=task.dueAt!=0;setText(scheduleButton,scheduleText());
         layout(); SetFocus(input); SendMessageW(input,EM_SETSEL,0,-1);
         notice(L"Make your changes, then press Enter to save.");
     }
@@ -729,6 +883,7 @@ struct MainWindow::Impl : NotchHost {
     void command(int id) {
         switch(id) {
         case Add:save();break;
+        case Schedule:toggleSchedule();break;
         case Cancel:cancelEdit();notice(L"Editing cancelled.");SetFocus(input);break;
         case Undo:undoLast();break; case Edit:case EditCommand:startEdit();break;
         case Star:case StarCommand:toggle(true);break;case Remove:case DeleteCommand:deleteSelected();break;
@@ -739,12 +894,12 @@ struct MainWindow::Impl : NotchHost {
         case OpenCalendar:calendarWindow.show(window);break;
         case OpenLocalCalendar:{
             SYSTEMTIME initial{},time{};
-            bool useCurrentTime=DateTime_GetSystemtime(dueDate,&initial)!=GDT_VALID;
+            bool useCurrentTime=!chosenDate(initial);
             if(useCurrentTime)GetLocalTime(&initial);
             else if(DateTime_GetSystemtime(dueTime,&time)==GDT_VALID){initial.wHour=time.wHour;initial.wMinute=time.wMinute;initial.wSecond=time.wSecond;}
             localCalendar.show(window,initial,[this](SYSTEMTIME value){
                 DateTime_SetSystemtime(dueDate,GDT_VALID,&value);DateTime_SetSystemtime(dueTime,GDT_VALID,&value);
-                updateScheduleControls();notice(L"Date and exact time selected. Add or save the task to keep them.");
+                scheduleOpen=true;updateScheduleControls();setText(scheduleButton,scheduleText());layout();notice(L"Date and exact time selected. Add or save the task to keep them.");
                 SetForegroundWindow(window);SetFocus(input);
             },useCurrentTime);break;}
         case OpenPower:powerWindow.show(window);break;
@@ -753,121 +908,141 @@ struct MainWindow::Impl : NotchHost {
         }
     }
     void drawButton(const DRAWITEMSTRUCT& item) {
+        Buffered buffer(item.hDC,item.rcItem);HDC dc=buffer.dc();
         int id=static_cast<int>(item.CtlID); RECT r=item.rcItem;
         bool disabled=(item.itemState&ODS_DISABLED)!=0, pressed=(item.itemState&ODS_SELECTED)!=0;
-        bool hot=hovered==item.hwndItem&&!disabled;
+        double hot=disabled?0:fades.value(item.hwndItem);
         bool onRail=id==About||id==OpenStopwatch||id==OpenCalendar||id==OpenLocalCalendar||id==OpenPower||id==OpenPrayer||id==OpenSettings;
-        COLORREF background=onRail?palette.rail:palette.canvas;
-        COLORREF foreground=onRail?palette.railText:palette.text;
-        fill(item.hDC,r,background);
-        if(id==Add) { background=disabled?palette.disabledSurface:pressed?palette.accentPressed:hot?palette.accentHover:palette.accent; foreground=palette.accentText; rounded(item.hDC,r,static_cast<float>(px(9)),background,background,false); }
-        else if(pressed||hot) {
-            background=onRail?palette.railSelected:pressed?palette.selected:palette.hover;
-            rounded(item.hDC,r,static_cast<float>(px(9)),background,background,false);
-            foreground=palette.highContrast?palette.accentText:onRail?palette.railText:palette.text;
+        bool inComposer=id==Add||id==Schedule||id==Cancel;
+        COLORREF behind=onRail?palette.rail:inComposer?palette.surface:palette.canvas;
+        COLORREF foreground=onRail?palette.railText:palette.text,background=behind;
+        fill(dc,r,behind);
+        if(id==Add) {
+            background=pressed?palette.accentPressed:blend(palette.accent,palette.accentHover,hot);foreground=palette.accentText;
+        } else {
+            COLORREF target=onRail?palette.railSelected:palette.hover;
+            background=pressed?(onRail?blend(target,palette.railText,.12):palette.selected):blend(behind,target,hot);
+            if(palette.highContrast&&(pressed||hot>.5))foreground=palette.accentText;
+            if(id==Schedule&&scheduleOpen&&!palette.highContrast){background=blend(palette.selected,palette.hover,hot);foreground=palette.accent;}
         }
-        if(!onRail&&id!=Add&&!pressed&&!hot)
-            rounded(item.hDC,r,static_cast<float>(px(9)),disabled?palette.canvas:palette.surface,palette.line);
-        if(disabled) foreground=onRail?palette.railMuted:palette.muted;
-        int inset=px(10);
-        RECT textRect=r; textRect.left+=inset;textRect.right-=inset;
-        {
-            std::wstring text=windowText(item.hwndItem);
-            if(id==Add&&!editingId) {
-                icon(item.hDC,Icon::Plus,static_cast<float>(px(12)),static_cast<float>((r.bottom-px(16))/2),static_cast<float>(px(16)),foreground);
-                textRect.left+=px(21);
-            }
-            if(id==Remove&&!disabled) foreground=palette.danger;
-            if(onRail&&id!=About) {
-                Icon kind=id==OpenStopwatch?Icon::Stopwatch:id==OpenPrayer?Icon::Moon:id==OpenPower?Icon::Power:id==OpenSettings?Icon::Settings:Icon::Calendar;
-                icon(item.hDC,kind,static_cast<float>(px(15)),static_cast<float>((r.bottom-px(19))/2),static_cast<float>(px(19)),foreground);
-                textRect.left=px(46);
+        rounded(dc,r,static_cast<float>(px(9)),background,palette.highContrast?palette.line:background,palette.highContrast);
+        if(disabled) foreground=blend(palette.canvas,palette.muted,.75);
+        auto glyph=[&](Icon kind,int x,int size){icon(dc,kind,static_cast<float>(px(x)),static_cast<float>((r.bottom-px(size))/2),static_cast<float>(px(size)),foreground);};
+        int wide=MulDiv(r.right,96,dpi);
+        RECT textRect=r; textRect.left+=px(8);textRect.right-=px(8);
+        std::wstring text=windowText(item.hwndItem);
+        if(id==Remove&&!palette.highContrast) foreground=palette.danger;
+        if(id==Undo&&!disabled&&!palette.highContrast) foreground=palette.accent;
+        if(onRail) {
+            Icon kind=id==OpenStopwatch?Icon::Stopwatch:id==OpenPrayer?Icon::Moon:id==OpenPower?Icon::Power:id==OpenSettings?Icon::Settings:
+                id==About?Icon::Info:id==OpenCalendar?Icon::Sync:Icon::Calendar;
+            if(compact)glyph(kind,(wide-20)/2,20);
+            else {
+                glyph(kind,14,19);textRect.left=px(46);
                 if(id==OpenPrayer) {
-                    text=L"Prayer times";
-                    RECT detail=textRect;
-                    textRect.bottom=r.bottom/2+px(1);
-                    detail.top=textRect.bottom;
-                    detail.right=r.right-px(3);
-                    if(width<870)detail.left=px(40);
-                    auto color=palette.highContrast?foreground:palette.mint;
-                    label(item.hDC,prayers.summary(),detail,smallFont,color);
+                    text=L"Prayer times";RECT detail=textRect;
+                    textRect.bottom=r.bottom/2+px(1);detail.top=textRect.bottom-px(1);detail.right=r.right-px(3);
+                    label(dc,prayers.summary(),detail,smallFont,palette.highContrast?foreground:palette.mint);
                 }
                 if(id==OpenCalendar&&width<870)text=L"Google sync";
-                if(id==OpenPower&&width<870)text=L"Power";
-                label(item.hDC,text,textRect,normal,foreground);
-            } else label(item.hDC,text,textRect,id==Add?bold:smallFont,foreground,DT_CENTER);
+                label(dc,text,textRect,normal,foreground);
+            }
+        } else if((id==Add&&!editingId)||id==Schedule) {
+            Icon kind=id==Add?Icon::Plus:Icon::Calendar;
+            if(wide<60)glyph(kind,(wide-18)/2,18);
+            else {glyph(kind,12,16);textRect.left=px(35);textRect.right=r.right;label(dc,text,textRect,id==Add?bold:smallFont,foreground);}
+        } else label(dc,text,textRect,id==Add?bold:smallFont,foreground,DT_CENTER);
+        if((item.itemState&ODS_FOCUS)&&!(SendMessageW(item.hwndItem,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)) {
+            RECT ring=r;InflateRect(&ring,-px(2),-px(2));
+            outlined(dc,ring,static_cast<float>(px(7)),id==Add?palette.accentText:onRail?palette.mint:palette.accent,static_cast<float>(px(2)));
         }
-        if(item.itemState&ODS_FOCUS) { RECT focus=r;InflateRect(&focus,-px(3),-px(3));DrawFocusRect(item.hDC,&focus); }
     }
-    void drawRow(NMLVCUSTOMDRAW& draw) {
-        int index=static_cast<int>(draw.nmcd.dwItemSpec); Task* task=taskAt(index);if(!task)return;
-        RECT r{};ListView_GetItemRect(list,index,&r,LVIR_BOUNDS);
+    void drawRow(HDC dc,int index,const RECT& r) {
+        Task* task=taskAt(index);if(!task)return;
         bool selected=(ListView_GetItemState(list,index,LVIS_SELECTED)&LVIS_SELECTED)!=0;
-        COLORREF background=selected?palette.selected:palette.surface;
+        double hot=task->id==hotTask?hotValue:0;
+        COLORREF background=selected?palette.selected:palette.highContrast?palette.surface:blend(palette.surface,palette.hover,hot*.7);
         COLORREF foreground=selected&&palette.highContrast?palette.accentText:palette.text;
         COLORREF secondary=selected&&palette.highContrast?palette.accentText:palette.muted;
-        fill(draw.nmcd.hdc,r,palette.canvas);
-        RECT row=r;row.bottom-=px(6);rounded(draw.nmcd.hdc,row,static_cast<float>(px(10)),background,background,false);
-        int checkbox=px(20), cx=r.left+px(20), cy=r.top+px(22);
-        RECT check={cx,cy,cx+checkbox,cy+checkbox};
-        COLORREF completedColor=palette.highContrast?foreground:palette.mint;
-        rounded(draw.nmcd.hdc,check,static_cast<float>(px(6)),task->completed?completedColor:background,task->completed?completedColor:secondary,true);
-        if(task->completed)icon(draw.nmcd.hdc,Icon::Check,static_cast<float>(cx+px(3)),static_cast<float>(cy+px(3)),static_cast<float>(px(14)),palette.highContrast?background:palette.success);
-        RECT textRect={r.left+px(56),r.top+px(10),r.right-px(64),r.top+px(34)};
-        label(draw.nmcd.hdc,task->title,textRect,normal,task->completed?secondary:foreground);
+        RECT row=r;row.bottom-=px(6);rounded(dc,row,static_cast<float>(px(11)),background,palette.highContrast?palette.line:background,palette.highContrast);
+        int middle=(row.top+row.bottom)/2,size=px(20),cx=r.left+px(18);
+        RECT check={cx,middle-size/2,cx+size,middle-size/2+size};
+        bool hotCheck=hot>0&&hotZone==1;
+        COLORREF done=palette.highContrast?foreground:palette.mint;
+        rounded(dc,check,size/2.f,task->completed?done:background,task->completed?done:hotCheck?palette.accent:secondary,true);
+        if(task->completed||hotCheck)icon(dc,Icon::Check,static_cast<float>(cx+px(4)),static_cast<float>(check.top+px(4)),static_cast<float>(px(12)),
+            task->completed?(palette.highContrast?background:palette.success):blend(background,palette.accent,hot));
+        std::wstring detail;COLORREF detailColor=secondary;auto now=currentTime();
+        auto join=[&](const std::wstring& part){if(part.empty())return;if(!detail.empty())detail+=L"  \u00b7  ";detail+=part;};
+        if(task->dueAt) {
+            bool overdue=!task->completed&&task->dueAt<now;
+            if(overdue)join(L"Overdue");
+            join(friendlyTaskTime(task->dueAt,now));
+            if(!palette.highContrast&&!task->completed)detailColor=overdue?palette.danger:task->dueAt<query.dayEnd?palette.accent:secondary;
+            if(task->reminderMinutes>=0&&!task->completed)join(reminderDescription(*task));
+            if(task->repeat)join(repeatName(task->repeat));
+        }
+        if(static_cast<std::size_t>(index)<calendarStatuses.size()&&!calendarStatuses[index].empty())join(L"Calendar: "+calendarStatuses[index]);
+        bool actions=hot>0||selected;
+        RECT textRect={r.left+px(52),row.top,r.right-px(actions?122:52),row.bottom};
+        if(!detail.empty()){textRect.top+=px(7);textRect.bottom=textRect.top+px(25);}
+        label(dc,task->title,textRect,normal,task->completed?secondary:foreground,startsRightToLeft(task->title)?DT_LEFT|DT_RTLREADING:DT_LEFT);
         if(task->completed) {
-            HGDIOBJ old=SelectObject(draw.nmcd.hdc,normal);SIZE measure{};GetTextExtentPoint32W(draw.nmcd.hdc,task->title.c_str(),static_cast<int>(task->title.size()),&measure);SelectObject(draw.nmcd.hdc,old);
-            HPEN pen=CreatePen(PS_SOLID,1,secondary);old=SelectObject(draw.nmcd.hdc,pen);
-            MoveToEx(draw.nmcd.hdc,textRect.left,textRect.top+px(13),nullptr);LineTo(draw.nmcd.hdc,std::min(textRect.right,textRect.left+measure.cx),textRect.top+px(13));SelectObject(draw.nmcd.hdc,old);DeleteObject(pen);
+            auto old=SelectObject(dc,normal);SIZE measure{};GetTextExtentPoint32W(dc,task->title.c_str(),static_cast<int>(task->title.size()),&measure);SelectObject(dc,old);
+            int y=(textRect.top+textRect.bottom)/2+px(1);HPEN pen=CreatePen(PS_SOLID,1,secondary);old=SelectObject(dc,pen);
+            MoveToEx(dc,textRect.left,y,nullptr);LineTo(dc,std::min(textRect.right,textRect.left+measure.cx),y);SelectObject(dc,old);DeleteObject(pen);
         }
-        RECT meta={textRect.left,r.top+px(35),textRect.right,r.top+px(53)};
-        std::wstring detail=task->dueAt ? (task->completed?L"Task time: ":task->dueAt<currentTime()?L"Overdue: ":L"Due: ")+formattedTaskTime(task->dueAt) :
-            task->completed?L"Done. A little win for your day.":task->starred?L"Important  /  "+addedDate(*task):addedDate(*task);
-        label(draw.nmcd.hdc,detail,meta,smallFont,secondary);
-        bool hasCalendarStatus=static_cast<std::size_t>(index)<calendarStatuses.size()&&!calendarStatuses[index].empty();
-        if(task->dueAt||hasCalendarStatus) {
-            meta.top+=px(18);meta.bottom+=px(18);std::wstring reminder=task->dueAt?reminderDescription(*task)+(task->repeat?std::wstring(L" | ")+repeatName(task->repeat):L""):L"";
-            if(hasCalendarStatus){if(!reminder.empty())reminder+=L" | ";reminder+=L"Calendar: "+calendarStatuses[index];}
-            label(draw.nmcd.hdc,reminder,meta,smallFont,secondary);
+        if(!detail.empty()){RECT meta{textRect.left,textRect.bottom-px(1),textRect.right,row.bottom-px(5)};label(dc,detail,meta,smallFont,detailColor);}
+        auto action=[&](Icon kind,int zone,int right,COLORREF color,bool solid,double visible) {
+            bool over=hot>0&&hotZone==zone&&!palette.highContrast;
+            RECT box{r.right-px(right),middle-px(16),r.right-px(right)+px(32),middle+px(16)};
+            COLORREF base=over?blend(background,palette.text,.1*hot):background;
+            if(over)rounded(dc,box,static_cast<float>(px(8)),base,base,false);
+            icon(dc,kind,static_cast<float>(box.left+px(7)),static_cast<float>(middle-px(9)),static_cast<float>(px(18)),blend(base,color,visible),solid);
+        };
+        if(actions) {
+            double visible=selected?1:hot;
+            action(Icon::Pencil,3,114,secondary,false,visible);
+            action(Icon::Trash,4,78,hot>0&&hotZone==4&&!palette.highContrast?palette.danger:secondary,false,visible);
         }
-        icon(draw.nmcd.hdc,Icon::Star,static_cast<float>(r.right-px(41)),static_cast<float>(r.top+px(23)),static_cast<float>(px(18)),task->starred?(palette.highContrast?foreground:palette.important):secondary,task->starred);
-        if(selected&&GetFocus()==list) { RECT focus=row;InflateRect(&focus,-px(3),-px(3));DrawFocusRect(draw.nmcd.hdc,&focus); }
+        action(Icon::Star,5,42,task->starred?(palette.highContrast?foreground:palette.important):secondary,task->starred,1);
+        if(selected&&GetFocus()==list&&!(SendMessageW(list,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS))
+            outlined(dc,row,static_cast<float>(px(11)),palette.highContrast?palette.accentText:palette.accent,static_cast<float>(px(2)));
     }
     void paint(HDC dc) {
         RECT client{};GetClientRect(window,&client);fill(dc,client,palette.canvas);
         int saved=SaveDC(dc);SetViewportOrgEx(dc,0,-px(viewport.offset()),nullptr);
-        fill(dc,rect(0,0,compact?width:rail,compact?288:height),palette.rail);
-        int brandY=compact?18:35;
-        RECT logo=rect(24,brandY,36,36);rounded(dc,logo,static_cast<float>(px(11)),palette.accent,palette.accent,false);
-        icon(dc,Icon::Check,static_cast<float>(px(32)),static_cast<float>(px(brandY+8)),static_cast<float>(px(20)),palette.accentText);
-        label(dc,L"Perch",rect(70,brandY,rail-78,36),brand,palette.railText);
-        label(dc,L"A quiet place for what's next.",rect(24,compact?62:83,compact?172:rail-32,22),smallFont,palette.railMuted);
+        fill(dc,rect(0,0,compact?width+1:rail,compact?railHeight:height),palette.rail);
+        int brandY=compact?17:32;
+        RECT logo=rect(24,brandY,36,36);rounded(dc,logo,static_cast<float>(px(11)),palette.mint,palette.mint,false);
+        icon(dc,Icon::Check,static_cast<float>(px(32)),static_cast<float>(px(brandY+8)),static_cast<float>(px(20)),palette.rail);
+        label(dc,L"Perch",rect(70,brandY,110,36),brand,palette.railText);
         if(!compact) {
-            fill(dc,rect(24,122,rail-48,1),palette.railSelected);
+            label(dc,L"A quiet place for what's next.",rect(24,78,rail-32,22),smallFont,palette.railMuted);
+            fill(dc,rect(24,116,rail-48,1),palette.railSelected);
         }
         int content=rightEdge-mainX;
         int view=0;for(int i=0;i<taskListCount;++i)if(taskListFilters[i]==query.filter)view=i;
         static const wchar_t* taglines[]={L"Make room for what matters.",L"What needs you now.",L"Coming up, soonest first.",L"A little space for what matters most.",L"Small wins. Real progress."};
-        std::wstring heading=taskListNames[view];
-        label(dc,heading,rect(mainX,headerY,stackedSearch?content:content-searchWidthForLayout()-24,44),title,palette.text);
-        label(dc,taglines[view],rect(mainX,headerY+50,content,24),normal,palette.muted);
-        int searchWidth=searchWidthForLayout();
-        RECT searchBox=rect(rightEdge-searchWidth,searchY,searchWidth,44);rounded(dc,searchBox,static_cast<float>(px(9)),palette.surface,GetFocus()==search?palette.accent:palette.line);
-        icon(dc,Icon::Search,static_cast<float>(searchBox.left+px(12)),static_cast<float>(searchBox.top+px(13)),static_cast<float>(px(18)),palette.muted);
-        rounded(dc,rect(mainX,composerY,content,55),static_cast<float>(px(11)),palette.surface,GetFocus()==input?palette.accent:palette.line);
-        rounded(dc,rect(mainX,dateY+21,dateWidth,36),static_cast<float>(px(9)),palette.surface,GetFocus()==dueDate?palette.accent:palette.line);
-        rounded(dc,rect(timeX,dateY+21,120,36),static_cast<float>(px(9)),IsWindowEnabled(dueTime)?palette.surface:palette.disabledSurface,GetFocus()==dueTime?palette.accent:palette.line);
-        label(dc,editingId?L"Enter to save  /  Escape to cancel":L"Enter to add  /  F2 to edit  /  Space to complete",rect(mainX+2,shortcutY,content-2,22),smallFont,palette.muted);
+        label(dc,taskListNames[view],rect(mainX,headerY,stackedSearch?content:content-searchWidthForLayout()-24,44),title,palette.text);
+        if(!stackedSearch)label(dc,taglines[view],rect(mainX,headerY+45,content,24),normal,palette.muted);
+        auto field=[&](const RECT& box,int radius,bool enabled,bool focused) {
+            rounded(dc,box,static_cast<float>(px(radius)),enabled?palette.surface:palette.disabledSurface,palette.line);
+            if(focused)outlined(dc,box,static_cast<float>(px(radius)),palette.accent,static_cast<float>(px(2)));
+        };
+        HWND focused=GetFocus();int searchWidth=searchWidthForLayout();
+        RECT searchBox=rect(rightEdge-searchWidth,searchY,searchWidth,42);field(searchBox,11,true,focused==search);
+        icon(dc,Icon::Search,static_cast<float>(searchBox.left+px(12)),static_cast<float>(searchBox.top+px(12)),static_cast<float>(px(18)),palette.muted);
+        field(rect(mainX,composerY,content,54),13,true,focused==input);
+        if(scheduleOpen) {
+            field(rect(mainX,dateY+21,dateWidth,36),10,true,focused==dueDate);
+            field(rect(timeX,dateY+21,120,36),10,IsWindowEnabled(dueTime)!=FALSE,focused==dueTime);
+        }
         std::wstring countText=dayapp::number(total)+(total==1?L" task":L" tasks");
         if(!query.search.empty())countText+=L" found";
-        else if(query.filter==Filter::All)countText+=L"  /  "+dayapp::number(counts.active)+L" left to do";
-        label(dc,countText,rect(mainX,countY,content-(!stackedSearch&&total>pageSize?260:0),20),smallFont,palette.muted);
-        if(total==0) {
-            // The empty list stays focusable and accessible. Its empty-state copy
-            // is drawn by its own WM_PAINT handler below, not behind a child HWND.
-            SetWindowTextW(list,query.search.empty()?L"Tasks: no tasks in this view":L"Tasks: no matching tasks");
-        } else SetWindowTextW(list,L"Tasks");
-        fill(dc,rect(mainX,height-58,rightEdge-mainX,1),palette.line);
+        else if(query.filter==Filter::All)countText+=L"  \u00b7  "+dayapp::number(counts.active)+L" left to do";
+        label(dc,countText,rect(mainX+2,countY,stackedActions?content:content-370,32),smallFont,palette.muted);
+        fill(dc,rect(mainX,height-footer+4,content,1),palette.line);
         RestoreDC(dc,saved);
     }
     void drawEmpty(HDC dc) {
@@ -888,8 +1063,26 @@ struct MainWindow::Impl : NotchHost {
     }
     static LRESULT CALLBACK listProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
         auto self=reinterpret_cast<Impl*>(data);
-        if(message==WM_PAINT&&self->total==0){PAINTSTRUCT paint{};HDC dc=BeginPaint(hwnd,&paint);self->drawEmpty(dc);EndPaint(hwnd,&paint);return 0;}
-        if(message==WM_ERASEBKGND&&self->total==0)return 1;
+        switch(message) {
+        case WM_PAINT:{
+            PAINTSTRUCT state{};HDC target=BeginPaint(hwnd,&state);RECT r{};GetClientRect(hwnd,&r);
+            {Buffered buffer(target,r);self->paintList(buffer.dc());}
+            EndPaint(hwnd,&state);return 0;}
+        case WM_PRINTCLIENT:self->paintList(reinterpret_cast<HDC>(w));return 0;
+        case WM_ERASEBKGND:return 1;
+        case WM_SETFOCUS:case WM_KILLFOCUS:InvalidateRect(hwnd,nullptr,FALSE);break;
+        case WM_MOUSEMOVE:self->hover({GET_X_LPARAM(l),GET_Y_LPARAM(l)});break;
+        case WM_MOUSELEAVE:self->setHot(0,0);break;
+        case WM_MOUSEWHEEL:case WM_VSCROLL:case WM_KEYDOWN:case LVM_ENSUREVISIBLE:case LVM_SCROLL: {
+            if(self->refreshing||!self->total)break;
+            // Let the list move without drawing, then ease the picture to the new position.
+            DefSubclassProc(hwnd,WM_SETREDRAW,FALSE,0);
+            LRESULT result=DefSubclassProc(hwnd,message,w,l);
+            DefSubclassProc(hwnd,WM_SETREDRAW,TRUE,0);
+            self->followScroll();
+            if(message==WM_MOUSEWHEEL){POINT p{GET_X_LPARAM(l),GET_Y_LPARAM(l)};ScreenToClient(hwnd,&p);self->hover(p);}
+            return result;}
+        }
         if(message==WM_NCDESTROY)RemoveWindowSubclass(hwnd,listProcedure,1);
         return DefSubclassProc(hwnd,message,w,l);
     }
@@ -938,7 +1131,16 @@ struct MainWindow::Impl : NotchHost {
         if(action)command(action);
     }
     LRESULT notify(NMHDR* header) {
-        if(header->hwndFrom==dueDate && header->code==DTN_DATETIMECHANGE) { updateScheduleControls(); return 0; }
+        if((header->hwndFrom==dueDate||header->hwndFrom==dueTime)&&header->code==DTN_DATETIMECHANGE) {
+            if(header->hwndFrom==dueDate)updateScheduleControls();
+            updateScheduleText();return 0;
+        }
+        if(header->hwndFrom==tooltip&&header->code==TTN_GETDISPINFOW) {
+            // Names are already visible on wide layouts.
+            HWND tool=reinterpret_cast<HWND>(header->idFrom);bool inComposer=tool==scheduleButton||tool==add;
+            tooltipText=(inComposer?rightEdge-mainX<560:compact)?windowText(tool):std::wstring();
+            reinterpret_cast<NMTTDISPINFOW*>(header)->lpszText=const_cast<wchar_t*>(tooltipText.c_str());return 0;
+        }
         if(header->hwndFrom==dueDate && header->code==DTN_DROPDOWN) { SendMessageW(reinterpret_cast<HWND>(DateTime_GetMonthCal(dueDate)),0x1000+28,CAL_GREGORIAN,0); return 0; } // MCM_SETCALID (older MinGW headers)
         if(header->hwndFrom!=list)return 0;
         switch(header->code) {
@@ -952,23 +1154,18 @@ struct MainWindow::Impl : NotchHost {
                 if(info->item.pszText&&info->item.cchTextMax>0) lstrcpynW(info->item.pszText,accessible.c_str(),info->item.cchTextMax);
             } return 0;
         }
-        case NM_CUSTOMDRAW: {
-            auto draw=reinterpret_cast<NMLVCUSTOMDRAW*>(header);
-            if(draw->nmcd.dwDrawStage==CDDS_PREPAINT)return CDRF_NOTIFYITEMDRAW;
-            if(draw->nmcd.dwDrawStage==CDDS_ITEMPREPAINT){drawRow(*draw);return CDRF_SKIPDEFAULT;}return CDRF_DODEFAULT;
-        }
         case LVN_ITEMCHANGED:if(!refreshing)updateActions();return 0;
         case NM_CLICK: {
             auto action=reinterpret_cast<NMITEMACTIVATE*>(header);if(action->iItem<0)return 0;
-            RECT r{};ListView_GetItemRect(list,action->iItem,&r,LVIR_BOUNDS);
             ListView_SetItemState(list,action->iItem,LVIS_SELECTED|LVIS_FOCUSED,LVIS_SELECTED|LVIS_FOCUSED);
-            if(action->ptAction.x<r.left+px(49))toggle(false);
-            else if(action->ptAction.x>r.right-px(55))toggle(true);
+            switch(zoneAt(action->ptAction.x)) {
+            case 1:toggle(false);break;case 3:startEdit();break;case 4:deleteSelected();break;case 5:toggle(true);break;
+            }
             return 0;
         }
         case NM_DBLCLK: { auto action=reinterpret_cast<NMITEMACTIVATE*>(header);
-            if(action->iItem>=0) {RECT r{};ListView_GetItemRect(list,action->iItem,&r,LVIR_BOUNDS);
-                if(action->ptAction.x>=r.left+px(49)&&action->ptAction.x<=r.right-px(55))startEdit();}return 0;}
+            if(action->iItem>=0&&zoneAt(action->ptAction.x)==2)startEdit();
+            return 0;}
         }
         return 0;
     }
@@ -1096,8 +1293,8 @@ struct MainWindow::Impl : NotchHost {
     }
     // One menu for the sidebar button and the tray icon, so neither can fall behind.
     void settingsMenu(POINT point,bool fromTray) {
-        HMENU menu=CreatePopupMenu(),shortcuts=CreatePopupMenu();
-        if(!menu||!shortcuts)return;
+        HMENU menu=CreatePopupMenu(),shortcuts=CreatePopupMenu(),looks=CreatePopupMenu();
+        if(!menu||!shortcuts||!looks)return;
         auto item=[&](int id,const wchar_t* text,bool checked=false,bool enabled=true) {
             AppendMenuW(menu,MF_STRING|(checked?MF_CHECKED:0)|(enabled?0:MF_GRAYED),id,text);
         };
@@ -1110,6 +1307,9 @@ struct MainWindow::Impl : NotchHost {
         item(ToggleNotchPrayer,L"Show next prayer in the notch",settings.notchPrayer);
         for(int i=0;i<captureShortcutCount;++i)AppendMenuW(shortcuts,MF_STRING|(settings.shortcut==i?MF_CHECKED:0),ShortcutBase+i,captureShortcuts()[i].name);
         AppendMenuW(menu,MF_POPUP|MF_STRING,reinterpret_cast<UINT_PTR>(shortcuts),L"Quick capture shortcut");
+        static const wchar_t* looksNames[]={L"Use Windows setting",L"Light",L"Dark"};
+        for(int i=0;i<3;++i)AppendMenuW(looks,MF_STRING|(settings.appearance==i?MF_CHECKED:0),AppearanceBase+i,looksNames[i]);
+        AppendMenuW(menu,MF_POPUP|MF_STRING,reinterpret_cast<UINT_PTR>(looks),L"Appearance");
         item(ToggleStartup,options.installed?L"Start with Windows":L"Start with Windows (not for portable copies)",options.installed&&startup.enabled(currentExecutable()),options.installed);
         separator();
         item(BackupCommand,L"Back up tasks...");item(ImportCommand,L"Import tasks...");item(ExportCommand,L"Export to a spreadsheet...");item(OpenDataFolder,L"Open data folder");
@@ -1128,6 +1328,8 @@ struct MainWindow::Impl : NotchHost {
             settings.notchPrayer=!settings.notchPrayer;settings.save();notch.refresh();
             if(settings.notchPrayer&&!prayers.remindersConfigured()){notice(L"Set your city in Prayer times to show the next prayer.");prayers.show(window);}
             break;
+        case AppearanceBase:case AppearanceBase+1:case AppearanceBase+2:
+            settings.appearance=choice-AppearanceBase;settings.save();applyAppearance();break;
         case ToggleStartup:{
             auto executable=currentExecutable();bool on=!startup.enabled(executable);startup.set(on,executable);
             notice(on?L"Perch will start with Windows.":L"Perch will no longer start with Windows.");break;}
@@ -1139,8 +1341,21 @@ struct MainWindow::Impl : NotchHost {
         default:if(choice>=ShortcutBase)chooseShortcut(choice-ShortcutBase);
         }
     }
+    static BOOL CALLBACK announceTheme(HWND target,LPARAM) {SendMessageW(target,WM_SETTINGCHANGE,0,0);return TRUE;}
+    void applyAppearance() {appearance()=settings.appearance;EnumThreadWindows(GetCurrentThreadId(),announceTheme,0);}
+    void rememberPlacement() {
+        if(restoreMaximized)return; // started hidden and never shown
+        WINDOWPLACEMENT place{};place.length=sizeof(place);
+        if(!IsWindow(window)||!GetWindowPlacement(window,&place))return;
+        bool maximized=IsZoomed(window)||(IsIconic(window)&&(place.flags&WPF_RESTORETOMAXIMIZED));
+        RECT r=place.rcNormalPosition;
+        if(!maximized&&!IsIconic(window))GetWindowRect(window,&r);
+        if(settings.windowMaximized==maximized&&EqualRect(&settings.windowPlace,&r))return;
+        settings.windowPlace=r;settings.windowMaximized=maximized;
+        try {settings.savePlacement();}catch(const std::exception&){} // closing matters more than the remembered size
+    }
     void restoreFromTray() {
-        ShowWindow(window,IsIconic(window)?SW_RESTORE:SW_SHOW);
+        ShowWindow(window,restoreMaximized?SW_SHOWMAXIMIZED:IsIconic(window)?SW_RESTORE:SW_SHOW);restoreMaximized=false;
         SetForegroundWindow(window);
     }
     static BOOL CALLBACK hideOwnedWindow(HWND child,LPARAM owner) {
@@ -1149,6 +1364,7 @@ struct MainWindow::Impl : NotchHost {
     }
     // Closing only puts the workspace away. Reminders, focus, power schedules and the notch continue.
     void closeToTray() {
+        rememberPlacement();
         if(!tray.active()&&!tray.add(window)){ShowWindow(window,SW_MINIMIZE);return;}
         EnumThreadWindows(GetCurrentThreadId(),hideOwnedWindow,reinterpret_cast<LPARAM>(window));
         if(settings.trayHintShown)return;
@@ -1162,10 +1378,10 @@ struct MainWindow::Impl : NotchHost {
         if(powerWindow.scheduled())active+=L"The scheduled "+std::wstring(powerWindow.restart()?L"restart":L"shutdown")+L" will be canceled.\n";
         if(focusTimer.active())active+=L"Your focus session will end.\n";
         if(stopwatch.running())active+=L"The stopwatch will stop and its laps will be lost.\n";
-        if(!active.empty()&&!ui::confirmMessage(IsWindowVisible(window)?window:nullptr,L"Exit Perch",L"Exit and stop what's running?",active+L"\nTask and Adhan reminders pause until you open Perch again."))return;
+        if(!active.empty()&&!ui::confirmMessage(IsWindowVisible(window)?window:nullptr,L"Exit Perch",L"Exit and stop what's running?",active+L"\nTask and Adhan reminders pause until you open Perch again.",L"Exit Perch"))return;
         exitNow();
     }
-    void exitNow() {powerWindow.cancelForExit();DestroyWindow(window);}
+    void exitNow() {rememberPlacement();powerWindow.cancelForExit();DestroyWindow(window);}
     LRESULT dispatch(UINT message,WPARAM w,LPARAM l) {
         if(taskbarCreated&&message==taskbarCreated){tray.shellRestarted();tray.add(window);return 0;}
         switch(message) {
@@ -1196,7 +1412,7 @@ struct MainWindow::Impl : NotchHost {
             }
             if(LOWORD(w)==TaskLists&&HIWORD(w)==CBN_CLOSEUP){PostMessageW(window,updateTaskListsMessage,0,0);return 0;}
             if((LOWORD(w)==Input||LOWORD(w)==Search)&&(HIWORD(w)==EN_SETFOCUS||HIWORD(w)==EN_KILLFOCUS))InvalidateRect(window,nullptr,FALSE);
-            if(LOWORD(w)==Search&&HIWORD(w)==EN_CHANGE){SetTimer(window,1,180,nullptr);return 0;}
+            if(LOWORD(w)==Search&&HIWORD(w)==EN_CHANGE){SetTimer(window,1,90,nullptr);return 0;}
             if(HIWORD(w)==BN_CLICKED)command(LOWORD(w));
             return 0;
         case updateTaskListsMessage:updateTaskLists();return 0;
@@ -1237,9 +1453,15 @@ struct MainWindow::Impl : NotchHost {
             if(reinterpret_cast<HWND>(l)==taskListsLabel) {
                 HDC dc=reinterpret_cast<HDC>(w);SetTextColor(dc,palette.railText);SetBkColor(dc,palette.rail);return reinterpret_cast<LRESULT>(railBrush);
             }
-            HDC dc=reinterpret_cast<HDC>(w);SetTextColor(dc,reinterpret_cast<HWND>(l)==statusText&&failed?palette.danger:palette.muted);
+            HDC dc=reinterpret_cast<HDC>(w);HWND source=reinterpret_cast<HWND>(l);
+            // These names serve screen readers; the fields already show a hint.
+            SetTextColor(dc,source==searchLabel||source==inputLabel?palette.canvas:source==statusText&&failed?palette.danger:palette.muted);
             SetBkColor(dc,palette.canvas);return reinterpret_cast<LRESULT>(canvasBrush);}
-        case WM_PAINT: { PAINTSTRUCT paintState{};HDC dc=BeginPaint(window,&paintState);paint(dc);EndPaint(window,&paintState);return 0;}
+        case WM_PAINT: {
+            PAINTSTRUCT state{};HDC target=BeginPaint(window,&state);
+            if(!IsRectEmpty(&state.rcPaint)){Buffered buffer(target,state.rcPaint);paint(buffer.dc());}
+            EndPaint(window,&state);return 0;}
+        case WM_PRINTCLIENT:paint(reinterpret_cast<HDC>(w));return 0;
         case WM_ERASEBKGND:return 1;
         case WM_SETFOCUS:if(input)SetFocus(input);return 0;
         case WM_CLOSE:closeToTray();return 0;
@@ -1270,10 +1492,21 @@ HWND MainWindow::create(HINSTANCE instance,int showCommand) {
     if(!RegisterClassExW(&wc))throw std::runtime_error("Could not register the Perch window.");
     HDC dc=GetDC(nullptr);int dpi=GetDeviceCaps(dc,LOGPIXELSX);ReleaseDC(nullptr,dc);
     int w=MulDiv(1100,dpi,96),h=MulDiv(790,dpi,96);
+    const auto& saved=impl_->settings;RECT place=saved.windowPlace,shown{};
+    // Ignore a remembered place on a display that is no longer connected.
+    MONITORINFO display{};display.cbSize=sizeof(display);
+    HMONITOR monitor=IsRectEmpty(&place)?nullptr:MonitorFromRect(&place,MONITOR_DEFAULTTONULL);
+    bool remembered=monitor&&GetMonitorInfoW(monitor,&display)&&IntersectRect(&shown,&place,&display.rcWork)&&
+        shown.right-shown.left>120&&shown.bottom-shown.top>80&&place.top>=display.rcWork.top-8;
     RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);w=std::min(w,static_cast<int>(work.right-work.left));h=std::min(h,static_cast<int>(work.bottom-work.top));
     HWND window=CreateWindowExW(WS_EX_CONTROLPARENT,wc.lpszClassName,L"Perch",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_VSCROLL,
-        work.left+(work.right-work.left-w)/2,work.top+(work.bottom-work.top-h)/2,w,h,nullptr,nullptr,instance,impl_.get());
+        remembered?place.left:work.left+(work.right-work.left-w)/2,remembered?place.top:work.top+(work.bottom-work.top-h)/2,
+        remembered?place.right-place.left:w,remembered?place.bottom-place.top:h,nullptr,nullptr,instance,impl_.get());
     if(!window)throw std::runtime_error("Could not create the Perch window.");
+    if(remembered&&saved.windowMaximized) {
+        if(showCommand==SW_HIDE)impl_->restoreMaximized=true;
+        else if(showCommand==SW_SHOWNORMAL||showCommand==SW_SHOWDEFAULT||showCommand==SW_SHOW)showCommand=SW_SHOWMAXIMIZED;
+    }
     ShowWindow(window,showCommand);UpdateWindow(window);if(showCommand!=SW_HIDE)SetFocus(impl_->input);return window;
 }
 bool MainWindow::translate(MSG& message) {

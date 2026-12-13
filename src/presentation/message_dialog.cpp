@@ -7,6 +7,7 @@
 namespace dayapp { namespace ui {
 namespace {
 struct MessageDialog {
+    std::wstring action;
     const std::wstring& caption;
     const std::wstring& heading;
     const std::wstring& body;
@@ -63,7 +64,7 @@ struct MessageDialog {
         if(message==WM_INITDIALOG) {
             self=reinterpret_cast<MessageDialog*>(l);SetWindowLongPtrW(window,DWLP_USER,l);
             self->dpi=windowDpi(window);self->fonts();
-            self->background=CreateSolidBrush(self->palette.canvas);
+            self->background=CreateSolidBrush(self->palette.canvas);themeFrame(window,self->palette);
             SetWindowTextW(window,self->caption.c_str());
             SendMessageW(window,WM_SETICON,ICON_SMALL,reinterpret_cast<LPARAM>(LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(1))));
             std::wstring bodyText;
@@ -71,8 +72,8 @@ struct MessageDialog {
             self->text=CreateWindowExW(0,L"EDIT",bodyText.c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|WS_VSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL,
                 0,0,0,0,window,reinterpret_cast<HMENU>(100),nullptr,nullptr);
             SendMessageW(self->text,WM_SETFONT,reinterpret_cast<WPARAM>(self->normal),TRUE);
-            SendMessageW(self->text,EM_SETSEL,0,0);
-            self->close=CreateWindowExW(0,L"BUTTON",self->question?L"Reset stopwatch":L"OK",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
+            SendMessageW(self->text,EM_SETSEL,0,0);themeScroll(self->text,self->palette);
+            self->close=CreateWindowExW(0,L"BUTTON",self->question?self->action.c_str():L"OK",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
                 0,0,0,0,window,reinterpret_cast<HMENU>(self->question?IDYES:IDOK),nullptr,nullptr);
             SendMessageW(self->close,WM_SETFONT,reinterpret_cast<WPARAM>(self->buttonFont),TRUE);
             if(self->question)self->cancel=CreateWindowExW(0,L"BUTTON",L"Cancel",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,
@@ -100,7 +101,7 @@ struct MessageDialog {
             SetWindowPos(window,nullptr,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);self->layout(window);return TRUE;}
         case WM_SETTINGCHANGE:
             self->palette=Palette{};self->palette.update();DeleteObject(self->background);
-            self->background=CreateSolidBrush(self->palette.canvas);
+            self->background=CreateSolidBrush(self->palette.canvas);themeFrame(window,self->palette);themeScroll(self->text,self->palette);
             RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);return TRUE;
         case WM_CTLCOLORSTATIC:case WM_CTLCOLOREDIT: {
             HDC dc=reinterpret_cast<HDC>(w);SetTextColor(dc,self->palette.text);SetBkColor(dc,self->palette.canvas);
@@ -122,8 +123,8 @@ struct MessageDialog {
     }
 };
 }
-static INT_PTR runMessage(HWND owner,const std::wstring& caption,const std::wstring& heading,const std::wstring& body,bool error,bool question) {
-    MessageDialog state(caption,heading,body,error,question);
+static INT_PTR runMessage(HWND owner,const std::wstring& caption,const std::wstring& heading,const std::wstring& body,bool error,bool question,const std::wstring& action=L"") {
+    MessageDialog state(caption,heading,body,error,question);state.action=action;
     DLGTEMPLATE dialog{};dialog.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_MAXIMIZEBOX|WS_CLIPCHILDREN|DS_MODALFRAME|DS_CENTER;
     dialog.dwExtendedStyle=WS_EX_CONTROLPARENT;dialog.cx=400;dialog.cy=260;
     std::vector<WORD> memory((sizeof(dialog)+3*sizeof(WORD)+sizeof(WORD)-1)/sizeof(WORD),0);
@@ -136,7 +137,7 @@ static INT_PTR runMessage(HWND owner,const std::wstring& caption,const std::wstr
 bool showMessage(HWND owner,const std::wstring& caption,const std::wstring& heading,const std::wstring& body,bool error) {
     return runMessage(owner,caption,heading,body,error,false)==IDOK;
 }
-bool confirmMessage(HWND owner,const std::wstring& caption,const std::wstring& heading,const std::wstring& body) {
-    return runMessage(owner,caption,heading,body,false,true)==IDYES;
+bool confirmMessage(HWND owner,const std::wstring& caption,const std::wstring& heading,const std::wstring& body,const std::wstring& action) {
+    return runMessage(owner,caption,heading,body,false,true,action)==IDYES;
 }
 } }

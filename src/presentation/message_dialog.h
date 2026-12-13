@@ -7,5 +7,5 @@ namespace dayapp { namespace ui {
 bool showMessage(HWND owner, const std::wstring& caption, const std::wstring& heading,
                  const std::wstring& body, bool error = false);
 bool confirmMessage(HWND owner, const std::wstring& caption, const std::wstring& heading,
-                    const std::wstring& body);
+                    const std::wstring& body,const std::wstring& action);
 } }

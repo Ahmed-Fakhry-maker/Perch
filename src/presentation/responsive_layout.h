@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <climits>
 #include <functional>
+#include "theme.h"
 
 namespace dayapp { namespace ui {
 
@@ -41,13 +42,102 @@ inline void minimumClientSize(HWND window, LPARAM value, int dpi, int width, int
 }
 
 // Layout coordinates stay in DIPs. Only placement and scroll-to-focus convert to pixels.
-// Keep the scrollbar gutter reserved so wrapping never oscillates near a breakpoint.
 class ResponsiveLayout {
     HWND window_ = nullptr;
     std::function<void()> relayout_;
     int dpi_ = 96, offset_ = 0, limit_ = 0, page_ = 0, wheel_ = 0;
+    static constexpr UINT widthChanged = WM_APP + 0x3A1;
+    static bool isClass(HWND child, const wchar_t* expected) {
+        wchar_t name[40]{}; GetClassNameW(child, name, 40); return !_wcsicmp(name, expected);
+    }
+    static bool dateField(HWND child) { return isClass(child, DATETIMEPICK_CLASSW); }
+    // Windows cannot color a date field. Draw it normally, then map its light pixels onto our colors.
+    static bool paintDate(HWND child) {
+        Palette palette; palette.update();
+        if (palette.highContrast) return false;
+        PAINTSTRUCT state{}; HDC target = BeginPaint(child, &state);
+        RECT r{}; GetClientRect(child, &r);
+        BITMAPINFO info{}; info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER); info.bmiHeader.biWidth = r.right;
+        info.bmiHeader.biHeight = -r.bottom; info.bmiHeader.biPlanes = 1; info.bmiHeader.biBitCount = 32;
+        void* bits = nullptr; HDC dc = CreateCompatibleDC(target);
+        HBITMAP bitmap = CreateDIBSection(target, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (bitmap) {
+            auto old = SelectObject(dc, bitmap); fill(dc, r, RGB(255,255,255));
+            DefSubclassProc(child, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT | PRF_ERASEBKGND);
+            GdiFlush();
+            COLORREF back = IsWindowEnabled(child) ? palette.surface : palette.disabledSurface;
+            auto pixel = static_cast<BYTE*>(bits);
+            for (int i = 0; i < r.right * r.bottom; ++i, pixel += 4) {
+                COLORREF c = blend(palette.text, back, (pixel[2] * 77 + pixel[1] * 151 + pixel[0] * 28) / 65280.);
+                pixel[0] = GetBValue(c); pixel[1] = GetGValue(c); pixel[2] = GetRValue(c);
+            }
+            // The outer frame belongs to the rounded field around this control.
+            HBRUSH edge = CreateSolidBrush(back); FrameRect(dc, &r, edge); DeleteObject(edge);
+            BitBlt(target, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY); SelectObject(dc, old); DeleteObject(bitmap);
+        }
+        DeleteDC(dc); EndPaint(child, &state); return true;
+    }
+    static LRESULT CALLBACK stepperProcedure(HWND stepper, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+        if (message == WM_NCDESTROY) RemoveWindowSubclass(stepper, stepperProcedure, 43);
+        Palette palette; if (message == WM_PAINT) palette.update();
+        if (message != WM_PAINT || palette.highContrast) return DefSubclassProc(stepper, message, w, l);
+        PAINTSTRUCT state{}; HDC target = BeginPaint(stepper, &state); RECT r{}; GetClientRect(stepper, &r);
+        {
+            Buffered buffer(target, r); fill(buffer.dc(), r, IsWindowEnabled(stepper) ? palette.surface : palette.disabledSurface);
+            Gdiplus::Graphics graphics(buffer.dc()); graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            float unit = windowDpi(stepper) / 96.f, x = r.right / 2.f, y = r.bottom / 2.f;
+            Gdiplus::Pen pen(color(palette.muted), 1.5f * unit);
+            for (float side : {-1.f, 1.f}) {
+                Gdiplus::PointF points[] = {{x - 3.5f * unit, y + side * 3.5f * unit}, {x, y + side * 7 * unit}, {x + 3.5f * unit, y + side * 3.5f * unit}};
+                graphics.DrawLines(&pen, points, 3);
+            }
+        }
+        EndPaint(stepper, &state); return 0;
+    }
+    // The hint Windows draws in an empty field is too faint, especially on dark backgrounds.
+    static bool paintHint(HWND edit) {
+        wchar_t hint[120]{};
+        if (GetWindowTextLengthW(edit) || !SendMessageW(edit, 0x1502 /* EM_GETCUEBANNER */, reinterpret_cast<WPARAM>(hint), 120) || !*hint) return false;
+        Palette palette; palette.update();
+        PAINTSTRUCT state{}; HDC dc = BeginPaint(edit, &state); RECT r{}, text{}; GetClientRect(edit, &r);
+        auto old = SelectObject(dc, reinterpret_cast<HFONT>(SendMessageW(edit, WM_GETFONT, 0, 0)));
+        auto brush = reinterpret_cast<HBRUSH>(SendMessageW(GetParent(edit), WM_CTLCOLOREDIT, reinterpret_cast<WPARAM>(dc), reinterpret_cast<LPARAM>(edit)));
+        if (brush) FillRect(dc, &r, brush);
+        SendMessageW(edit, EM_GETRECT, 0, reinterpret_cast<LPARAM>(&text));
+        SetBkMode(dc, TRANSPARENT); SetTextColor(dc, palette.muted);
+        DrawTextW(dc, hint, -1, &text, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+        SelectObject(dc, old); EndPaint(edit, &state); return true;
+    }
+    static void themeChild(HWND child) {
+        Palette palette; palette.update();
+        if (isClass(child, WC_COMBOBOXW) || isClass(child, WC_EDITW)) {
+            SetWindowTheme(child, palette.dark ? L"DarkMode_CFD" : nullptr, nullptr);
+            COMBOBOXINFO info{}; info.cbSize = sizeof(info);
+            if (isClass(child, WC_COMBOBOXW) && GetComboBoxInfo(child, &info) && info.hwndList) themeScroll(info.hwndList, palette);
+            if (GetWindowLongPtrW(child, GWL_STYLE) & WS_VSCROLL && isClass(child, WC_EDITW)) themeScroll(child, palette);
+        } else if (isClass(child, WC_LISTVIEWW) || isClass(child, WC_LISTBOXW)) {
+            themeScroll(child, palette);
+            HWND header = isClass(child, WC_LISTVIEWW) ? ListView_GetHeader(child) : nullptr;
+            if (header) SetWindowTheme(header, palette.dark ? L"DarkMode_ItemsView" : nullptr, nullptr);
+        } else if (dateField(child)) {
+            HWND stepper = FindWindowExW(child, nullptr, UPDOWN_CLASSW, nullptr);
+            if (stepper) SetWindowSubclass(stepper, stepperProcedure, 43, 0);
+        }
+    }
+    static void themeWindow(HWND window) {
+        Palette palette; palette.update(); themeFrame(window, palette); themeScroll(window, palette);
+        for (HWND child = GetWindow(window, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) themeChild(child);
+    }
     static LRESULT CALLBACK childProcedure(HWND child, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR data) {
         auto self = reinterpret_cast<ResponsiveLayout*>(data);
+        if (message == WM_PAINT && dateField(child) && paintDate(child)) return 0;
+        if (message == WM_PAINT && isClass(child, WC_EDITW) && paintHint(child)) return 0;
+        if (message == WM_NOTIFY && reinterpret_cast<NMHDR*>(l)->code == NM_CUSTOMDRAW && reinterpret_cast<NMHDR*>(l)->hwndFrom == ListView_GetHeader(child)) {
+            // Windows keeps dark text on dark column titles.
+            Palette palette; palette.update(); auto draw = reinterpret_cast<NMCUSTOMDRAW*>(l);
+            if (palette.dark && draw->dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
+            if (palette.dark && draw->dwDrawStage == CDDS_ITEMPREPAINT) { SetTextColor(draw->hdc, palette.text); return CDRF_DODEFAULT; }
+        }
         LRESULT result = DefSubclassProc(child, message, w, l);
         if (message == WM_SETFOCUS) self->ensureVisible(child);
         if (message == WM_NCDESTROY) RemoveWindowSubclass(child, childProcedure, 42);
@@ -55,6 +145,7 @@ class ResponsiveLayout {
     }
     static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR data) {
         auto self = reinterpret_cast<ResponsiveLayout*>(data);
+        if (message == widthChanged) { if (self->relayout_) self->relayout_(); return 0; }
         if (message == WM_VSCROLL && !l) {
             int next = self->offset_;
             switch (LOWORD(w)) {
@@ -77,6 +168,7 @@ class ResponsiveLayout {
             self->scrollTo(self->offset_ - steps * distance); return 0;
         }
         LRESULT result = DefSubclassProc(window, message, w, l);
+        if (message == WM_SETTINGCHANGE || message == WM_THEMECHANGED) { if (message == WM_SETTINGCHANGE) themeWindow(window); InvalidateRect(window, nullptr, TRUE); }
         if (message == WM_SIZE && w != SIZE_MINIMIZED) self->ensureVisible(GetFocus());
         if (message == WM_NCDESTROY) {
             RemoveWindowSubclass(window, procedure, 42); self->window_ = nullptr;
@@ -87,6 +179,7 @@ public:
     void attach(HWND window, std::function<void()> relayout) {
         window_ = window; relayout_ = std::move(relayout);
         SetWindowSubclass(window, procedure, 42, reinterpret_cast<DWORD_PTR>(this));
+        themeWindow(window);
         for (HWND child = GetWindow(window, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
             SetWindowSubclass(child, childProcedure, 42, reinterpret_cast<DWORD_PTR>(this));
     }
@@ -97,15 +190,22 @@ public:
         int height = std::max(page_, minimumHeight);
         limit_ = height - page_; offset_ = std::max(0, std::min(offset_, limit_));
         SCROLLINFO info{}; info.cbSize = sizeof(info);
-        info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS | SIF_DISABLENOSCROLL;
+        info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
         info.nMax = height - 1; info.nPage = static_cast<UINT>(page_); info.nPos = offset_;
         SetScrollInfo(window, SB_VERT, &info, TRUE);
+        // The bar appears only when needed. Lay out once more for the width it takes or leaves.
+        RECT after{}; GetClientRect(window, &after);
+        if (after.right != client.right) PostMessageW(window, widthChanged, 0, 0);
         return height;
     }
     int offset() const { return offset_; }
     void place(HWND child, int x, int y, int width, int height) const {
-        MoveWindow(child, MulDiv(x, dpi_, 96), MulDiv(y - offset_, dpi_, 96),
-                   MulDiv(std::max(1, width), dpi_, 96), MulDiv(std::max(1, height), dpi_, 96), TRUE);
+        RECT next{MulDiv(x, dpi_, 96), MulDiv(y - offset_, dpi_, 96),
+            MulDiv(std::max(1, width), dpi_, 96), MulDiv(std::max(1, height), dpi_, 96)}, now{};
+        GetWindowRect(child, &now); MapWindowPoints(nullptr, GetParent(child), reinterpret_cast<POINT*>(&now), 2);
+        // Most controls keep their place while a window is resized. Leave those alone.
+        if (now.left != next.left || now.top != next.top || now.right - now.left != next.right || now.bottom - now.top != next.bottom)
+            MoveWindow(child, next.left, next.top, next.right, next.bottom, TRUE);
     }
     void scrollTo(int next) {
         next = std::max(0, std::min(next, limit_));

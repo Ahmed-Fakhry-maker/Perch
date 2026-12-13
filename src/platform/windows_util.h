@@ -25,6 +25,13 @@ inline std::wstring fromUtf8(const std::string& value) {
     MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), &output[0], size);
     return output;
 }
+inline std::string toUtf8(const std::wstring& value) {
+    if (value.empty()) return {};
+    int size = WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), nullptr, 0, nullptr, nullptr);
+    std::string output(size, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), &output[0], size, nullptr, nullptr);
+    return output;
+}
 inline std::wstring windowText(HWND window) {
     int size = GetWindowTextLengthW(window);
     std::wstring output(size + 1, L'\0');

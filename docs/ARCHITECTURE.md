@@ -39,7 +39,9 @@ Schema version 4 stores tasks in `tasks(id, title, completed, starred, created_a
 
 Reminder queries ignore the visible list and page. A reminder is acknowledged only when its card is answered, so unanswered ones return after a restart. Changing a task's time rearms it; Undo of an unrelated change does not replay it. `platform/task_time.h` owns local time conversion and repeat dates. Monthly repeats keep their original day and use the last day of shorter months.
 
-Parameterized statements protect literal text. Unicode uses SQLite's UTF-16 interface. SQLite's rollback journal and FULL synchronous mode provide atomic writes. All statements are finalized by RAII and database/library handles are closed on shutdown. Newer unsupported schema versions are rejected rather than overwritten.
+Parameterized statements protect literal text. Unicode uses SQLite's UTF-16 interface. Changes are appended to SQLite's write-ahead log, so a save does not wait for the disk and survives a crash of the app. The `Upkeep` thread flushes the log about 150 ms after a change, which is the most a power failure can lose, and folds a long log into the database. Network folders use a rollback journal with FULL synchronous mode instead. All statements are finalized by RAII and database/library handles are closed on shutdown. Newer unsupported schema versions are rejected rather than overwritten.
+
+The same thread writes a checked copy to `backups\tasks-YYYY-MM-DD.db` once a day and keeps the newest seven. Before opening the database, `main.cpp` runs a quick check. If the file is damaged, it offers to restore the newest readable copy; the damaged file is renamed and never deleted.
 
 Future schema changes must add explicit, transactional `user_version` migrations. Never replace an existing database during an upgrade. Migration tests should start from a previous schema and verify its data is retained.
 
@@ -56,7 +58,7 @@ Future schema changes must add explicit, transactional `user_version` migrations
 - All current-page rows are fetched before updating the control. Painting and accessibility callbacks do not perform database I/O.
 - The SQLite page-cache target is 512 KiB. SQLite can use additional memory for statements and sorting; the process-level measurement is the actual acceptance criterion.
 - Undo holds one task. Search and task input have fixed length limits. Fonts and the row-height image list are recreated only on DPI changes and released after use.
-- The app uses direct native painting, small generated geometric assets, and system fonts. No full-window bitmap is retained by application code.
+- The app uses direct native painting, small generated geometric assets, and system fonts. Windows are painted through a temporary bitmap. Only the notch keeps its surface between frames, at most the size of the open shape.
 
 Do not trim the working set to manufacture a low RAM reading. Record both private committed memory and total lifetime peak working set. Repeat memory verification after feature additions and dependency/toolchain changes.
 
@@ -95,6 +97,10 @@ The city picker scans an embedded [GeoNames](https://www.geonames.org/export/) e
 `application/notch_presenter.h` turns a snapshot of the app into the one activity to show. `application/focus_timer.h` owns intervals on a monotonic clock. `domain/quick_capture.h` parses capture text. All three are free of windows and covered by `tests/feature_tests.cpp`.
 
 `presentation/notch_window.cpp` draws the shape in a layered window and places native controls in a second window above it. `MainWindow` implements its `NotchHost` interface, so both surfaces share one `TaskService` and one Undo. `presentation/card_stack.cpp` shows reminders without activating them.
+
+`presentation/motion.h` is the single animation clock. A small thread waits for the display's refresh and posts at most one frame at a time to the window thread, which does all the drawing. A late frame pauses the clock, so motion is never skipped. The thread sleeps when nothing moves.
+
+The task list is a native list view with its own painting. Windows still owns selection, scrolling and accessibility, so only the picture is eased.
 
 Closing hides the workspace only. `exitPerchCommand` ends the process.
 

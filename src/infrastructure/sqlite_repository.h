@@ -12,7 +12,14 @@ class SqliteRepository final : public TaskRepository, public CalendarSyncReposit
     struct Impl;
     std::unique_ptr<Impl> impl_;
 public:
-    explicit SqliteRepository(const std::wstring& databasePath);
+    // With dailyCopies, a dated copy is kept in the backups folder beside the database for seven days of use.
+    explicit SqliteRepository(const std::wstring& databasePath, bool dailyCopies = false);
+    static void dailyBackup(const std::wstring& path, const std::wstring& folder, const std::wstring& today = L"");
+    // Recovery, used before the database is opened.
+    static bool damaged(const std::wstring& path);
+    static std::wstring newestBackup(const std::wstring& folder);
+    // Puts the backup in place and returns where the damaged file was kept.
+    static std::wstring restoreBackup(const std::wstring& path, const std::wstring& backup);
     ~SqliteRepository();
     SqliteRepository(const SqliteRepository&) = delete;
     SqliteRepository& operator=(const SqliteRepository&) = delete;

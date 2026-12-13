@@ -9,12 +9,6 @@
 #endif
 
 namespace dayapp {
-inline std::string toUtf8(const std::wstring& value) {
-    if(value.empty()) return {};
-    int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),nullptr,0,nullptr,nullptr);
-    if(!n) throw std::runtime_error("Text contains an invalid Unicode character.");
-    std::string out(n,'\0');WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value.data(),static_cast<int>(value.size()),&out[0],n,nullptr,nullptr);return out;
-}
 inline picojson::value parseCalendarJson(const std::string& text) {
     if(text.size()>1024*1024) throw std::runtime_error("Google returned an oversized response.");
     int depth=0;bool quoted=false,escape=false;

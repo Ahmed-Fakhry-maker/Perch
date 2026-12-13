@@ -1,5 +1,6 @@
 #include "card_stack.h"
 #include "theme.h"
+#include "motion.h"
 #include "responsive_layout.h"
 #include <commctrl.h>
 
@@ -16,6 +17,8 @@ struct CardStack::Impl {
         HFONT normal=nullptr,title=nullptr,fine=nullptr;
         ui::Palette palette;
         int dpi=96,height=0,titleHeight=0,bodyHeight=0;
+        POINT from{},to{};double alpha=0,startAlpha=0;bool placed=false;
+        ui::HoverFade fades;
         explicit View(Impl& owner,Card value):stack(owner),card(std::move(value)){palette.update();}
         ~View() {
             if(window){SetWindowLongPtrW(window,GWLP_USERDATA,0);DestroyWindow(window);}
@@ -59,21 +62,37 @@ struct CardStack::Impl {
             if(bodyHeight)block(card.body,normal,palette.muted,44+titleHeight,bodyHeight);
         }
         void drawButton(const DRAWITEMSTRUCT& item) {
-            bool primary=item.CtlID==firstAction,pressed=(item.itemState&ODS_SELECTED)!=0;
-            ui::fill(item.hDC,item.rcItem,palette.surface);
-            COLORREF back=primary?pressed?palette.accentPressed:palette.accent:pressed?palette.selected:palette.surface;
-            ui::rounded(item.hDC,item.rcItem,static_cast<float>(px(9)),back,primary?back:palette.line);
-            ui::label(item.hDC,windowText(item.hwndItem),item.rcItem,normal,primary||(pressed&&palette.highContrast)?palette.accentText:palette.text,DT_CENTER);
-            if(item.itemState&ODS_FOCUS){RECT r=item.rcItem;InflateRect(&r,-px(4),-px(4));DrawFocusRect(item.hDC,&r);}
+            ui::Buffered buffer(item.hDC,item.rcItem);HDC dc=buffer.dc();
+            bool primary=item.CtlID==firstAction,pressed=(item.itemState&ODS_SELECTED)!=0;double hot=fades.value(item.hwndItem);
+            ui::fill(dc,item.rcItem,palette.surface);
+            COLORREF back=primary?pressed?palette.accentPressed:ui::blend(palette.accent,palette.accentHover,hot):
+                pressed?palette.selected:ui::blend(palette.surface,palette.hover,hot);
+            ui::rounded(dc,item.rcItem,static_cast<float>(px(9)),back,primary?back:palette.line);
+            bool inverted=palette.highContrast&&(pressed||hot>.5);
+            ui::label(dc,windowText(item.hwndItem),item.rcItem,normal,primary||inverted?palette.accentText:palette.text,DT_CENTER);
+            if(item.itemState&ODS_FOCUS){RECT r=item.rcItem;InflateRect(&r,-px(2),-px(2));ui::outlined(dc,r,static_cast<float>(px(7)),primary?palette.accentText:palette.accent,static_cast<float>(px(2)));}
         }
     };
     std::vector<std::unique_ptr<View>> views;
+    double moveStart=0;
+    ~Impl(){ui::Motion::shared().stop(this);}
 
+    static LRESULT CALLBACK buttonProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
+        auto view=reinterpret_cast<View*>(data);
+        if(message==WM_MOUSEMOVE&&!GetPropW(hwnd,L"Perch.Hover")) {
+            SetPropW(hwnd,L"Perch.Hover",reinterpret_cast<HANDLE>(1));view->fades.set(hwnd,true);
+            TRACKMOUSEEVENT track{sizeof(track),TME_LEAVE,hwnd,0};TrackMouseEvent(&track);
+        }
+        if(message==WM_MOUSELEAVE){RemovePropW(hwnd,L"Perch.Hover");view->fades.set(hwnd,false);}
+        if(message==WM_ERASEBKGND)return 1;
+        if(message==WM_NCDESTROY){RemovePropW(hwnd,L"Perch.Hover");RemoveWindowSubclass(hwnd,buttonProcedure,1);}
+        return DefSubclassProc(hwnd,message,w,l);
+    }
     static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
         auto view=reinterpret_cast<View*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
         if(!view)return DefWindowProcW(hwnd,message,w,l);
         switch(message) {
-        case WM_PAINT:{PAINTSTRUCT state{};HDC dc=BeginPaint(hwnd,&state);view->paint(dc);EndPaint(hwnd,&state);return 0;}
+        case WM_PAINT:{PAINTSTRUCT state{};HDC dc=BeginPaint(hwnd,&state);{RECT r{};GetClientRect(hwnd,&r);ui::Buffered buffer(dc,r);view->paint(buffer.dc());}EndPaint(hwnd,&state);return 0;}
         case WM_ERASEBKGND:return 1;
         case WM_DRAWITEM:view->drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
         case WM_COMMAND:
@@ -96,14 +115,37 @@ struct CardStack::Impl {
             return;
         }
     }
+    // New cards slide in from the right. The others glide into the space that is left.
     void arrange() {
         RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);
-        int bottom=work.bottom;
+        int bottom=work.bottom;bool moving=false,animate=ui::motionEnabled();
         for(auto& view:views) {
             int width=view->px(cardWidth),height=view->px(view->height),margin=view->px(14);
             bottom-=height+margin;
-            SetWindowPos(view->window,HWND_TOPMOST,work.right-width-margin,std::max(static_cast<int>(work.top),bottom),width,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+            view->to={work.right-width-margin,std::max(static_cast<int>(work.top),bottom)};
+            if(view->placed){RECT now{};GetWindowRect(view->window,&now);view->from={now.left,now.top};}
+            else view->from={view->to.x+(animate?view->px(36):0),view->to.y};
+            view->startAlpha=animate?view->alpha:1;
+            POINT at=animate?view->from:view->to;
+            SetLayeredWindowAttributes(view->window,0,static_cast<BYTE>(view->startAlpha*255),LWA_ALPHA);
+            SetWindowPos(view->window,HWND_TOPMOST,at.x,at.y,width,height,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+            if(view->from.x!=view->to.x||view->from.y!=view->to.y||view->alpha<1)moving=true;
+            if(!animate)view->alpha=1;
+            view->placed=true;
         }
+        ui::Motion::shared().stop(this);
+        if(!moving||!animate)return;
+        moveStart=ui::motionTime();
+        ui::Motion::shared().run(this,[this]{
+            double t=(ui::motionTime()-moveStart)/260,k=ui::easeOut(t);
+            for(auto& view:views) {
+                view->alpha=std::min(1.,view->startAlpha+(1-view->startAlpha)*t*1.6);if(t>=1)view->alpha=1;
+                SetLayeredWindowAttributes(view->window,0,static_cast<BYTE>(view->alpha*255),LWA_ALPHA);
+                SetWindowPos(view->window,nullptr,static_cast<int>(std::lround(view->from.x+(view->to.x-view->from.x)*k)),
+                    static_cast<int>(std::lround(view->from.y+(view->to.y-view->from.y)*k)),0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+            }
+            return t<1;
+        });
     }
 };
 CardStack::CardStack():impl_(new Impl){}
@@ -118,13 +160,15 @@ bool CardStack::show(Card card) {
     std::unique_ptr<Impl::View> view(new Impl::View(*impl_,std::move(card)));
     RECT work{};SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0);
     auto name=view->card.heading+L": "+view->card.title;
-    view->window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_CONTROLPARENT,className,name.c_str(),WS_POPUP|WS_CLIPCHILDREN,
+    view->window=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_CONTROLPARENT|WS_EX_LAYERED,className,name.c_str(),WS_POPUP|WS_CLIPCHILDREN,
         work.right-10,work.bottom-10,1,1,nullptr,nullptr,instance,nullptr);
     if(!view->window)return false;
+    int corners=2;DwmSetWindowAttribute(view->window,33,&corners,sizeof(corners)); // rounded on Windows 11
     view->dpi=ui::windowDpi(view->window);
     for(std::size_t i=0;i<view->card.actions.size()&&i<3;++i)
         view->buttons[i]=CreateWindowExW(0,L"BUTTON",view->card.actions[i].c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,0,0,0,0,view->window,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(firstAction+i)),instance,nullptr);
+    for(HWND button:view->buttons)if(button)SetWindowSubclass(button,Impl::buttonProcedure,1,reinterpret_cast<DWORD_PTR>(view.get()));
     view->layout();
     SetWindowLongPtrW(view->window,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(view.get()));
     HWND window=view->window;bool urgent=view->card.urgent;

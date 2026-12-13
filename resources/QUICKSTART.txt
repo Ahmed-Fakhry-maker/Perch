@@ -1,4 +1,4 @@
-PERCH 1.0
+PERCH 1.1
 A quiet place for what's next.
 
 Open Perch.exe to start. Requires 64-bit Windows 10 (1607 or later) or Windows 11.
@@ -21,7 +21,8 @@ Choose your minutes, then start. Perch waits for you between intervals and
 pauses when the computer sleeps.
 
 TASKS
-Type a task and press Enter. Check the date to add a time, reminder and repeat.
+Type a task and press Enter. Choose Schedule to add a date, time, reminder or repeat.
+Use the circle, pencil, bin and star on a row to complete, edit, delete or mark it.
 Completing a repeating task moves it to its next date. The To-do lists dropdown
 switches between All tasks, Today & overdue, Upcoming, Important and Completed.
 Reminders appear as cards with Done, Snooze 10 min and Dismiss.
@@ -65,6 +66,11 @@ Tasks stay on this computer in %LOCALAPPDATA%\Perch. The portable edition uses t
 data folder beside Perch.exe instead. Settings & data can back up, import and
 export your tasks. Moving from Tandone: accept the import offer on first launch,
 or use Import tasks at any time. Tandone's own data is never changed.
+Perch also saves a copy once a day in the backups folder beside your tasks and keeps
+the last seven. If the task file is ever damaged, Perch offers to restore one.
+
+LIGHT AND DARK
+Perch follows Windows. Settings & data > Appearance lets you choose.
 
 PORTABLE EDITION
 Keep Perch.exe, perch.portable and the data folder together. Choose Exit Perch

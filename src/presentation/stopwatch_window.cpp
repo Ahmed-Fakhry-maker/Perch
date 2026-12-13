@@ -209,7 +209,7 @@ struct StopwatchWindow::Impl {
             if(clock.lap(monotonicMilliseconds())){page=static_cast<int>((clock.splits().size()-1)/lapPageSize);updateLaps();ListView_EnsureVisible(list,static_cast<int>((clock.splits().size()-1)%lapPageSize),FALSE);} break;
         case Reset:
             if(clock.elapsed(monotonicMilliseconds())||clock.running()) {
-                if(!ui::confirmMessage(window,L"Reset stopwatch",L"Reset this session?",L"Reset elapsed time and clear every lap? Copy or export first to keep your results."))return;
+                if(!ui::confirmMessage(window,L"Reset stopwatch",L"Reset this session?",L"Reset elapsed time and clear every lap? Copy or export first to keep your results.",L"Reset stopwatch"))return;
                 clock.reset();KillTimer(window,1);page=0;updateLaps();
             } break;
         case Copy:copyResults();break;

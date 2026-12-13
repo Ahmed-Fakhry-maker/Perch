@@ -15,7 +15,7 @@ template<class F> void rejects(F f,const char* name){bool threw=false;try{f();}c
 struct Database {
     std::wstring path;
     Database(){wchar_t dir[MAX_PATH]{},name[MAX_PATH]{};GetTempPathW(MAX_PATH,dir);if(!GetTempFileNameW(dir,L"cal",0,name))throw std::runtime_error("Cannot create test database");path=name;}
-    ~Database(){DeleteFileW(path.c_str());DeleteFileW((path+L"-journal").c_str());}
+    ~Database(){for(auto suffix:{L"",L"-journal",L"-wal",L"-shm"})DeleteFileW((path+suffix).c_str());}
 };
 void sql(const std::wstring& path,const char* text) {
     wchar_t folder[MAX_PATH]{};GetSystemDirectoryW(folder,MAX_PATH);HMODULE m=LoadLibraryW((std::wstring(folder)+L"\\winsqlite3.dll").c_str());

@@ -1,3 +1,4 @@
+#include <cstring>
 #include "../src/infrastructure/sqlite_repository.h"
 #include "../src/application/task_service.h"
 #include "../src/platform/task_time.h"
@@ -26,7 +27,7 @@ struct TemporaryDatabase {
         if (!GetTempFileNameW(folder, L"dlt", 0, file)) throw std::runtime_error("Cannot create a test database.");
         path = file;
     }
-    ~TemporaryDatabase() { DeleteFileW(path.c_str()); DeleteFileW((path+L"-journal").c_str()); }
+    ~TemporaryDatabase() { for(auto suffix:{L"",L"-journal",L"-wal",L"-shm"})DeleteFileW((path+suffix).c_str()); }
 };
 void fixture(const std::wstring& path, const char* sql) {
     wchar_t folder[MAX_PATH]{}; GetSystemDirectoryW(folder,MAX_PATH);
@@ -242,6 +243,39 @@ int main() {
             SqliteRepository exact(legacy.path);TaskService tasks(exact);tasks.edit(42,L"Exact time",future,0);
         }
         { SqliteRepository exact(legacy.path);expect(exact.get(42).dueAt==future,"Exact seconds survive database reopen"); }
+        {
+            // Daily copies and recovery
+            auto exists=[](const std::wstring& file){return GetFileAttributesW(file.c_str())!=INVALID_FILE_ATTRIBUTES;};
+            TemporaryDatabase live;std::wstring folder=live.path+L"-copies",day=folder+L"\\tasks-2026-01-0";
+            { SqliteRepository empty(live.path); }
+            SqliteRepository::dailyBackup(live.path,folder,L"2026-01-01");
+            expect(!exists(folder),"An empty list is not copied");
+            {
+                SqliteRepository open(live.path);open.insert(L"Kept task");
+                for(int i=1;i<=9;++i)SqliteRepository::dailyBackup(live.path,folder,L"2026-01-0"+number(i));
+                open.insert(L"Later task");SqliteRepository::dailyBackup(live.path,folder,L"2026-01-09");
+            }
+            expect(!exists(day+L"2.db")&&exists(day+L"3.db")&&exists(day+L"9.db"),"Seven daily copies are kept");
+            expect(!SqliteRepository::damaged(live.path)&&!SqliteRepository::damaged(live.path+L"-none"),"Healthy and missing files are not damaged");
+            for(const auto& file:{live.path,day+L"9.db"}) {
+                HANDLE broken=CreateFileW(file.c_str(),GENERIC_WRITE,0,nullptr,OPEN_EXISTING,0,nullptr);DWORD written=0;char junk[4096];std::memset(junk,0x5a,sizeof(junk));
+                WriteFile(broken,junk,sizeof(junk),&written,nullptr);CloseHandle(broken);
+            }
+            expect(SqliteRepository::damaged(live.path),"A damaged file is recognized");
+            auto newest=SqliteRepository::newestBackup(folder);
+            expect(newest==day+L"8.db","Recovery skips a damaged copy");
+            auto kept=SqliteRepository::restoreBackup(live.path,newest);
+            expect(exists(kept)&&exists(newest),"Recovery keeps the damaged file and the copy");
+            { SqliteRepository restored(live.path);expect(restored.count(Query{})==1&&restored.page(Query{},0,1).front().title==L"Kept task","Recovery brings the tasks back"); }
+            DeleteFileW(kept.c_str());for(int i=3;i<=9;++i)DeleteFileW((day+number(i)+L".db").c_str());RemoveDirectoryW(folder.c_str());
+        }
+        {
+            // A copy made while changes are still only in the log contains them.
+            TemporaryDatabase live,copy;SqliteRepository open(live.path);
+            for(int i=0;i<1200;++i)open.insert(L"Burst "+number(i));
+            open.backup(copy.path);SqliteRepository second(copy.path);
+            expect(second.count(Query{})==1200,"A manual backup includes the latest changes");
+        }
         std::cout << "PASS: " << checks << " core checks (real Windows SQLite).\n";
         return 0;
     } catch(const std::exception& error) { std::cerr << "FAIL after " << checks << " checks: " << error.what() << '\n'; return 1; }

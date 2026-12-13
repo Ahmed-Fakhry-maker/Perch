@@ -4,11 +4,14 @@
 #include <fstream>
 #include <ctime>
 #include <limits>
+#include <atomic>
+#include <algorithm>
 
 namespace dayapp {
 namespace {
 struct sqlite3;
 struct sqlite3_stmt;
+struct sqlite3_backup;
 constexpr int OK = 0, ROW = 100, DONE = 101;
 using Destructor = void (__stdcall *)(void*);
 Destructor transientText() { return reinterpret_cast<Destructor>(static_cast<intptr_t>(-1)); }
@@ -27,6 +30,10 @@ struct Api {
     int (__stdcall *changes)(sqlite3*) = nullptr;
     int (__stdcall *busyTimeout)(sqlite3*, int) = nullptr;
     const char* (__stdcall *error)(sqlite3*) = nullptr;
+    void* (__stdcall *walHook)(sqlite3*, int (__stdcall *)(void*, sqlite3*, const char*, int), void*) = nullptr;
+    sqlite3_backup* (__stdcall *backupInit)(sqlite3*, const char*, sqlite3*, const char*) = nullptr;
+    int (__stdcall *backupStep)(sqlite3_backup*, int) = nullptr;
+    int (__stdcall *backupFinish)(sqlite3_backup*) = nullptr;
     template<class T> void load(T& function, const char* name) {
         function = reinterpret_cast<T>(GetProcAddress(module, name));
         if (!function) throw std::runtime_error("Windows SQLite is missing a required function. Update Windows and try again.");
@@ -44,6 +51,8 @@ struct Api {
             load(columnInt64, "sqlite3_column_int64"); load(columnText16, "sqlite3_column_text16");
             load(lastId, "sqlite3_last_insert_rowid"); load(changes, "sqlite3_changes");
             load(busyTimeout, "sqlite3_busy_timeout"); load(error, "sqlite3_errmsg");
+            load(walHook, "sqlite3_wal_hook"); load(backupInit, "sqlite3_backup_init");
+            load(backupStep, "sqlite3_backup_step"); load(backupFinish, "sqlite3_backup_finish");
         } catch (...) { FreeLibrary(module); module = nullptr; throw; }
     }
     ~Api() { if (module) FreeLibrary(module); }
@@ -129,13 +138,100 @@ std::string csvField(std::wstring text) {
     for (char c : utf8(text)) { if (c == '"') quoted += '"'; quoted += c; }
     return quoted + "\"";
 }
+
+// A short-lived connection for work that must not hold up the window.
+struct Connection {
+    Api& api;
+    sqlite3* db = nullptr;
+    Connection(Api& api, const std::wstring& path) : api(api) {
+        if (api.open16(path.c_str(), &db) != OK) {
+            if (db) api.close(db);
+            throw std::runtime_error("Could not open the database.");
+        }
+        api.busyTimeout(db, 1000);
+    }
+    ~Connection() { api.close(db); }
+    std::wstring value(const std::string& sql) {
+        Statement statement(api, db, sql);
+        return statement.next() == ROW ? statement.text(0) : L"";
+    }
+};
+std::vector<std::wstring> dailyBackups(const std::wstring& folder) {
+    std::vector<std::wstring> names;
+    WIN32_FIND_DATAW found{}; HANDLE search = FindFirstFileW((folder + L"\\tasks-????-??-??.db").c_str(), &found);
+    if (search == INVALID_HANDLE_VALUE) return names;
+    do names.push_back(found.cFileName); while (FindNextFileW(search, &found));
+    FindClose(search); std::sort(names.rbegin(), names.rend()); return names;
+}
+std::wstring folderOf(const std::wstring& path) {
+    auto slash = path.find_last_of(L"\\/"); return slash == std::wstring::npos ? L"." : path.substr(0, slash);
+}
+
+// Saving a change only appends to SQLite's write-ahead log, so the window never waits for the disk.
+// This thread makes the log durable moments later, folds it into the database and keeps daily copies.
+class Upkeep {
+    Api& api_;
+    std::wstring path_;
+    bool daily_;
+    HANDLE quit_, changed_, thread_ = nullptr;
+    std::atomic<int> pages_{0};
+    static DWORD WINAPI run(void* data) { static_cast<Upkeep*>(data)->loop(); return 0; }
+    static int __stdcall committed(void* data, sqlite3*, const char*, int pages) {
+        auto self = static_cast<Upkeep*>(data); self->pages_ = pages; SetEvent(self->changed_); return OK;
+    }
+    void loop() {
+        HANDLE waits[] = {quit_, changed_};
+        // Startup comes first. The daily copy follows once things are quiet.
+        DWORD wait = daily_ ? 15000 : INFINITE;
+        for (;;) {
+            DWORD result = WaitForMultipleObjects(2, waits, FALSE, wait);
+            if (result == WAIT_OBJECT_0 || result == WAIT_FAILED) break;
+            if (result == WAIT_OBJECT_0 + 1) {
+                bool leaving = WaitForSingleObject(quit_, 150) == WAIT_OBJECT_0; // one flush for a burst of changes
+                flush();
+                if (leaving) break;
+                if (pages_ > 1000) checkpoint();
+            } else {
+                try { SqliteRepository::dailyBackup(path_, folderOf(path_) + L"\\backups"); } catch (const std::exception&) {}
+                wait = 60 * 60 * 1000;
+            }
+        }
+    }
+    void flush() {
+        HANDLE log = CreateFileW((path_ + L"-wal").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (log == INVALID_HANDLE_VALUE) return;
+        FlushFileBuffers(log); CloseHandle(log);
+    }
+    void checkpoint() {
+        try { Connection db(api_, path_); db.value("PRAGMA wal_checkpoint(PASSIVE)"); pages_ = 0; } catch (const std::exception&) {}
+    }
+public:
+    Upkeep(Api& api, sqlite3* db, const std::wstring& path, bool daily) : api_(api), path_(path), daily_(daily),
+        quit_(CreateEventW(nullptr, TRUE, FALSE, nullptr)), changed_(CreateEventW(nullptr, FALSE, FALSE, nullptr)) {
+        if (quit_ && changed_) thread_ = CreateThread(nullptr, 256 * 1024, run, this, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+        if (thread_) { SetThreadPriority(thread_, THREAD_PRIORITY_BELOW_NORMAL); api_.walHook(db, committed, this); }
+    }
+    ~Upkeep() {
+        if (thread_) { SetEvent(quit_); WaitForSingleObject(thread_, INFINITE); CloseHandle(thread_); }
+        if (quit_) CloseHandle(quit_);
+        if (changed_) CloseHandle(changed_);
+    }
+    Upkeep(const Upkeep&) = delete;
+    Upkeep& operator=(const Upkeep&) = delete;
+    bool running() const { return thread_ != nullptr; }
+};
+bool onNetwork(const std::wstring& path) {
+    wchar_t volume[MAX_PATH]{};
+    return path.compare(0, 2, L"\\\\") == 0 || (GetVolumePathNameW(path.c_str(), volume, MAX_PATH) && GetDriveTypeW(volume) == DRIVE_REMOTE);
+}
 }
 
 struct SqliteRepository::Impl {
     Api api;
+    std::unique_ptr<Upkeep> upkeep;
     sqlite3* db = nullptr;
     std::wstring path;
-    explicit Impl(const std::wstring& file) : path(file) {
+    Impl(const std::wstring& file, bool dailyCopies) : path(file) {
         if (api.open16(path.c_str(), &db) != OK) {
             std::string message = db ? api.error(db) : "not enough memory";
             if (db) api.close(db);
@@ -146,8 +242,11 @@ struct SqliteRepository::Impl {
             api.busyTimeout(db, 1000);
             execute("PRAGMA cache_size=-512");
             execute("PRAGMA temp_store=FILE");
-            execute("PRAGMA journal_mode=DELETE");
             execute("PRAGMA synchronous=FULL");
+            // The log needs shared memory, which network folders do not offer.
+            bool log = false;
+            if (!onNetwork(path)) { Statement mode(api, db, "PRAGMA journal_mode=WAL"); log = mode.next() == ROW && mode.text(0) == L"wal"; }
+            if (!log) execute("PRAGMA journal_mode=TRUNCATE");
             long long schema = 0;
             { Statement version(api, db, "PRAGMA user_version"); version.next(); schema = version.integer(0); }
             if (schema > currentSchema) throw std::runtime_error("This task database belongs to a newer Perch version. Update Perch to open it.");
@@ -202,10 +301,16 @@ struct SqliteRepository::Impl {
                     execute("COMMIT");
                 } catch (...) { execute("ROLLBACK"); throw; }
             }
-        } catch (...) { api.close(db); db = nullptr; throw; }
+            if (log) {
+                upkeep.reset(new Upkeep(api, db, path, dailyCopies));
+                if (upkeep->running()) execute("PRAGMA synchronous=NORMAL");
+            }
+        } catch (...) { upkeep.reset(); api.close(db); db = nullptr; throw; }
     }
-    ~Impl() { if (db) api.close(db); }
+    ~Impl() { upkeep.reset(); if (db) api.close(db); }
     void copyTo(const std::wstring& destination) {
+        { Statement fold(api, db, "PRAGMA wal_checkpoint(TRUNCATE)");
+          if (fold.next() == ROW && fold.integer(0)) throw std::runtime_error("Your tasks are busy. Try the backup again in a moment."); }
         // The reserved lock keeps every writer out while the main file is copied.
         execute("BEGIN IMMEDIATE");
         BOOL copied = CopyFileW(path.c_str(), destination.c_str(), FALSE);
@@ -217,7 +322,68 @@ struct SqliteRepository::Impl {
         while (statement.next() == ROW) {}
     }
 };
-SqliteRepository::SqliteRepository(const std::wstring& path) : impl_(new Impl(path)) {}
+SqliteRepository::SqliteRepository(const std::wstring& path, bool dailyCopies) : impl_(new Impl(path, dailyCopies)) {}
+void SqliteRepository::dailyBackup(const std::wstring& path, const std::wstring& folder, const std::wstring& today) {
+    std::wstring day = today;
+    if (day.empty()) {
+        SYSTEMTIME now{}; GetLocalTime(&now); wchar_t text[16]{};
+        swprintf_s(text, L"%04u-%02u-%02u", now.wYear, now.wMonth, now.wDay); day = text;
+    }
+    std::wstring target = folder + L"\\tasks-" + day + L".db", partial = target + L".partial";
+    if (GetFileAttributesW(target.c_str()) != INVALID_FILE_ATTRIBUTES) return;
+    Api api; Connection source(api, path);
+    // An empty list is not worth replacing a good copy for, and neither is a damaged one.
+    if (source.value("SELECT EXISTS(SELECT 1 FROM tasks)") != L"1" || source.value("PRAGMA quick_check(1)") != L"ok") return;
+    ensureDirectory(folder); DeleteFileW(partial.c_str());
+    try {
+        Connection copy(api, partial);
+        sqlite3_backup* job = api.backupInit(copy.db, "main", source.db, "main");
+        int result = job ? api.backupStep(job, -1) : -1;
+        if (job) api.backupFinish(job);
+        if (result != DONE) throw std::runtime_error("Could not write the daily copy.");
+        copy.value("PRAGMA journal_mode=DELETE");
+    } catch (...) { DeleteFileW(partial.c_str()); throw; }
+    if (!MoveFileExW(partial.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH)) { DeleteFileW(partial.c_str()); return; }
+    auto names = dailyBackups(folder);
+    for (std::size_t i = 7; i < names.size(); ++i) DeleteFileW((folder + L"\\" + names[i]).c_str());
+}
+bool SqliteRepository::damaged(const std::wstring& path) {
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
+    Api api; sqlite3* db = nullptr; bool bad = false;
+    auto corrupt = [](int code) { return (code & 0xff) == 11 || (code & 0xff) == 26; };
+    int code = api.open16(path.c_str(), &db); bad = corrupt(code);
+    if (code == OK) {
+        api.busyTimeout(db, 1000); sqlite3_stmt* check = nullptr;
+        code = api.prepare(db, "PRAGMA quick_check(1)", -1, &check, nullptr); bad = corrupt(code);
+        if (code == OK) {
+            code = api.step(check); bad = corrupt(code);
+            if (code == ROW) {
+                auto text = static_cast<const wchar_t*>(api.columnText16(check, 0));
+                // Other messages, such as a failed CHECK rule, still leave readable tasks.
+                bad = text && std::wstring(text) != L"ok" && std::wstring(text).find(L"constraint") == std::wstring::npos;
+            }
+        }
+        if (check) api.finalize(check);
+    }
+    if (db) api.close(db);
+    return bad;
+}
+std::wstring SqliteRepository::newestBackup(const std::wstring& folder) {
+    for (const auto& name : dailyBackups(folder)) if (!damaged(folder + L"\\" + name)) return folder + L"\\" + name;
+    return {};
+}
+std::wstring SqliteRepository::restoreBackup(const std::wstring& path, const std::wstring& backup) {
+    SYSTEMTIME now{}; GetLocalTime(&now); wchar_t stamp[40]{};
+    swprintf_s(stamp, L".damaged-%04u%02u%02u-%02u%02u%02u", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+    std::wstring kept = path + stamp, fresh = path + L".restoring";
+    if (!CopyFileW(backup.c_str(), fresh.c_str(), FALSE)) throw std::runtime_error("Could not copy the backup. Nothing was changed.");
+    if (!MoveFileExW(path.c_str(), kept.c_str(), 0)) { DeleteFileW(fresh.c_str()); throw std::runtime_error("Could not set the damaged file aside. Nothing was changed."); }
+    // Leftovers of the damaged database must never be applied to the restored one.
+    for (const wchar_t* suffix : {L"-wal", L"-journal"}) MoveFileExW((path + suffix).c_str(), (kept + suffix).c_str(), 0);
+    DeleteFileW((path + L"-shm").c_str());
+    if (!MoveFileExW(fresh.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH)) throw std::runtime_error("Could not finish restoring. Your files are still in the data folder.");
+    return kept;
+}
 SqliteRepository::~SqliteRepository() = default;
 Task SqliteRepository::insert(const NewTask& task) {
     validateSchedule(task.dueAt, task.reminderMinutes); validateRepeat(task.dueAt, task.repeat);

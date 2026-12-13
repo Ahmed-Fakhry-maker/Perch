@@ -49,12 +49,17 @@ Click the clock in the notch, or right-click a task and choose **Start focus**. 
 
 ## Tasks
 
-- Give a task a date, time, reminder and repeat: daily, weekdays, weekly or monthly. Completing a repeating task moves it to its next date.
+- Click **Schedule** to give a task a date, time, reminder and repeat: daily, weekdays, weekly or monthly. Completing a repeating task moves it to its next date.
 - Switch between **All tasks**, **Today & overdue**, **Upcoming**, **Important** and **Completed**.
 - Reminders appear as small cards with **Done**, **Snooze 10 min** and **Dismiss**. They never take over your keyboard or block each other.
+- Click a row's circle, pencil, bin or star to complete, edit, delete or mark it important.
 - **Ctrl+Z** undoes the last change, from either the notch or the window.
 
 ![The Perch workspace with a list of tasks](docs/images/workspace.png)
+
+Perch follows your Windows light or dark setting. To choose one yourself, open **Settings & data > Appearance**.
+
+![The same workspace in dark mode](docs/images/workspace-dark.png)
 
 | Shortcut | Action |
 | --- | --- |
@@ -80,6 +85,8 @@ Closing the window keeps Perch running in the tray, so reminders, timers and the
 ## Your data
 
 Everything stays in `%LOCALAPPDATA%\Perch`, or in `data` beside a portable copy. **Settings & data** can back up, import and export your tasks to a spreadsheet. Perch also keeps a copy of the database before any upgrade changes it.
+
+Once a day, Perch saves a copy in the `backups` folder there and keeps the last seven. If the task file is ever damaged, Perch offers to restore the newest good copy and keeps the damaged file beside it.
 
 The network is used for two things: Google time for the clock, and Google Calendar if you connect it. When Google time is available and the Windows clock is off by two seconds or more, Perch corrects it if Windows allows that. Changes over five minutes must be confirmed over HTTPS first.
 

@@ -1,5 +1,6 @@
 #include "notch_window.h"
 #include "theme.h"
+#include "motion.h"
 #include "responsive_layout.h"
 #include "../domain/quick_capture.h"
 #include "../platform/task_time.h"
@@ -17,7 +18,7 @@ enum Id { Main=3001, MiniAdd, Close, ShowTasks, NewFocus, Entry, EntryAdd, Works
           When, Important, Remind, AssistA, AssistB, AssistC, Keep, Add, Existing, Anyway,
           Primary, Secondary, End, MinutesA, MinutesB, MinutesC,
           Check=3050, Title=3060, Star=3070, Activity=3080 };
-enum Timer { Animate=1, Feedback, RowDone, Parse };
+enum Timer { Feedback=2, RowDone, Parse };
 constexpr int maxRows=3,maxActivities=3,entryWidth=352;
 
 struct Shell {
@@ -36,9 +37,6 @@ struct Shell {
         seafoam=GetSysColor(COLOR_HIGHLIGHT);ink=GetSysColor(COLOR_HIGHLIGHTTEXT);
     }
 };
-bool animationsEnabled() {
-    BOOL on=TRUE;SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&on,0);return on!=FALSE;
-}
 // A flat top edge, two concave shoulders and round bottom corners, or an inset capsule.
 void outline(Gdiplus::GraphicsPath& path,float w,float h,float shoulder,float radius,bool capsule) {
     if(capsule) {
@@ -101,8 +99,17 @@ struct NotchWindow::Impl {
     // Body sizes in DIPs, without shoulders.
     double width=160,height=42,fromWidth=160,fromHeight=42;
     int targetWidth=160,targetHeight=42,contentWidth=160;
-    std::uint64_t animationStart=0;
-    int animationLength=0;
+    double animationStart=0,animationLength=0;
+    double alpha=1;
+    bool leaving=false; // the open layout is fading out while the shape closes
+    // One surface is reused for every frame, sized for the largest shape so far.
+    HDC surface=nullptr;
+    HBITMAP surfaceBitmap=nullptr;
+    HGDIOBJ surfaceOld=nullptr;
+    void* surfaceBits=nullptr;
+    int surfaceWidth=0,surfaceHeight=0;
+    RECT appliedRegion{};
+    ui::HoverFade fades;
     NotchView compact;
     std::wstring tooltipText[maxRows];
     Counts counts;
@@ -122,15 +129,35 @@ struct NotchWindow::Impl {
     // Focus setup
     TaskId setupTask=0;
     std::wstring setupTitle;
-    HWND hovered=nullptr;
 
     explicit Impl(NotchHost& owner):host(owner){shell.update();}
     ~Impl() {
+        ui::Motion::shared().stop(this);releaseSurface();
         if(content){SetWindowLongPtrW(content,GWLP_USERDATA,0);DestroyWindow(content);}
         if(backdrop){SetWindowLongPtrW(backdrop,GWLP_USERDATA,0);DestroyWindow(backdrop);}
         destroyFonts();
         if(shellBrush)DeleteObject(shellBrush);
         if(entryBrush)DeleteObject(entryBrush);
+    }
+    void releaseSurface() {
+        if(surface){SelectObject(surface,surfaceOld);DeleteDC(surface);}
+        if(surfaceBitmap)DeleteObject(surfaceBitmap);
+        surface=nullptr;surfaceBitmap=nullptr;surfaceBits=nullptr;surfaceWidth=surfaceHeight=0;
+    }
+    bool ensureSurface(int w,int h) {
+        if(surface&&w<=surfaceWidth&&h<=surfaceHeight)return true;
+        w=std::max(w,surfaceWidth);h=std::max(h,surfaceHeight);releaseSurface();
+        BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-h;
+        info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
+        surface=CreateCompatibleDC(nullptr);
+        surfaceBitmap=surface?CreateDIBSection(surface,&info,DIB_RGB_COLORS,&surfaceBits,nullptr,0):nullptr;
+        if(!surfaceBitmap){if(surface)DeleteDC(surface);surface=nullptr;return false;}
+        surfaceOld=SelectObject(surface,surfaceBitmap);surfaceWidth=w;surfaceHeight=h;return true;
+    }
+    void setAlpha(double value) {
+        value=std::max(0.,std::min(1.,value));
+        if(std::abs(value-alpha)<.002)return;
+        alpha=value;SetLayeredWindowAttributes(content,0,static_cast<BYTE>(std::lround(alpha*255)),LWA_ALPHA);
     }
     int px(double value) const {return static_cast<int>(std::lround(value*dpi/96));}
     int shoulder() const {return capsule?0:view==View::Closed&&targetHeight<60?11:14;}
@@ -203,8 +230,9 @@ struct NotchWindow::Impl {
         if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)throw std::runtime_error("Could not register the notch.");
         backdrop=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED|WS_EX_NOACTIVATE,backdropClass,L"",WS_POPUP,anchorX,anchorY,1,1,nullptr,nullptr,instance,this);
         if(!backdrop)throw std::runtime_error("Could not create the notch.");
-        content=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_CONTROLPARENT,contentClass,L"Perch notch",WS_POPUP|WS_CLIPCHILDREN,anchorX,anchorY,1,1,backdrop,nullptr,instance,this);
+        content=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_CONTROLPARENT|WS_EX_LAYERED,contentClass,L"Perch notch",WS_POPUP|WS_CLIPCHILDREN,anchorX,anchorY,1,1,backdrop,nullptr,instance,this);
         if(!content)throw std::runtime_error("Could not create the notch.");
+        SetLayeredWindowAttributes(content,0,255,LWA_ALPHA);
         dpi=ui::windowDpi(content);
         controls();
     }
@@ -228,50 +256,51 @@ struct NotchWindow::Impl {
     bool shown() const {return (on||temporary)&&!suppressed;}
     void apply() {
         if(!content)return;
-        if(!shown()){ShowWindow(content,SW_HIDE);ShowWindow(backdrop,SW_HIDE);return;}
-        drawBackdrop();
+        if(!shown()){ShowWindow(content,SW_HIDE);ShowWindow(backdrop,SW_HIDE);appliedRegion={};return;}
         int fullWidth=px(contentWidth),fullHeight=px(std::max<double>(height,targetHeight));
-        SetWindowPos(content,HWND_TOPMOST,anchorX-fullWidth/2,anchorY,fullWidth,fullHeight,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+        RECT now{};GetWindowRect(content,&now);
+        RECT next{anchorX-fullWidth/2,anchorY,anchorX-fullWidth/2+fullWidth,anchorY+fullHeight};
         // The interior clips slightly inside the smooth edge that the backdrop draws.
         int inset=px(4),w=px(width),h=px(height),left=(fullWidth-w)/2+inset,corner=std::max(2,2*(px(radius())-inset));
-        HRGN region=CreateRoundRectRgn(left,capsule?inset:-corner,left+w-2*inset+1,h-inset+1,corner,corner);
-        if(!SetWindowRgn(content,region,TRUE))DeleteObject(region);
+        RECT shape{left,capsule?inset:-corner,left+w-2*inset+1,h-inset+1};
+        bool growing=shape.bottom>=appliedRegion.bottom;
+        // Keep the interior inside the shape at every moment: grow the shape first, shrink it last.
+        if(growing)drawBackdrop();
+        if(!EqualRect(&now,&next)||!IsWindowVisible(content))SetWindowPos(content,HWND_TOPMOST,next.left,next.top,fullWidth,fullHeight,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+        if(!EqualRect(&shape,&appliedRegion)||!EqualRect(&now,&next)) {
+            HRGN region=CreateRoundRectRgn(shape.left,shape.top,shape.right,shape.bottom,corner,corner);
+            if(SetWindowRgn(content,region,TRUE))appliedRegion=shape;else DeleteObject(region);
+        }
+        if(!growing)drawBackdrop();
     }
     void drawBackdrop() {
         float s=static_cast<float>(px(shoulder()));
         int w=px(width)+2*static_cast<int>(s),h=px(height);
-        BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-h;
-        info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
-        void* bits=nullptr;HDC screen=GetDC(nullptr),dc=CreateCompatibleDC(screen);
-        HBITMAP bitmap=CreateDIBSection(screen,&info,DIB_RGB_COLORS,&bits,nullptr,0);
-        if(bitmap) {
-            auto old=SelectObject(dc,bitmap);
-            {
-                using namespace Gdiplus;
-                Bitmap surface(w,h,w*4,PixelFormat32bppPARGB,static_cast<BYTE*>(bits));
-                Graphics graphics(&surface);graphics.SetSmoothingMode(SmoothingModeAntiAlias);graphics.SetPixelOffsetMode(PixelOffsetModeHalf);
-                graphics.Clear(Color(0,0,0,0));
-                float r=static_cast<float>(px(radius()));
-                GraphicsPath path;outline(path,static_cast<float>(w),static_cast<float>(h),s,r,capsule);
-                SolidBrush fill(ui::color(shell.charcoal));graphics.FillPath(&fill,&path);
-                if(shell.highContrast){Pen edge(ui::color(shell.border),static_cast<float>(px(2)));edge.SetAlignment(PenAlignmentInset);graphics.DrawPath(&edge,&path);}
-                double progress=currentProgress();
-                if(progress>=0&&!animating()) {
-                    float thickness=static_cast<float>(dpi)/96*2;
-                    auto points=track(static_cast<float>(w),static_cast<float>(h),s,r,thickness*1.25f,capsule);
-                    Pen rail(ui::color(shell.divider),thickness),bright(ui::color(compact.activity==NotchActivity::Break?shell.amber:shell.seafoam),thickness);
-                    for(Pen* pen:{&rail,&bright}){pen->SetStartCap(LineCapRound);pen->SetEndCap(LineCapRound);pen->SetLineJoin(LineJoinRound);}
-                    if(view!=View::Closed&&points.size()>1)graphics.DrawLines(&rail,points.data(),static_cast<INT>(points.size()));
-                    auto done=portion(points,progress);
-                    if(done.size()>1)graphics.DrawLines(&bright,done.data(),static_cast<INT>(done.size()));
-                }
+        if(!ensureSurface(w,h))return;
+        {
+            using namespace Gdiplus;
+            GdiFlush();
+            for(int y=0;y<h;++y)std::memset(static_cast<BYTE*>(surfaceBits)+static_cast<std::size_t>(y)*surfaceWidth*4,0,static_cast<std::size_t>(w)*4);
+            Bitmap picture(w,h,surfaceWidth*4,PixelFormat32bppPARGB,static_cast<BYTE*>(surfaceBits));
+            Graphics graphics(&picture);graphics.SetSmoothingMode(SmoothingModeAntiAlias);graphics.SetPixelOffsetMode(PixelOffsetModeHalf);
+            float r=static_cast<float>(px(radius()));
+            GraphicsPath path;outline(path,static_cast<float>(w),static_cast<float>(h),s,r,capsule);
+            SolidBrush fill(ui::color(shell.charcoal));graphics.FillPath(&fill,&path);
+            if(shell.highContrast){Pen edge(ui::color(shell.border),static_cast<float>(px(2)));edge.SetAlignment(PenAlignmentInset);graphics.DrawPath(&edge,&path);}
+            double progress=currentProgress();
+            if(progress>=0&&!animating()) {
+                float thickness=static_cast<float>(dpi)/96*2;
+                auto points=track(static_cast<float>(w),static_cast<float>(h),s,r,thickness*1.25f,capsule);
+                Pen rail(ui::color(shell.divider),thickness),bright(ui::color(compact.activity==NotchActivity::Break?shell.amber:shell.seafoam),thickness);
+                for(Pen* pen:{&rail,&bright}){pen->SetStartCap(LineCapRound);pen->SetEndCap(LineCapRound);pen->SetLineJoin(LineJoinRound);}
+                if(view!=View::Closed&&points.size()>1)graphics.DrawLines(&rail,points.data(),static_cast<INT>(points.size()));
+                auto done=portion(points,progress);
+                if(done.size()>1)graphics.DrawLines(&bright,done.data(),static_cast<INT>(done.size()));
             }
-            POINT at{anchorX-w/2,anchorY},origin{0,0};SIZE size{w,h};BLENDFUNCTION blend{AC_SRC_OVER,0,255,AC_SRC_ALPHA};
-            UpdateLayeredWindow(backdrop,screen,&at,&size,dc,&origin,0,&blend,ULW_ALPHA);
-            SelectObject(dc,old);DeleteObject(bitmap);
         }
-        DeleteDC(dc);ReleaseDC(nullptr,screen);
-        ShowWindow(backdrop,SW_SHOWNOACTIVATE);
+        POINT at{anchorX-w/2,anchorY},origin{0,0};SIZE size{w,h};BLENDFUNCTION blend{AC_SRC_OVER,0,255,AC_SRC_ALPHA};
+        UpdateLayeredWindow(backdrop,nullptr,&at,&size,surface,&origin,0,&blend,ULW_ALPHA);
+        if(!IsWindowVisible(backdrop))ShowWindow(backdrop,SW_SHOWNOACTIVATE);
     }
     double currentProgress() const {
         return (view==View::Closed||view==View::Focus)&&(compact.activity==NotchActivity::Focus||compact.activity==NotchActivity::Break)?compact.progress:-1;
@@ -283,24 +312,36 @@ struct NotchWindow::Impl {
         // Keep the larger layout in place while the silhouette grows or shrinks around it.
         contentWidth=std::max(newWidth,static_cast<int>(std::ceil(width)));
         if(view!=View::Closed)contentWidth=newWidth;
-        if(!animate||!animationsEnabled()||!shown()||(std::abs(newWidth-width)<1&&std::abs(newHeight-height)<1)) {
+        if(!animate||!ui::motionEnabled()||!shown()||(std::abs(newWidth-width)<1&&std::abs(newHeight-height)<1)) {
             finish();return;
         }
-        fromWidth=width;fromHeight=height;animationStart=GetTickCount64();animationLength=opening?180:130;
-        SetTimer(content,Animate,10,nullptr);apply();
+        fromWidth=width;fromHeight=height;animationStart=ui::motionTime()-16;animationLength=opening?240:170;
+        leaving=view==View::Closed&&height>60;
+        if(view!=View::Closed&&height<60)setAlpha(0);
+        if(step())ui::Motion::shared().run(this,[this]{return step();});
     }
     void finish() {
-        KillTimer(content,Animate);animationLength=0;
+        ui::Motion::shared().stop(this);animationLength=0;
         width=targetWidth;height=targetHeight;
         if(view==View::Closed)contentWidth=targetWidth;
         arrange();apply();
+        if(leaving&&shown()&&ui::motionEnabled()) {
+            // The compact line fades in once the shape has settled.
+            leaving=false;UpdateWindow(content);double start=ui::motionTime();
+            ui::Motion::shared().run(this,[this,start]{setAlpha((ui::motionTime()-start)/90);return alpha<1;});
+            return;
+        }
+        leaving=false;setAlpha(1);
     }
-    void step() {
-        double t=std::min(1.,static_cast<double>(GetTickCount64()-animationStart)/animationLength);
-        if(t>=1){finish();return;}
-        double eased=1-std::pow(1-t,3);
+    bool step() {
+        double t=(ui::motionTime()-animationStart)/animationLength;
+        if(t>=1){finish();return false;} // a fade started by finish() runs on its own
+        double eased=ui::easeOut(t);
         width=fromWidth+(targetWidth-fromWidth)*eased;height=fromHeight+(targetHeight-fromHeight)*eased;
         apply();
+        if(leaving)setAlpha(1-t*2.2);else if(alpha<1)setAlpha((t-.12)*2);
+        UpdateWindow(content);
+        return true;
     }
     // Content ------------------------------------------------------------------------------
     int textWidth(const std::wstring& text,HFONT font) const {
@@ -314,7 +355,9 @@ struct NotchWindow::Impl {
         return text;
     }
     void place(int id,int x,int y,int w,int h) {
-        HWND control=item(id);
+        HWND control=item(id);RECT now{};GetWindowRect(control,&now);MapWindowPoints(nullptr,content,reinterpret_cast<POINT*>(&now),2);
+        RECT next{px(x),px(y),px(x)+px(w),px(y)+px(h)};
+        if(EqualRect(&now,&next)&&(GetWindowLongPtrW(control,GWL_STYLE)&WS_VISIBLE))return;
         SetWindowPos(control,nullptr,px(x),px(y),px(w),px(h),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
     }
     void setText(int id,const std::wstring& text) {
@@ -519,7 +562,7 @@ struct NotchWindow::Impl {
         activities=std::move(next);
     }
     void show(View next,bool animate=true) {
-        view=next;hovered=nullptr;
+        view=next;
         if(view==View::Closed){message.clear();messageIsError=false;loadActivity();}
         if(view==View::Closed){arrangeWhenClosed(animate);return;}
         resizeForView(animate);
@@ -696,7 +739,7 @@ struct NotchWindow::Impl {
             int row=id-Check;if(justCompleted||row>=static_cast<int>(rows.size()))return;
             TaskId task=rows[row].id;
             host.notchComplete(task);
-            justCompleted=task;arrange();SetTimer(content,RowDone,600,nullptr);return;
+            justCompleted=task;arrange();SetTimer(content,RowDone,380,nullptr);return;
         }
         if(id>=Title&&id<Title+maxRows){int row=id-Title;if(row<static_cast<int>(rows.size())){auto task=rows[row].id;collapse(false);host.notchOpenTask(task);}return;}
         if(id>=Star&&id<Star+maxRows){int row=id-Star;if(!justCompleted&&row<static_cast<int>(rows.size())){host.notchStar(rows[row].id);load();resizeForView(true);}return;}
@@ -867,15 +910,16 @@ struct NotchWindow::Impl {
         RECT r=raw.rcItem;HDC dc=CreateCompatibleDC(raw.hDC);
         HBITMAP bitmap=CreateCompatibleBitmap(raw.hDC,r.right,r.bottom);auto oldBitmap=SelectObject(dc,bitmap);
         int id=static_cast<int>(raw.CtlID);
-        bool pressed=(raw.itemState&ODS_SELECTED)!=0,disabled=(raw.itemState&ODS_DISABLED)!=0,hot=hovered==raw.hwndItem&&!disabled;
+        bool pressed=(raw.itemState&ODS_SELECTED)!=0,disabled=(raw.itemState&ODS_DISABLED)!=0;
+        double heat=disabled?0:pressed?1:fades.value(raw.hwndItem);bool hot=heat>0;
         bool inEntry=id==EntryAdd;
         ui::fill(dc,r,inEntry?shell.slate:shell.charcoal);
         int w=MulDiv(r.right,96,dpi),h=MulDiv(r.bottom,96,dpi);
-        COLORREF hover=shell.highContrast?shell.charcoal:shell.slate;
+        COLORREF hover=shell.highContrast?shell.charcoal:ui::blend(shell.charcoal,shell.slate,heat);
         auto soft=[&](int radius){if(hot||pressed)ui::rounded(dc,r,static_cast<float>(px(radius)),hover,hover,false);};
         auto pill=[&](COLORREF back,COLORREF fore,ui::Icon glyph,bool useGlyph) {
             if(shell.highContrast)ui::rounded(dc,r,static_cast<float>(px(14)),back,shell.border);
-            else ui::rounded(dc,r,static_cast<float>(px(14)),pressed?blend(back,shell.charcoal,30):hot?blend(back,shell.mist,12):back,back,false);
+            else ui::rounded(dc,r,static_cast<float>(px(14)),pressed?blend(back,shell.charcoal,30):ui::blend(back,shell.mist,.12*heat),back,false);
             auto label=windowText(raw.hwndItem);int tw=textWidth(label,strong),x=(w-tw-(useGlyph?24:0))/2;
             if(useGlyph){ui::icon(dc,glyph,static_cast<float>(px(x)),static_cast<float>(px((h-16)/2.)),static_cast<float>(px(16)),fore);x+=24;}
             text(dc,label,x,0,w-x,h,strong,fore);
@@ -886,8 +930,8 @@ struct NotchWindow::Impl {
         if(id>=Check&&id<Check+maxRows) {
             int row=id-Check;bool done=row<static_cast<int>(rows.size())&&rows[row].id==justCompleted;
             RECT circle{px(9),px(9),px(27),px(27)};
-            ui::rounded(dc,circle,static_cast<float>(px(9)),done?shell.seafoam:hot?hover:shell.charcoal,done||hot?shell.seafoam:shell.silver);
-            if(done||hot)ui::icon(dc,ui::Icon::Check,static_cast<float>(px(12)),static_cast<float>(px(12)),static_cast<float>(px(12)),done?shell.ink:shell.seafoam);
+            ui::rounded(dc,circle,static_cast<float>(px(9)),done?shell.seafoam:hot?hover:shell.charcoal,done?shell.seafoam:ui::blend(shell.silver,shell.seafoam,heat));
+            if(done||hot)ui::icon(dc,ui::Icon::Check,static_cast<float>(px(12)),static_cast<float>(px(12)),static_cast<float>(px(12)),done?shell.ink:ui::blend(hover,shell.seafoam,heat));
         } else if(id>=Title&&id<Title+maxRows) {
             int row=id-Title;
             if(row<static_cast<int>(rows.size())) {
@@ -904,7 +948,7 @@ struct NotchWindow::Impl {
             glyph(ui::Icon::Star,18,starred?shell.amber:shell.silver,starred);
         } else if(id>=Activity&&id<Activity+maxActivities) {
             int index=id-Activity;
-            ui::rounded(dc,r,static_cast<float>(px(11)),hot?blend(shell.slate,shell.mist,10):shell.slate,shell.slate,shell.highContrast);
+            ui::rounded(dc,r,static_cast<float>(px(11)),ui::blend(shell.slate,shell.mist,.1*heat),shell.slate,shell.highContrast);
             if(index<static_cast<int>(activities.size())) {
                 auto value=activities[index];
                 if(activities.size()>2)value.label=value.value.empty()?value.label:L"";
@@ -915,18 +959,18 @@ struct NotchWindow::Impl {
         case Main:drawActivity(dc,compact,12,w-12,targetHeight,normal,strong);break;
         case MiniAdd:
             if(view==View::Closed)ui::fill(dc,{0,px(11),std::max(1,px(1)),px(targetHeight-11)},shell.divider);
-            ui::icon(dc,ui::Icon::Plus,static_cast<float>(px(13)),static_cast<float>(px((targetHeight-18)/2.)),static_cast<float>(px(18)),hot?shell.mist:shell.seafoam);break;
+            ui::icon(dc,ui::Icon::Plus,static_cast<float>(px(13)),static_cast<float>(px((targetHeight-18)/2.)),static_cast<float>(px(18)),ui::blend(shell.seafoam,shell.mist,heat));break;
         case Close:soft(10);glyph(view==View::Tasks||view==View::Focus?ui::Icon::ChevronUp:ui::Icon::Close,18,shell.silver);break;
         case ShowTasks:soft(10);glyph(ui::Icon::List,18,shell.silver);break;
         case NewFocus:soft(10);clockIcon(dc,static_cast<float>(px(9)),static_cast<float>(px(9)),static_cast<float>(px(18)),shell.silver);break;
-        case EntryAdd:ui::rounded(dc,r,static_cast<float>(px(16)),pressed?blend(shell.seafoam,shell.charcoal,30):hot?blend(shell.seafoam,shell.mist,25):shell.seafoam,shell.seafoam,false);glyph(ui::Icon::Plus,18,shell.ink);break;
+        case EntryAdd:ui::rounded(dc,r,static_cast<float>(px(16)),pressed?blend(shell.seafoam,shell.charcoal,30):ui::blend(shell.seafoam,shell.mist,.25*heat),shell.seafoam,false);glyph(ui::Icon::Plus,18,shell.ink);break;
         case Workspace:soft(10);text(dc,L"Open workspace",8,0,120,h,action,shell.seafoam);ui::icon(dc,ui::Icon::ArrowOut,static_cast<float>(px(8+textWidth(L"Open workspace",action)+8)),static_cast<float>(px((h-14)/2.)),static_cast<float>(px(14)),shell.seafoam);break;
         case Undo:{soft(10);auto c=disabled?(shell.highContrast?GetSysColor(COLOR_GRAYTEXT):RGB(0x6E,0x7D,0x7F)):shell.silver;ui::icon(dc,ui::Icon::Undo,static_cast<float>(px(14)),static_cast<float>(px((h-16)/2.)),static_cast<float>(px(16)),c);text(dc,L"Undo",38,0,44,h,action,c);break;}
         case When:case Important:case Remind:case AssistA:case AssistB:case AssistC: {
             bool amber=id==Important,quiet=id==AssistA||id==AssistB||id==AssistC||(id==Remind&&!remind);
             bool wrong=id==When&&!due;
             COLORREF fore=wrong?shell.salmon:amber?shell.amber:quiet?shell.silver:shell.seafoam,back=amber?shell.amberChip:quiet||wrong?shell.slate:shell.greenChip;
-            ui::rounded(dc,r,static_cast<float>(px(11)),hot?blend(back,shell.mist,12):back,hot?fore:back,hot||shell.highContrast);
+            ui::rounded(dc,r,static_cast<float>(px(11)),ui::blend(back,shell.mist,.12*heat),ui::blend(back,fore,heat),hot||shell.highContrast);
             int x=13;
             if(id==Important){ui::icon(dc,ui::Icon::Star,static_cast<float>(px(11)),static_cast<float>(px((h-16)/2.)),static_cast<float>(px(16)),fore,true);x=33;}
             text(dc,chipText(id),x,0,w-x,h,action,fore);
@@ -962,13 +1006,13 @@ struct NotchWindow::Impl {
     // Windows ------------------------------------------------------------------------------
     static LRESULT CALLBACK buttonProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
         auto self=reinterpret_cast<Impl*>(data);
-        if(message==WM_MOUSEMOVE&&self->hovered!=hwnd) {
-            HWND old=self->hovered;self->hovered=hwnd;if(old)InvalidateRect(old,nullptr,FALSE);
-            TRACKMOUSEEVENT trackEvent{sizeof(trackEvent),TME_LEAVE,hwnd,0};TrackMouseEvent(&trackEvent);InvalidateRect(hwnd,nullptr,FALSE);
+        if(message==WM_MOUSEMOVE&&!GetPropW(hwnd,L"Perch.Hover")) {
+            SetPropW(hwnd,L"Perch.Hover",reinterpret_cast<HANDLE>(1));self->fades.set(hwnd,true);
+            TRACKMOUSEEVENT trackEvent{sizeof(trackEvent),TME_LEAVE,hwnd,0};TrackMouseEvent(&trackEvent);
         }
-        if(message==WM_MOUSELEAVE&&self->hovered==hwnd){self->hovered=nullptr;InvalidateRect(hwnd,nullptr,FALSE);}
+        if(message==WM_MOUSELEAVE){RemovePropW(hwnd,L"Perch.Hover");self->fades.set(hwnd,false);}
         if(message==WM_ERASEBKGND)return 1;
-        if(message==WM_NCDESTROY)RemoveWindowSubclass(hwnd,buttonProcedure,1);
+        if(message==WM_NCDESTROY){RemovePropW(hwnd,L"Perch.Hover");RemoveWindowSubclass(hwnd,buttonProcedure,1);}
         return DefSubclassProc(hwnd,message,w,l);
     }
     static LRESULT CALLBACK entryProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
@@ -1012,11 +1056,11 @@ struct NotchWindow::Impl {
         case WM_CTLCOLORSTATIC: {
             HDC dc=reinterpret_cast<HDC>(w);SetTextColor(dc,shell.silver);SetBkColor(dc,shell.charcoal);return reinterpret_cast<LRESULT>(shellBrush);}
         case WM_COMMAND:
-            if(LOWORD(w)==Entry&&HIWORD(w)==EN_CHANGE&&!refreshing){literal=false;duplicateChecked=false;SetTimer(content,Parse,250,nullptr);}
+            if(LOWORD(w)==Entry&&HIWORD(w)==EN_CHANGE&&!refreshing){literal=false;duplicateChecked=false;SetTimer(content,Parse,130,nullptr);}
             else if(HIWORD(w)==BN_CLICKED&&(LOWORD(w)<Entry||LOWORD(w)>Entry)&&!(LOWORD(w)>=MinutesA&&LOWORD(w)<=MinutesC))command(LOWORD(w));
             return 0;
         case WM_TIMER:
-            if(w==Animate)step();else if(w==RowDone)finishRow();else if(w==Parse)parse();
+            if(w==RowDone)finishRow();else if(w==Parse)parse();
             else if(w==Feedback){KillTimer(content,Feedback);tick();}
             return 0;
         case WM_MOUSEACTIVATE:if(GetForegroundWindow()!=content)prior=GetForegroundWindow();return MA_ACTIVATE;
@@ -1063,7 +1107,7 @@ struct NotchWindow::Impl {
         loadActivity();
         if(compact.activity==NotchActivity::Done)SetTimer(content,Feedback,300,nullptr);
         if(view==View::Closed) {
-            if(animating()||compact==before)return;
+            if((animating()&&leaving)||compact==before)return;
             int w=compactWidth(),h=compactHeight();
             if(w!=targetWidth||h!=targetHeight)resize(w,h,true);
             else if(compact.activity!=before.activity||compact.label!=before.label)arrange();

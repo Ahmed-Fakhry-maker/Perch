@@ -100,7 +100,7 @@ Use a flat top edge, two concave shoulders and generously rounded bottom corners
 | Salmon | `#FF9B92` | Error text paired with a clear message |
 | Borders | `#708586` and `#344043` | Input outline and decorative dividers, respectively |
 
-Open in 180 ms with a gentle ease-out and close in 130 ms. Keep text at its final size throughout. Show a brief checked state before removing a completed row and moving focus to the next available task. With Windows animations disabled, switch instantly. Stop animation timers at rest. Use system colors in high contrast, a visible 2 px focus outline and distinct filled or outlined shapes for state.
+Open in 240 ms with an ease-out and close in 170 ms, one frame per display refresh. Keep text at its final size and fade it with the shape. Show a brief checked state before removing a completed row and moving focus to the next available task. With Windows animations disabled, switch instantly. Stop animation timers at rest. Use system colors in high contrast, a visible 2 px focus outline and distinct filled or outlined shapes for state.
 
 ## Window and tray behavior
 

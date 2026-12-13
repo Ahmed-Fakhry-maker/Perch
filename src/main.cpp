@@ -52,6 +52,17 @@ struct MutexHandle {
     HANDLE handle=nullptr;
     ~MutexHandle(){if(handle)CloseHandle(handle);}
 };
+bool recoverTasks(const std::wstring& directory,const std::wstring& database) {
+    auto backup=dayapp::SqliteRepository::newestBackup(directory+L"\\backups");
+    if(backup.empty())throw std::runtime_error("The task file is damaged and there is no daily copy to restore. It was left unchanged in the data folder: "+
+        dayapp::toUtf8(database));
+    auto day=backup.substr(backup.size()-13,10);
+    if(!dayapp::ui::confirmMessage(nullptr,L"Restore tasks",L"Your task file is damaged",
+        L"Perch can restore the copy saved on "+day+L". Changes made after that copy was saved may be missing.\n\nThe damaged file will be kept in the data folder.",L"Restore copy"))return false;
+    auto kept=dayapp::SqliteRepository::restoreBackup(database,backup);
+    dayapp::ui::showMessage(nullptr,L"Restore tasks",L"Your tasks are back",L"Restored the copy from "+day+L". The damaged file was kept here:\n"+kept);
+    return true;
+}
 struct ExistingWindow {const wchar_t* property;HWND window=nullptr;};
 BOOL CALLBACK findExistingWindow(HWND window,LPARAM parameter) {
     auto& search=*reinterpret_cast<ExistingWindow*>(parameter);
@@ -96,7 +107,15 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int showCommand)
             }
         }
         else {
-            dayapp::SqliteRepository repository(directory+L"\\tasks.db");
+            std::wstring database=directory+L"\\tasks.db";
+            if(dayapp::SqliteRepository::damaged(database)&&!recoverTasks(directory,database)) {
+                Gdiplus::GdiplusShutdown(token);return 1;
+            }
+            dayapp::SqliteRepository repository(database,true);
+            // Windows can reopen Perch after an update or an unexpected stop.
+            std::wstring again=L"--background";
+            if(options.explicitDirectory)again+=L" --data-dir \""+directory+L"\"";
+            if(again.size()<RESTART_MAX_CMD_LINE)RegisterApplicationRestart(again.c_str(),0);
             dayapp::AppOptions app;
             app.installed=!options.explicitDirectory&&!options.portable;
             app.synchronizeClock=true;

@@ -1,6 +1,6 @@
 # Verification
 
-Perch 1.0, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visual Studio 2022.
+Perch 1.1, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visual Studio 2022.
 
 ## Automated
 
@@ -8,9 +8,9 @@ Perch 1.0, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visu
 
 | Suite | Covers |
 | --- | --- |
-| `app_tests` | The real window, notch, cards, tray close and exit, startup entry, and overlap at four workspace sizes |
+| `app_tests` | The real window, notch, cards, tray close and exit, startup entry, overlap at five workspace sizes with and without the date row and a selected task, row buttons, scrolling, themes and motion |
 | `feature_tests` | Focus intervals, notch priority, English and Arabic capture, repeats, snooze, Undo, backup, import, CSV and Adhan timing |
-| `core_tests` | Task rules, storage, upgrades from versions 1 and 3, and refusal of newer databases |
+| `core_tests` | Task rules, storage, upgrades from versions 1 and 3, refusal of newer databases, daily copies and recovery of a damaged file |
 | `calendar_tests` | Google publishing and sign-in, with a fake server |
 | `clock_tests` | Google time and Windows correction, with a fake clock |
 | `power_tests` | Shutdown scheduling, with a fake Windows call |
@@ -21,15 +21,28 @@ Perch 1.0, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visu
 
 ## On screen
 
-With disposable data: the notch collapsed, open, capturing, warning about a duplicate, asking for a time, setting up and running focus; reminder cards; and the workspace at wide and narrow sizes. A database created by Tandone was upgraded with its tasks intact and a copy kept.
+With disposable data: the notch collapsed, open, capturing, warning about a duplicate, asking for a time, setting up and running focus; reminder cards; the workspace at wide and narrow sizes; and every tool window in the light and dark themes. Frames captured during opening and closing showed no flicker or cut-off text.
+
+The app was also stopped by force right after 30 quick additions: all 30 were there on the next start. A deliberately damaged task file was recognized at startup, restored from that day's copy, and kept beside it. A database created by Tandone was upgraded with its tasks intact and a copy kept.
 
 ## Measured
 
 | Check | Result |
 | --- | --- |
-| Peak working set with 10,000 tasks and 60 cycles of open, add, collapse, resize and close | 20.4 MB (limit 50 MB) |
+| Peak working set while timing the actions below with 10,000 tasks | 21.3 MB (limit 50 MB) |
 | Processor use while idle | Under 0.1% of one core |
-| Processor use with a focus session | About 0.3% of one core |
+| Processor use with a focus session | About 0.1% of one core |
+
+Compared with 1.0 on the same computer, with 10,000 tasks. Other programs were busy, so single runs vary:
+
+| Action | 1.0 | 1.1 |
+| --- | --- | --- |
+| Notch opening or closing | 15 to 40 ms between frames | 17 ms between frames, the 60 Hz display's own rate |
+| Wheel scrolling | One jump | About 10 frames |
+| Marking a task important, median | 37 to 345 ms | 27 to 32 ms |
+| Marking a task important, slowest of nine | 149 to 1,231 ms | 49 to 161 ms |
+| Completing a task, median | 36 to 152 ms | 29 to 34 ms |
+| One step of resizing the window, median | 47 to 68 ms | 34 to 44 ms |
 
 ## Not checked
 
