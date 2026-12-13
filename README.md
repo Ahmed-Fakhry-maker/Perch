@@ -1,6 +1,6 @@
 # Perch
 
-**A quiet place for what's next.** Perch is a small, offline task manager for Windows with a notch at the top of your screen. Capture a task from any app, see what is due and start a focus session without opening the full window.
+**A quiet place for what's next.** Perch is a small, offline task manager for Windows with a notch at the top of your screen. Capture a task from any app, see what is due and reach every feature without opening the full window.
 
 ![The open notch with a running focus session, a stopwatch and three tasks](docs/images/notch.png)
 
@@ -23,9 +23,21 @@ For a USB drive, use `dist\Perch-Portable-Windows.zip`. It keeps everything in a
 | Click **+** or press **Ctrl+Shift+N** in Perch | Quick capture |
 | Click a circle or star | Complete a task or change its importance |
 | Press **Esc** or click elsewhere | Collapse it. Your draft stays |
-| Right-click | Hide the notch |
+| Click the four dots or press **Ctrl+K** | All features |
+| Click the list name | Switch to Today, Upcoming, Important or Completed |
+| Use the arrows below the tasks, the wheel or **Page Down** | More tasks |
+| Right-click a task | Start focus, edit, delete or open it |
+| Right-click elsewhere | All features, open the workspace or hide the notch |
 
 Collapsed, it never shows a task title. It shows one thing at a time, in this order: the last minute before a scheduled shutdown, a task due within five minutes, a finished task, focus or break, a running stopwatch, a scheduled shutdown, then your open count or next prayer.
+
+### All features
+
+The first screen has twelve tiles: today's tasks, focus, stopwatch, calendar, prayer times, power schedule, Google Calendar, the workspace, theme, backup, settings and help. Everything works while the workspace is closed.
+
+![All features in the notch](docs/images/features.png)
+
+Start typing to find anything else, such as `dark`, `export`, `startup` or the name of a task, in English or Arabic. Press **Enter** to open the first result, or use the arrow keys.
 
 ### Quick capture
 
@@ -64,6 +76,7 @@ Perch follows your Windows light or dark setting. To choose one yourself, open *
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+N / Ctrl+F | New task / search |
+| Ctrl+K | All features in the notch |
 | Ctrl+Shift+N | Quick capture in the notch |
 | Ctrl+Shift+R | Go to the first reminder card |
 | Ctrl+Shift+T | Stopwatch |

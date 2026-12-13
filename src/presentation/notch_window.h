@@ -1,5 +1,6 @@
 #pragma once
 #include "../application/notch_presenter.h"
+#include "../application/notch_features.h"
 #include "../platform/windows_util.h"
 #include <memory>
 #include <vector>
@@ -12,7 +13,12 @@ public:
     virtual ~NotchHost()=default;
     virtual NotchSnapshot notchSnapshot()=0;
     virtual Counts notchCounts()=0;
-    virtual std::vector<Task> notchTasks(int limit)=0;
+    virtual std::vector<Task> notchTasks(Filter filter,int offset,int limit)=0;
+    virtual std::vector<Task> notchFind(const std::wstring& text,int limit)=0;
+    virtual std::vector<NotchFeature> notchFeatures()=0;
+    virtual void notchRun(int feature,POINT menuAt)=0;
+    virtual void notchDelete(TaskId id)=0;
+    virtual void notchEdit(TaskId id)=0;
     virtual void notchComplete(TaskId id)=0;
     virtual void notchStar(TaskId id)=0;
     virtual void notchAdd(const NewTask& task)=0;
@@ -43,6 +49,9 @@ public:
     void capture(HWND reference); // opens quick entry, temporarily when the notch is off
     void focusSetup(TaskId id,const std::wstring& title,HWND reference);
     void showFocus();
+    void showFeatures(HWND reference);            // everything Perch can do, with search
+    void showList(Filter filter,HWND reference);
+    void captureText(const std::wstring& text,HWND reference); // adds words to the draft
     void collapse(bool returnFocus);
     bool translate(MSG& message);
     HWND handle() const;

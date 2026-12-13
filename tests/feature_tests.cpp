@@ -1,3 +1,4 @@
+#include "../src/application/notch_features.h"
 #include "../src/application/notch_presenter.h"
 #include "../src/application/prayer_reminder.h"
 #include "../src/application/task_service.h"
@@ -176,12 +177,22 @@ void alerts() {
     expect(!needsSecureConfirmation(1000000,1200000)&&needsSecureConfirmation(1000000,1400000)&&needsSecureConfirmation(1400000,1000000),"large clock changes need HTTPS");
     expect(timesAgree(1000,9000)&&!timesAgree(1000,20000),"agreement window");
 }
+void featureSearch() {
+    auto make=[](int id,const wchar_t* name,const wchar_t* words){NotchFeature f;f.id=id;f.name=name;f.words=words;return f;};
+    std::vector<NotchFeature> all={make(1,L"Power schedule",L"shutdown restart اغلاق"),make(2,L"Calendar",L"hijri month schedule"),make(3,L"Focus session",L"timer"),make(4,L"Export to a spreadsheet",L"csv")};
+    expect(matchFeatures(all,L"",5).empty()&&matchFeatures(all,L"   ",5).empty(),"nothing typed finds nothing");
+    expect(matchFeatures(all,L"SHUT",5).size()==1&&matchFeatures(all,L"SHUT",5)[0].id==1,"other words match without case");
+    auto both=matchFeatures(all,L"sched",5);expect(both.size()==2&&both[0].id==1,"a name ranks above other words");
+    expect(matchFeatures(all,L"csv export",5).size()==1&&matchFeatures(all,L"csv focus",5).empty(),"every typed word must match");
+    expect(matchFeatures(all,L"اغلاق",5).size()==1,"Arabic");
+    expect(matchFeatures(all,L"heet",5).empty()&&matchFeatures(all,L"s",2).size()==2,"word starts only, with a limit");
+}
 }
 int main() {
     wchar_t temporary[MAX_PATH]{};GetTempPathW(MAX_PATH,temporary);
     auto folder=std::wstring(temporary)+L"Perch.FeatureTests."+number(GetCurrentProcessId());int result=0;
     try {
-        ensureDirectory(folder);focus();presenter();quickCapture();repeats();storage(folder);alerts();
+        ensureDirectory(folder);focus();presenter();quickCapture();featureSearch();repeats();storage(folder);alerts();
         std::cout<<"PASS: "<<checks<<" feature checks (focus, notch priority, capture, repeats, storage, alerts).\n";
     }catch(const std::exception& error){std::cerr<<"FAIL after "<<checks<<": "<<error.what()<<'\n';result=1;}
     for(auto name:{L"old.db",L"copy.db",L"target.db"})DeleteFileW((folder+L"\\"+name).c_str());

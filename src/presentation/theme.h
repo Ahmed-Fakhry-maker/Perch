@@ -105,6 +105,23 @@ inline void outlined(HDC dc, const RECT& rect, float radius, COLORREF c, float t
     path.AddArc(x+w-d, y+h-d, d, d, 0.f, 90.f); path.AddArc(x, y+h-d, d, d, 90.f, 90.f); path.CloseFigure();
     Gdiplus::Pen pen(color(c), thickness); graphics.DrawPath(&pen, &path);
 }
+// The Perch mark: a bird on a perch. tools/generate_icon.py draws the same shape for the app icon.
+inline void brandMark(HDC dc, float x, float y, float size, COLORREF foreground, COLORREF behind) {
+    using namespace Gdiplus;
+    Graphics graphics(dc); graphics.SetSmoothingMode(SmoothingModeAntiAlias); graphics.SetPixelOffsetMode(PixelOffsetModeHalf);
+    bool tiny = size < 26;
+    auto at = [&](float px, float py) { return PointF(x + px * size, y + py * size); };
+    PointF body[] = {at(.04f,.60f), at(.22f,.55f),at(.31f,.14f),at(.62f,.14f), at(.74f,.14f),at(.82f,.21f),at(.84f,.31f),
+        at(.88f,.34f),at(.92f,.36f),at(.97f,.39f), at(.92f,.42f),at(.88f,.44f),at(.84f,.45f),
+        at(.83f,.66f),at(.67f,.80f),at(.47f,.80f), at(.29f,.80f),at(.14f,.73f),at(.04f,.60f)};
+    GraphicsPath path; path.AddBeziers(body, 19); path.CloseFigure();
+    SolidBrush fill(color(foreground)), eye(color(behind)); graphics.FillPath(&fill, &path);
+    float r = size * (tiny ? .065f : .048f); graphics.FillEllipse(&eye, x + .665f * size - r, y + .325f * size - r, 2 * r, 2 * r);
+    Pen perch(color(foreground), size * (tiny ? .105f : .09f)), wing(color(behind), size * .042f);
+    for (Pen* pen : {&perch, &wing}) { pen->SetStartCap(LineCapRound); pen->SetEndCap(LineCapRound); }
+    graphics.DrawLine(&perch, at(.14f,.905f), at(.86f,.905f));
+    if (!tiny) graphics.DrawBezier(&wing, at(.30f,.55f), at(.40f,.68f), at(.56f,.64f), at(.60f,.50f));
+}
 inline void label(HDC dc, const std::wstring& text, RECT rect, HFONT font, COLORREF foreground, UINT flags = DT_LEFT) {
     auto old = SelectObject(dc, font); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, foreground);
     DrawTextW(dc, text.c_str(), static_cast<int>(text.size()), &rect,
@@ -122,7 +139,7 @@ inline void themeScroll(HWND window, const Palette& palette) {
     SetWindowTheme(window, palette.dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
 }
 void themeMenus(const Palette& palette);
-enum class Icon { Check, List, Star, Search, Plus, Trash, Pencil, Chevron, Info, Stopwatch, Calendar, Power, Moon, Close, ChevronUp, ArrowOut, Undo, Pause, Settings, Sync };
+enum class Icon { Check, List, Star, Search, Plus, Trash, Pencil, Chevron, Info, Stopwatch, Calendar, Power, Moon, Close, ChevronUp, ArrowOut, Undo, Pause, Settings, Sync, Focus, Theme, Save, Table, Folder, Exit, Bell, Keyboard, Window };
 // True when the first letter belongs to a right-to-left script, such as Arabic.
 inline bool startsRightToLeft(const std::wstring& text) {
     for (wchar_t c : text) {
@@ -169,6 +186,21 @@ inline void icon(HDC dc, Icon kind, float x, float y, float size, COLORREF foreg
     case Icon::Settings:
         for (int i = 0; i < 3; ++i) { float yy=.2f+i*.3f, knob=i==1?.66f:.34f; line(.1f,yy,.9f,yy);
             SolidBrush brush(color(foreground)); graphics.FillEllipse(&brush,x+size*(knob-.12f),y+size*(yy-.12f),size*.24f,size*.24f); } break;
+    case Icon::Focus:
+        graphics.DrawEllipse(&pen,x+size*.1f,y+size*.1f,size*.8f,size*.8f); line(.5f,.28f,.5f,.52f); line(.5f,.52f,.66f,.61f); break;
+    case Icon::Theme: {
+        graphics.DrawEllipse(&pen,x+size*.12f,y+size*.12f,size*.76f,size*.76f);
+        SolidBrush brush(color(foreground)); graphics.FillPie(&brush,x+size*.12f,y+size*.12f,size*.76f,size*.76f,-90.f,180.f); break;
+    }
+    case Icon::Save: line(.5f,.12f,.5f,.6f); line(.28f,.4f,.5f,.62f); line(.5f,.62f,.72f,.4f); line(.14f,.64f,.14f,.86f); line(.14f,.86f,.86f,.86f); line(.86f,.86f,.86f,.64f); break;
+    case Icon::Table: graphics.DrawRectangle(&pen,x+size*.12f,y+size*.17f,size*.76f,size*.66f); line(.12f,.39f,.88f,.39f); line(.12f,.61f,.88f,.61f); line(.4f,.17f,.4f,.83f); break;
+    case Icon::Folder: line(.1f,.22f,.38f,.22f); line(.38f,.22f,.48f,.34f); line(.48f,.34f,.9f,.34f); line(.9f,.34f,.9f,.82f); line(.9f,.82f,.1f,.82f); line(.1f,.82f,.1f,.22f); break;
+    case Icon::Exit: line(.56f,.14f,.16f,.14f); line(.16f,.14f,.16f,.86f); line(.16f,.86f,.56f,.86f); line(.4f,.5f,.88f,.5f); line(.7f,.32f,.88f,.5f); line(.88f,.5f,.7f,.68f); break;
+    case Icon::Bell:
+        graphics.DrawArc(&pen,x+size*.24f,y+size*.12f,size*.52f,size*.6f,180.f,180.f); line(.24f,.42f,.24f,.6f); line(.76f,.42f,.76f,.6f);
+        line(.24f,.6f,.14f,.74f); line(.76f,.6f,.86f,.74f); line(.14f,.74f,.86f,.74f); line(.43f,.88f,.57f,.88f); break;
+    case Icon::Keyboard: graphics.DrawRectangle(&pen,x+size*.08f,y+size*.24f,size*.84f,size*.52f); line(.24f,.42f,.25f,.42f); line(.42f,.42f,.43f,.42f); line(.59f,.42f,.6f,.42f); line(.76f,.42f,.77f,.42f); line(.32f,.6f,.68f,.6f); break;
+    case Icon::Window: graphics.DrawRectangle(&pen,x+size*.1f,y+size*.16f,size*.8f,size*.68f); line(.1f,.36f,.9f,.36f); break;
     case Icon::Chevron: line(.25f,.38f,.5f,.63f); line(.5f,.63f,.75f,.38f); break;
     case Icon::Info: graphics.DrawEllipse(&pen,x+size*.1f,y+size*.1f,size*.8f,size*.8f); line(.5f,.45f,.5f,.72f); line(.5f,.28f,.5f,.29f); break;
     case Icon::Check: line(.18f,.51f,.42f,.74f); line(.42f,.74f,.84f,.24f); break;

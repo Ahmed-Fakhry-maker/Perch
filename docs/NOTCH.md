@@ -76,6 +76,17 @@ Offer an optional, configurable **Ctrl+Alt+N** global shortcut while the workspa
 3. **Check duplicates.** Look for a matching unfinished title and due time across the full database with a bounded query. On a match offer **Open existing** or **Add anyway**. Treat a match as advice. Preserve the draft until the user decides.
 4. **Save once.** Enter accepts the visible preview. Validate the final title and use the existing local-to-UTC conversion. Extend the add path to insert importance, title and schedule together. A single Undo must remove the new task. Notify calendar publishing once under its existing opt-in rules. Keep all parsing offline.
 
+### 4. All features
+
+Every feature is one click or two away in the notch, even while the workspace is closed.
+
+- **Open it** from the four dots in the task view, **Ctrl+K** or the right-click menu. Twelve tiles cover the main tools.
+- **Search** features, settings and tasks together. Match the start of any word, in English or Arabic. Complete words come before partial ones, and names before related words. Show the current state, such as **On** or **Scheduled**, on the row.
+- **Change settings in place.** Theme, shortcut and on/off choices keep the notch open. A tool with its own window opens it and collapses the notch.
+- **Work with lists.** The list name switches between the five lists, with paging and reopening. Collapsing returns to the usual list, so the resting notch never changes meaning.
+- **Say what happened.** When the workspace is out of sight, a card reports the result, such as where a backup was saved.
+- **Keyboard:** Down enters the tiles or results, arrow keys move, Enter opens, and Esc clears the search, then returns to the tasks, then collapses.
+
 ## Shape, color and movement
 
 Use a flat top edge, two concave shoulders and generously rounded bottom corners. Keep the center fixed as the panel grows down and out. The landscape in the concept represents the user's wallpaper. Only the charcoal shape belongs to Perch.

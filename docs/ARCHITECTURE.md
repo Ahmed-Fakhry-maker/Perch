@@ -98,6 +98,8 @@ The city picker scans an embedded [GeoNames](https://www.geonames.org/export/) e
 
 `presentation/notch_window.cpp` draws the shape in a layered window and places native controls in a second window above it. `MainWindow` implements its `NotchHost` interface, so both surfaces share one `TaskService` and one Undo. `presentation/card_stack.cpp` shows reminders without activating them.
 
+`MainWindow::notchFeatures` is the one list of what the app can do. The notch draws its tiles and answers its search from that list, and `notchRun` carries out a choice with the same commands as the workspace and tray. To make a new feature reachable, add one entry. `application/notch_features.h` holds the matching rules.
+
 `presentation/motion.h` is the single animation clock. A small thread waits for the display's refresh and posts at most one frame at a time to the window thread, which does all the drawing. A late frame pauses the clock, so motion is never skipped. The thread sleeps when nothing moves.
 
 The task list is a native list view with its own painting. Windows still owns selection, scrolling and accessibility, so only the picture is eased.

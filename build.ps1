@@ -48,6 +48,12 @@ try {
             'docs/GOOGLE_CALENDAR_SETUP.md' = 'GOOGLE_CALENDAR_SETUP.txt'; 'resources/THIRD_PARTY_NOTICES.txt' = 'THIRD_PARTY_NOTICES.txt' }
         foreach ($edition in 'Perch', 'Perch-Portable') {
             New-Item -ItemType Directory -Force -Path "dist/$edition" | Out-Null
+            # Windows can rename a running program but not replace it. The running copy keeps working until it is closed.
+            Remove-Item "dist/$edition/Perch-previous.exe" -Force -ErrorAction SilentlyContinue
+            if ((Test-Path "dist/$edition/Perch.exe") -and -not (Test-Path "dist/$edition/Perch-previous.exe")) {
+                Move-Item "dist/$edition/Perch.exe" "dist/$edition/Perch-previous.exe"
+                Remove-Item "dist/$edition/Perch-previous.exe" -Force -ErrorAction SilentlyContinue
+            }
             foreach ($entry in $files.GetEnumerator()) { Copy-Item -LiteralPath $entry.Key -Destination "dist/$edition/$($entry.Value)" -Force }
             # List release files explicitly: never include an existing data folder.
             $release = @($files.Values | ForEach-Object { "dist/$edition/$_" })
@@ -55,7 +61,11 @@ try {
                 [IO.File]::WriteAllBytes((Join-Path $PSScriptRoot "dist/$edition/perch.portable"), [byte[]]@())
                 $release += "dist/$edition/perch.portable"
             }
-            Compress-Archive -LiteralPath $release -DestinationPath "dist/$edition-Windows.zip" -Force
+            # A virus scanner may hold a new executable for a moment.
+            for ($try = 1; ; ++$try) {
+                try { Compress-Archive -LiteralPath $release -DestinationPath "dist/$edition-Windows.zip" -Force -ErrorAction Stop; break }
+                catch { if ($try -ge 10) { throw }; Start-Sleep -Seconds 2 }
+            }
             Write-Output ('Packaged: ' + (Join-Path $PSScriptRoot "dist/$edition-Windows.zip"))
         }
     }

@@ -50,13 +50,15 @@ struct MessageDialog {
         RECT r{};GetClientRect(window,&r);fill(dc,r,palette.canvas);
         RECT header=r;header.bottom=px(112);fill(dc,header,palette.rail);
         RECT mark={px(28),px(28),px(72),px(72)};
-        rounded(dc,mark,static_cast<float>(px(11)),error?palette.danger:palette.accent,palette.accent,false);
-        icon(dc,error?Icon::Info:Icon::Check,static_cast<float>(px(38)),static_cast<float>(px(38)),static_cast<float>(px(24)),palette.accentText);
+        if(error) {
+            rounded(dc,mark,static_cast<float>(px(11)),palette.danger,palette.danger,false);
+            icon(dc,Icon::Info,static_cast<float>(px(38)),static_cast<float>(px(38)),static_cast<float>(px(24)),palette.accentText);
+        } else brandMark(dc,static_cast<float>(mark.left),static_cast<float>(mark.top),static_cast<float>(px(44)),palette.highContrast?palette.text:palette.mint,palette.rail);
         RECT title={px(88),px(22),r.right-px(28),px(78)};
         auto old=SelectObject(dc,headingFont);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,palette.railText);
         DrawTextW(dc,heading.c_str(),-1,&title,DT_LEFT|DT_WORDBREAK|DT_END_ELLIPSIS|DT_NOPREFIX);SelectObject(dc,old);
         title.top=px(82);title.bottom=px(104);
-        label(dc,L"Perch  /  A little less to do.",title,normal,palette.railMuted);
+        label(dc,L"A quiet place for what's next.",title,normal,palette.railMuted);
         RECT line={px(28),r.bottom-px(80),r.right-px(28),r.bottom-px(80)+1};fill(dc,line,palette.line);
     }
     static INT_PTR CALLBACK procedure(HWND window,UINT message,WPARAM w,LPARAM l) {

@@ -1,4 +1,4 @@
-PERCH 1.1
+PERCH 1.2
 A quiet place for what's next.
 
 Open Perch.exe to start. Requires 64-bit Windows 10 (1607 or later) or Windows 11.
@@ -9,7 +9,14 @@ tasks, or + to add one. Click a circle to finish a task and a star to make it
 important. Press Esc or click elsewhere to collapse it. Right-click to hide it;
 Settings & data > Show notch brings it back.
 
-Quick capture understands English and Arabic:
+ALL FEATURES
+Click the four dots in the open notch, or press Ctrl+K. Choose a tile, or type to
+find any feature, setting or task, then press Enter. Try: dark, export, startup.
+Everything opens from here, even while the main window is closed. Click the list
+name to switch lists, and right-click a task to edit, delete or focus on it.
+
+QUICK CAPTURE
+It understands English and Arabic:
     Meeting tomorrow at 3pm #important
 Check the suggestions and press Enter. Click a suggestion to remove it, or choose
 Keep original text. Reminders stay off until you choose Remind me.
@@ -57,7 +64,8 @@ from the same window. Exiting Perch cancels the schedule.
 
 KEYBOARD
 Ctrl+N new task            Ctrl+F search             Ctrl+Shift+N quick capture
-Ctrl+Shift+T stopwatch     Ctrl+Shift+R reminder     Ctrl+Z undo
+Ctrl+K all features        Ctrl+Shift+T stopwatch    Ctrl+Z undo
+Ctrl+Shift+R reminder card
 F2 edit    Space complete    Ctrl+S important    Delete delete
 Ctrl+Left / Ctrl+Right previous / next page
 

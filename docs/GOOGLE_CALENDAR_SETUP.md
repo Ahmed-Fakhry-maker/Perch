@@ -1,6 +1,6 @@
 # Perch: Google Calendar setup
 
-For Perch 1.1 on Windows 10 version 1607 or later, or Windows 11.
+For Perch 1.2 on Windows 10 version 1607 or later, or Windows 11.
 Google setup steps checked against official documentation on 6 December 2026.
 Console labels may change; use the official links below if a menu moves.
 

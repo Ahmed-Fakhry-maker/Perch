@@ -1,6 +1,6 @@
 # Verification
 
-Perch 1.1, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visual Studio 2022.
+Perch 1.2, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visual Studio 2022.
 
 ## Automated
 
@@ -8,8 +8,8 @@ Perch 1.1, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visu
 
 | Suite | Covers |
 | --- | --- |
-| `app_tests` | The real window, notch, cards, tray close and exit, startup entry, overlap at five workspace sizes with and without the date row and a selected task, row buttons, scrolling, themes and motion |
-| `feature_tests` | Focus intervals, notch priority, English and Arabic capture, repeats, snooze, Undo, backup, import, CSV and Adhan timing |
+| `app_tests` | The real window, notch, cards, tray close and exit, startup entry, overlap at five workspace sizes with and without the date row and a selected task, row buttons, scrolling, themes and motion. With the workspace closed: each of the 29 named features is found by its own name in the notch, the five tools open, settings change in place, and lists, paging, reopening, Delete, Undo and arrow keys work |
+| `feature_tests` | Focus intervals, notch priority, feature search, English and Arabic capture, repeats, snooze, Undo, backup, import, CSV and Adhan timing |
 | `core_tests` | Task rules, storage, upgrades from versions 1 and 3, refusal of newer databases, daily copies and recovery of a damaged file |
 | `calendar_tests` | Google publishing and sign-in, with a fake server |
 | `clock_tests` | Google time and Windows correction, with a fake clock |
@@ -21,11 +21,13 @@ Perch 1.1, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visu
 
 ## On screen
 
-With disposable data: the notch collapsed, open, capturing, warning about a duplicate, asking for a time, setting up and running focus; reminder cards; the workspace at wide and narrow sizes; and every tool window in the light and dark themes. Frames captured during opening and closing showed no flicker or cut-off text.
+With disposable data: the notch collapsed, open, capturing, warning about a duplicate, asking for a time, setting up and running focus; reminder cards; the workspace at wide and narrow sizes; and every tool window in the light and dark themes. For 1.2: all features, searching in English and Arabic, the menus and file dialog opened from the notch with the workspace closed, and the new logo from 16 to 256 pixels. Fourteen launches in a row opened the notch, features and stopwatch without a failure. Frames captured during opening and closing showed no flicker or cut-off text.
 
 The app was also stopped by force right after 30 quick additions: all 30 were there on the next start. A deliberately damaged task file was recognized at startup, restored from that day's copy, and kept beside it. A database created by Tandone was upgraded with its tasks intact and a copy kept.
 
 ## Measured
+
+Measured on 1.1. Version 1.2 adds no timers or background work.
 
 | Check | Result |
 | --- | --- |

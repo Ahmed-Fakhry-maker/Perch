@@ -45,7 +45,7 @@ enum Control { TaskLists = 101, About = 104, Add, Cancel, Undo,
                PreviousPage = 301, NextPage, OpenStopwatch, OpenCalendar, OpenPower, OpenLocalCalendar, OpenPrayer, OpenSettings, RepeatRule, Schedule };
 enum Command { CompleteCommand = 401, StarCommand, EditCommand, DeleteCommand, FocusCommand };
 enum SettingsCommand { ToggleNotch = 501, ToggleNotchPrayer, ToggleStartup, BackupCommand, ImportCommand, ExportCommand,
-                       OpenDataFolder, QuickCapture, OpenWindow, ExitWindow, AppearanceBase = 540, ShortcutBase = 520 };
+                       OpenDataFolder, QuickCapture, OpenWindow, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ShowFeatures, ListBase = 560, AppearanceBase = 540, ShortcutBase = 520 };
 const int captureHotkey = 1;
 const UINT updateTaskListsMessage = WM_APP + 37;
 const int reminderOffsets[] = {-1,0,5,15,30,60,1440};
@@ -86,7 +86,7 @@ struct MainWindow::Impl : NotchHost {
     NotchWindow notch{*this};
     FocusTimer focusTimer;
     DuePreview duePreview;
-    bool dueVisible=false,hotkeyRegistered=false,startHidden=false;
+    bool dueVisible=false,hotkeyRegistered=false,startHidden=false,notchAnswer=false;
     Task nearestDue;
     std::uint64_t doneUntil=0;
     FocusDay focusToday;
@@ -735,11 +735,91 @@ struct MainWindow::Impl : NotchHost {
         return s;
     }
     Counts notchCounts() override {return repository.counts(query.dayEnd);}
-    std::vector<Task> notchTasks(int limit) override {
-        auto tasks=repository.page(Query{},0,limit);
-        tasks.erase(std::remove_if(tasks.begin(),tasks.end(),[](const Task& t){return t.completed;}),tasks.end());
+    std::vector<Task> notchTasks(Filter filter,int from,int limit) override {
+        Query wanted;wanted.filter=filter;wanted.dayEnd=query.dayEnd;
+        auto tasks=repository.page(wanted,from,limit);
+        if(filter==Filter::All)tasks.erase(std::remove_if(tasks.begin(),tasks.end(),[](const Task& t){return t.completed;}),tasks.end());
         return tasks;
     }
+    std::vector<Task> notchFind(const std::wstring& text,int limit) override {
+        Query wanted;wanted.search=text;return repository.page(wanted,0,limit);
+    }
+    // The notch shows this list as tiles and searches it. Add new features here.
+    std::vector<NotchFeature> notchFeatures() override {
+        // A tile label puts the feature on the first screen; the others are found by searching.
+        auto entry=[](int id,Icon icon,const wchar_t* name,const wchar_t* words,std::wstring state=L"",const wchar_t* tile=L"",bool stays=false) {
+            NotchFeature f;f.id=id;f.icon=static_cast<int>(icon);f.name=name;f.words=words;f.state=std::move(state);f.tile=tile;f.stays=stays;return f;
+        };
+        auto onOff=[](bool on){return std::wstring(on?L"On":L"Off");};
+        static const wchar_t* looks[]={L"Same as Windows",L"Light",L"Dark"};
+        const std::wstring current=L"Current";
+        return {
+            entry(ListBase+1,Icon::List,L"Today & overdue",L"today due tasks list اليوم",dayapp::number(counts.today),L"Today",true),
+            entry(FeatureFocus,Icon::Focus,L"Focus session",L"pomodoro timer break concentrate تركيز مؤقت",focusTimer.active()?L"Running":L"",L"Focus",true),
+            entry(OpenStopwatch,Icon::Stopwatch,L"Stopwatch",L"timer laps time ساعة ايقاف",stopwatch.running()?L"Running":L"",L"Stopwatch"),
+            entry(OpenLocalCalendar,Icon::Calendar,L"Calendar",L"hijri gregorian month date clock تقويم هجري ميلادي تاريخ",L"",L"Calendar"),
+            entry(OpenPrayer,Icon::Moon,L"Prayer times",L"adhan azan city salah صلاة الصلاة اذان مواقيت",prayers.summary(),L"Prayer"),
+            entry(OpenPower,Icon::Power,L"Power schedule",L"shut down shutdown restart computer off اغلاق ايقاف الجهاز",powerWindow.scheduled()?L"Scheduled":L"",L"Power"),
+            entry(OpenCalendar,Icon::Sync,L"Google Calendar",L"sync publish connect account جوجل مزامنة",L"",L"Google"),
+            entry(OpenWindow,Icon::Window,L"Open workspace",L"perch window tasks manage full نافذة المهام",L"",L"Workspace"),
+            entry(FeatureAppearance,Icon::Theme,L"Theme",L"appearance mode colors مظهر",looks[settings.appearance],L"Theme",true),
+            entry(BackupCommand,Icon::Save,L"Back up tasks",L"backup save copy database نسخة احتياطية",L"",L"Back up"),
+            entry(FeatureSettings,Icon::Settings,L"Settings & data",L"options preferences اعدادات",L"",L"Settings",true),
+            entry(About,Icon::Info,L"About & shortcuts",L"help keyboard version مساعدة",L"",L"About"),
+            entry(QuickCapture,Icon::Plus,L"Add a task",L"new create quick capture اضافة مهمة جديدة",L"",L"",true),
+            entry(ListBase,Icon::List,L"All tasks",L"list everything open كل المهام",dayapp::number(counts.active),L"",true),
+            entry(ListBase+2,Icon::Calendar,L"Upcoming tasks",L"later next scheduled list قادمة",dayapp::number(counts.upcoming),L"",true),
+            entry(ListBase+3,Icon::Star,L"Important tasks",L"starred favorite list مهمة",dayapp::number(counts.important),L"",true),
+            entry(ListBase+4,Icon::Check,L"Completed tasks",L"done finished reopen list مكتملة",dayapp::number(counts.completed),L"",true),
+            entry(FeatureUndo,Icon::Undo,L"Undo last change",L"revert restore تراجع",service.canUndo()?L"":L"Nothing to undo",L"",true),
+            entry(ImportCommand,Icon::Folder,L"Import tasks",L"restore backup tandone load استيراد"),
+            entry(ExportCommand,Icon::Table,L"Export to a spreadsheet",L"csv excel save tasks تصدير"),
+            entry(OpenDataFolder,Icon::Folder,L"Open data folder",L"files backups location مجلد"),
+            entry(AppearanceBase+2,Icon::Theme,L"Dark theme",L"night mode appearance داكن",settings.appearance==2?current:L"",L"",true),
+            entry(AppearanceBase+1,Icon::Theme,L"Light theme",L"day mode appearance فاتح",settings.appearance==1?current:L"",L"",true),
+            entry(AppearanceBase,Icon::Theme,L"Match Windows theme",L"system automatic mode appearance",settings.appearance==0?current:L"",L"",true),
+            entry(FeatureShortcut,Icon::Keyboard,L"Quick capture shortcut",L"hotkey global keyboard اختصار",captureShortcuts()[settings.shortcut].name,L"",true),
+            entry(ToggleNotchPrayer,Icon::Moon,L"Next prayer in the notch",L"show times صلاة",onOff(settings.notchPrayer),L"",true),
+            entry(ToggleStartup,Icon::Window,L"Start with Windows",L"startup sign in boot login تشغيل",options.installed?onOff(startup.enabled(currentExecutable())):L"Not for portable copies",L"",true),
+            entry(ToggleNotch,Icon::Close,settings.notch?L"Hide the notch":L"Keep the notch visible",L"show notch turn off اخفاء"),
+            entry(ExitWindow,Icon::Exit,L"Exit Perch",L"quit close stop خروج")};
+    }
+    void notchRun(int id,POINT menuAt) override {
+        auto before=status;status.clear();notchAnswer=true;
+        try {
+            if(id>=ListBase&&id<ListBase+taskListCount)notch.showList(taskListFilters[id-ListBase],window);
+            else switch(id) {
+            case FeatureFocus:if(focusTimer.active())notch.showFocus();else notch.focusSetup(0,L"",window);break;
+            case FeatureAppearance:
+                settingsCommand(chooseFrom({L"Use Windows setting",L"Light",L"Dark"},AppearanceBase,settings.appearance,menuAt));break;
+            case FeatureShortcut: {
+                std::vector<std::wstring> names;
+                for(int i=0;i<captureShortcutCount;++i)names.push_back(captureShortcuts()[i].name);
+                settingsCommand(chooseFrom(names,ShortcutBase,settings.shortcut,menuAt));break;}
+            case FeatureSettings:settingsMenu(menuAt,true,notch.handle());break;
+            case FeatureUndo:if(service.canUndo())undoLast();break;
+            case ToggleStartup:if(options.installed)settingsCommand(id);break;
+            case About:case OpenStopwatch:case OpenCalendar:case OpenPower:case OpenLocalCalendar:case OpenPrayer:command(id);break;
+            default:settingsCommand(id);
+            }
+        } catch(const std::exception& error) {report(error);}
+        notchAnswer=false;
+        // The workspace status line may be out of sight, so say what happened on a card.
+        if(!status.empty()&&IsWindow(window)&&GetForegroundWindow()!=window) {
+            Card card;card.key=L"answer";card.heading=failed?L"That didn't work":L"Perch";card.title=status;
+            card.actions={L"OK"};card.expiresAt=GetTickCount64()+(failed?30000:8000);
+            cards.close(L"answer");cards.show(std::move(card));
+        }
+        if(status.empty())status=before;
+    }
+    int chooseFrom(const std::vector<std::wstring>& names,int base,int current,POINT at) {
+        HMENU menu=CreatePopupMenu();if(!menu)return 0;
+        for(int i=0;i<static_cast<int>(names.size());++i)AppendMenuW(menu,MF_STRING|(current==i?MF_CHECKED:0),base+i,names[i].c_str());
+        int choice=TrackPopupMenu(menu,TPM_RETURNCMD,at.x,at.y,0,notch.handle(),nullptr);DestroyMenu(menu);
+        return choice;
+    }
+    void notchDelete(TaskId id) override {service.remove(id);if(editingId==id)cancelEdit();afterNotchChange(L"Task deleted. Undo is here if you need it.");}
+    void notchEdit(TaskId id) override {restoreFromTray();reveal(id);startEdit();}
     void afterNotchChange(const std::wstring& message) {calendarSync.changed();endFocusIfGone();refresh();notice(message);}
     void notchComplete(TaskId id) override {
         auto next=service.toggleCompleted(id);
@@ -872,8 +952,8 @@ struct MainWindow::Impl : NotchHost {
         offset=next; refresh(false); ListView_EnsureVisible(list,0,FALSE); SetFocus(list);
     }
     void aboutDialog() {
-        std::wstring text=L"Perch 1.0\nA quiet place for what's next.\n\n"
-            L"Ctrl+N  Add a task\nCtrl+Shift+N  Quick capture in the notch\nCtrl+F  Search\nF2  Edit the selected task\nSpace  Complete or reopen\nCtrl+S  Mark or unmark important\nDelete  Delete the selected task\nCtrl+Z  Undo the last task change (outside text fields)\nEscape  Cancel editing or clear search\n\n"
+        std::wstring text=L"Perch 1.2\nA quiet place for what's next.\n\n"
+            L"Ctrl+N  Add a task\nCtrl+K  Find any feature, setting or task in the notch\nCtrl+Shift+N  Quick capture in the notch\nCtrl+F  Search\nF2  Edit the selected task\nSpace  Complete or reopen\nCtrl+S  Mark or unmark important\nDelete  Delete the selected task\nCtrl+Z  Undo the last task change (outside text fields)\nEscape  Cancel editing or clear search\n\n"
             L"Ctrl+Left / Ctrl+Right  Previous / next task page\nCtrl+Shift+T  Open stopwatch\nCtrl+Shift+R  Go to the first reminder card\n\n"
             L"Quick capture understands phrases such as \"Meeting tomorrow at 3pm #important\" in English and Arabic. Nothing is saved until you accept it.\n\n"
             L"Closing the window keeps reminders, focus and the notch running. Choose Exit from the tray icon to stop Perch.\nUse Settings & data for the notch, the global shortcut, Start with Windows, backups and import.\n\n"
@@ -897,7 +977,14 @@ struct MainWindow::Impl : NotchHost {
             bool useCurrentTime=!chosenDate(initial);
             if(useCurrentTime)GetLocalTime(&initial);
             else if(DateTime_GetSystemtime(dueTime,&time)==GDT_VALID){initial.wHour=time.wHour;initial.wMinute=time.wMinute;initial.wSecond=time.wSecond;}
-            localCalendar.show(window,initial,[this](SYSTEMTIME value){
+            bool fromNotch=notchAnswer;
+            localCalendar.show(window,initial,[this,fromNotch](SYSTEMTIME value){
+                if(fromNotch) {
+                    // Opened from the notch: the chosen time joins the draft there.
+                    value.wMilliseconds=0;auto text=formattedLocalTime(value);
+                    std::wstring words;for(wchar_t c:text)if(c!=L' '||(!words.empty()&&words.back()!=L' '))words+=c;
+                    notch.captureText(words,window);return;
+                }
                 DateTime_SetSystemtime(dueDate,GDT_VALID,&value);DateTime_SetSystemtime(dueTime,GDT_VALID,&value);
                 scheduleOpen=true;updateScheduleControls();setText(scheduleButton,scheduleText());layout();notice(L"Date and exact time selected. Add or save the task to keep them.");
                 SetForegroundWindow(window);SetFocus(input);
@@ -1014,9 +1101,8 @@ struct MainWindow::Impl : NotchHost {
         int saved=SaveDC(dc);SetViewportOrgEx(dc,0,-px(viewport.offset()),nullptr);
         fill(dc,rect(0,0,compact?width+1:rail,compact?railHeight:height),palette.rail);
         int brandY=compact?17:32;
-        RECT logo=rect(24,brandY,36,36);rounded(dc,logo,static_cast<float>(px(11)),palette.mint,palette.mint,false);
-        icon(dc,Icon::Check,static_cast<float>(px(32)),static_cast<float>(px(brandY+8)),static_cast<float>(px(20)),palette.rail);
-        label(dc,L"Perch",rect(70,brandY,110,36),brand,palette.railText);
+        brandMark(dc,static_cast<float>(px(24)),static_cast<float>(px(brandY-1)),static_cast<float>(px(38)),palette.highContrast?palette.text:palette.mint,palette.rail);
+        label(dc,L"Perch",rect(72,brandY,110,36),brand,palette.railText);
         if(!compact) {
             label(dc,L"A quiet place for what's next.",rect(24,78,rail-32,22),smallFont,palette.railMuted);
             fill(dc,rect(24,116,rail-48,1),palette.railSelected);
@@ -1182,6 +1268,7 @@ struct MainWindow::Impl : NotchHost {
         if(ctrl&&(GetKeyState(VK_SHIFT)&0x8000)&&message.wParam=='T'){stopwatch.show(window);return true;}
         if(ctrl&&(GetKeyState(VK_SHIFT)&0x8000)&&message.wParam=='N'){notch.capture(window);return true;}
         if(ctrl&&(GetKeyState(VK_SHIFT)&0x8000)&&message.wParam=='R'){cards.focusFirst();return true;}
+        if(ctrl&&message.wParam=='K'){notch.showFeatures(window);return true;}
         HWND focused=GetFocus();
         if(ctrl&&message.wParam=='N'){if(editingId)cancelEdit();SetFocus(input);return true;}
         if(ctrl&&message.wParam=='F'){SetFocus(search);SendMessageW(search,EM_SETSEL,0,-1);return true;}
@@ -1292,17 +1379,20 @@ struct MainWindow::Impl : NotchHost {
         notice(L"Tasks exported to "+path);
     }
     // One menu for the sidebar button and the tray icon, so neither can fall behind.
-    void settingsMenu(POINT point,bool fromTray) {
+    void settingsMenu(POINT point,bool fromTray,HWND owner=nullptr) {
+        const bool fromNotch=owner!=nullptr;
+        if(!owner)owner=window;
         HMENU menu=CreatePopupMenu(),shortcuts=CreatePopupMenu(),looks=CreatePopupMenu();
         if(!menu||!shortcuts||!looks)return;
         auto item=[&](int id,const wchar_t* text,bool checked=false,bool enabled=true) {
             AppendMenuW(menu,MF_STRING|(checked?MF_CHECKED:0)|(enabled?0:MF_GRAYED),id,text);
         };
         auto separator=[&]{AppendMenuW(menu,MF_SEPARATOR,0,nullptr);};
-        if(fromTray) {
+        if(fromTray&&!fromNotch) {
             item(OpenWindow,L"Open Perch");SetMenuDefaultItem(menu,OpenWindow,FALSE);
             item(QuickCapture,L"Quick capture");separator();
         }
+        if(!fromNotch)item(ShowFeatures,L"All features\tCtrl+K");
         item(ToggleNotch,L"Show notch",settings.notch);
         item(ToggleNotchPrayer,L"Show next prayer in the notch",settings.notchPrayer);
         for(int i=0;i<captureShortcutCount;++i)AppendMenuW(shortcuts,MF_STRING|(settings.shortcut==i?MF_CHECKED:0),ShortcutBase+i,captureShortcuts()[i].name);
@@ -1314,15 +1404,16 @@ struct MainWindow::Impl : NotchHost {
         separator();
         item(BackupCommand,L"Back up tasks...");item(ImportCommand,L"Import tasks...");item(ExportCommand,L"Export to a spreadsheet...");item(OpenDataFolder,L"Open data folder");
         separator();item(ExitWindow,L"Exit Perch");
-        SetForegroundWindow(window);
-        int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON|(fromTray?0:TPM_BOTTOMALIGN),point.x,point.y,0,window,nullptr);
-        DestroyMenu(menu);PostMessageW(window,WM_NULL,0,0);
+        SetForegroundWindow(owner);
+        int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON|(fromTray?0:TPM_BOTTOMALIGN),point.x,point.y,0,owner,nullptr);
+        DestroyMenu(menu);PostMessageW(owner,WM_NULL,0,0);
         settingsCommand(choice);
     }
     void settingsCommand(int choice) {
         switch(choice) {
         case OpenWindow:restoreFromTray();break;
         case QuickCapture:notch.capture(window);break;
+        case ShowFeatures:notch.showFeatures(window);break;
         case ToggleNotch:setNotch(!settings.notch);notice(settings.notch?L"The notch is at the top of this screen.":L"Notch hidden.");break;
         case ToggleNotchPrayer:
             settings.notchPrayer=!settings.notchPrayer;settings.save();notch.refresh();
