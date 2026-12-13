@@ -1,4 +1,4 @@
-"""Generate the app's geometric check mark; no image or package dependencies."""
+"""Generate the app's geometric ring and check; no image or package dependencies."""
 from pathlib import Path
 import math
 import struct
@@ -20,9 +20,12 @@ def icon_image(size):
                     xx, yy = (x+(sx+.5)/samples)/size, (y+(sy+.5)/samples)/size
                     dx, dy = max(abs(xx-.5)-.28, 0), max(abs(yy-.5)-.28, 0)
                     inside = dx*dx+dy*dy <= .19*.19
-                    check = min(distance_to_segment(xx, yy, .27, .50, .44, .67),
-                                distance_to_segment(xx, yy, .44, .67, .75, .33)) < .033
-                    c = (255, 255, 255, 255) if check and inside else (184, 74, 56, 255) if inside else (0, 0, 0, 0)
+                    stroke = .045 if size > 24 else .06
+                    check = min(distance_to_segment(xx, yy, .37, .49, .48, .60),
+                                distance_to_segment(xx, yy, .48, .60, .77, .28)) < stroke
+                    angle = math.degrees(math.atan2(yy-.52, xx-.48)) % 360
+                    ring = abs(math.hypot(xx-.48, yy-.52)-.28) < stroke and not (angle > 292 or angle < 8)
+                    c = (128, 229, 197, 255) if (check or ring) and inside else (16, 23, 25, 255) if inside else (0, 0, 0, 0)
                     for i in range(4):
                         channels[i] += c[i]
             red, green, blue, alpha = (round(c/(samples*samples)) for c in channels)

@@ -1,5 +1,6 @@
 #pragma once
 #include "task_repository.h"
+#include "../platform/task_time.h"
 
 namespace dayapp {
 // Only one previous task is retained. Undo cannot grow with usage or dataset size.
@@ -11,32 +12,48 @@ class TaskService {
 public:
     explicit TaskService(TaskRepository& repository) : repository_(repository) {}
     Task add(const std::wstring& title, std::int64_t dueAt = 0, int reminderMinutes = -1) {
-        validateSchedule(dueAt, reminderMinutes);
-        Task task = repository_.insert(validatedTitle(title), dueAt, reminderMinutes);
+        return add(NewTask{title, dueAt, reminderMinutes});
+    }
+    // Title, schedule and importance are one insert, so one Undo removes them all.
+    Task add(const NewTask& value) {
+        validateSchedule(value.dueAt, value.reminderMinutes);
+        validateRepeat(value.dueAt, value.repeat);
+        NewTask clean = value;
+        clean.title = validatedTitle(value.title);
+        Task task = repository_.insert(clean);
         previous_ = task;
         undo_ = Undo::RemoveAdded;
         return task;
     }
     void rename(TaskId id, const std::wstring& title) {
         Task task = repository_.get(id);
-        edit(id, title, task.dueAt, task.reminderMinutes);
+        edit(id, title, task.dueAt, task.reminderMinutes, task.repeat);
     }
-    void edit(TaskId id, const std::wstring& title, std::int64_t dueAt, int reminderMinutes) {
+    void edit(TaskId id, const std::wstring& title, std::int64_t dueAt, int reminderMinutes, int repeat = RepeatNone) {
         validateSchedule(dueAt, reminderMinutes);
+        validateRepeat(dueAt, repeat);
         Task before = repository_.get(id), after = before;
         after.title = validatedTitle(title);
         after.dueAt = dueAt;
         after.reminderMinutes = reminderMinutes;
+        after.repeat = repeat;
+        after.reminderDeliveredAt = after.snoozeUntil = 0; // Used only when the schedule changed.
         repository_.update(after);
         previous_ = before;
         undo_ = Undo::RestoreChanged;
     }
-    void toggleCompleted(TaskId id) {
+    // Returns the next time when a repeating task moved on instead of finishing.
+    std::int64_t toggleCompleted(TaskId id, std::int64_t now = currentTime()) {
         Task before = repository_.get(id), after = before;
-        after.completed = !after.completed;
+        bool advance = !before.completed && before.repeat && before.dueAt;
+        if (advance) {
+            after.dueAt = nextRepeat(before.dueAt, before.repeat, now);
+            after.reminderDeliveredAt = after.snoozeUntil = 0;
+        } else after.completed = !after.completed;
         repository_.update(after);
         previous_ = before;
         undo_ = Undo::RestoreChanged;
+        return advance ? after.dueAt : 0;
     }
     void toggleStarred(TaskId id) {
         Task before = repository_.get(id), after = before;

@@ -170,6 +170,8 @@ int main() {
             repository.markReminderDelivered(scheduled,due);
             expect(repository.get(scheduled.id).reminderDeliveredAt==0, "Stale acknowledgement cannot dismiss a changed reminder");
             tasks.undo(); expect(repository.get(scheduled.id).dueAt==due, "Undo restores previous task time");
+            expect(repository.dueReminders(due,1).empty(), "Undoing a time change does not replay an answered reminder");
+            tasks.edit(scheduled.id,L"Renamed",due+60,15); tasks.edit(scheduled.id,L"Renamed",due,15);
             tasks.toggleCompleted(scheduled.id);
             expect(repository.dueReminders(due+10000,1).empty(), "Completed tasks never trigger reminders");
             tasks.undo(); expect(repository.dueReminders(due+10000,1).size()==1, "Reopening an undelivered task restores its reminder");
@@ -213,9 +215,23 @@ int main() {
             TaskService tasks(upgraded); tasks.edit(42,L"Migrated",due,30);
             expect(upgraded.get(42).dueAt==due, "Migrated database supports task scheduling");
         }
+        auto backup=legacy.path+L".v1-backup";
+        expect(GetFileAttributesW(backup.c_str())!=INVALID_FILE_ATTRIBUTES, "An upgrade keeps a copy of the old database");
+        { SqliteRepository fromBackup(backup); expect(fromBackup.get(42).title==L"Old task", "The upgrade copy is usable"); }
+        DeleteFileW(backup.c_str()); DeleteFileW((backup+L".v1-backup").c_str());
         { SqliteRepository reopened(legacy.path); expect(reopened.get(42).reminderMinutes==30, "Migration is idempotent on reopen"); }
+        // The task table exactly as Tandone creates it at schema version 3.
+        TemporaryDatabase tandone, perch;
+        fixture(tandone.path,"CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 240),completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0,1)),starred INTEGER NOT NULL DEFAULT 0 CHECK(starred IN (0,1)),created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL, due_at INTEGER NOT NULL DEFAULT 0 CHECK(due_at BETWEEN 0 AND 32503679999), reminder_minutes INTEGER NOT NULL DEFAULT -1 CHECK(reminder_minutes IN (-1,0,5,15,30,60,1440)), reminder_delivered_at INTEGER NOT NULL DEFAULT 0);INSERT INTO tasks VALUES(7,'From Tandone',0,1,100,200,2200000000,15,0);INSERT INTO tasks VALUES(8,'Finished',1,0,100,200,0,-1,0);PRAGMA user_version=3;");
+        {
+            SqliteRepository target(perch.path);
+            expect(target.importTasks(tandone.path)==2 && target.importTasks(tandone.path)==0, "Tandone tasks import once");
+            auto imported=target.page(Query{},0,1).front();
+            expect(imported.title==L"From Tandone" && imported.starred && imported.dueAt==2200000000LL && imported.reminderMinutes==15, "Import keeps the schedule and importance");
+        }
+        expect(GetFileAttributesW((tandone.path+L".v3-backup").c_str())==INVALID_FILE_ATTRIBUTES, "Import leaves the Tandone database at its own version");
         TemporaryDatabase newer;
-        fixture(newer.path,"PRAGMA user_version=4;");
+        fixture(newer.path,"PRAGMA user_version=5;");
         rejects([&] { SqliteRepository unsupported(newer.path); }, "Reject newer unsupported database versions");
         SYSTEMTIME local{}; local.wYear=2045; local.wMonth=1; local.wDay=15; local.wHour=9; local.wMinute=30; local.wSecond=47;
         auto future=taskTimeFromLocal(local); auto roundTrip=localTaskTime(future);

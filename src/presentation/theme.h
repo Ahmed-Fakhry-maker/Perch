@@ -7,13 +7,13 @@
 namespace dayapp { namespace ui {
 // All application surfaces share these semantic colors and drawing primitives.
 struct Palette {
-    COLORREF canvas = RGB(247,244,238), rail = RGB(32,43,61), surface = RGB(255,255,255);
-    COLORREF text = RGB(37,50,71), muted = RGB(94,105,120), line = RGB(222,220,213);
-    COLORREF accent = RGB(184,74,56), accentText = RGB(255,255,255), selected = RGB(244,226,220);
-    COLORREF accentHover = RGB(163,60,44), accentPressed = RGB(141,49,35), disabledSurface = RGB(239,233,224);
-    COLORREF danger = RGB(163,50,50), hover = RGB(239,233,224);
-    COLORREF railText = RGB(245,242,236), railMuted = RGB(184,196,210), railSelected = RGB(51,70,94);
-    COLORREF mint = RGB(166,225,202), success = RGB(38,113,88), important = RGB(149,96,20);
+    COLORREF canvas = RGB(244,247,246), rail = RGB(16,23,25), surface = RGB(255,255,255);
+    COLORREF text = RGB(23,33,31), muted = RGB(85,101,106), line = RGB(214,223,221);
+    COLORREF accent = RGB(21,110,88), accentText = RGB(255,255,255), selected = RGB(216,239,231);
+    COLORREF accentHover = RGB(16,92,73), accentPressed = RGB(11,73,58), disabledSurface = RGB(233,238,236);
+    COLORREF danger = RGB(163,50,50), hover = RGB(230,236,234);
+    COLORREF railText = RGB(244,247,246), railMuted = RGB(170,184,184), railSelected = RGB(38,49,52);
+    COLORREF mint = RGB(128,229,197), success = RGB(16,23,25), important = RGB(149,96,20);
     bool highContrast = false;
     void update() {
         HIGHCONTRASTW settings{}; settings.cbSize = sizeof(settings);
@@ -57,7 +57,15 @@ inline void label(HDC dc, const std::wstring& text, RECT rect, HFONT font, COLOR
         flags | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
     SelectObject(dc, old);
 }
-enum class Icon { Check, List, Star, Search, Plus, Trash, Pencil, Chevron, Info, Stopwatch, Calendar, Power, Moon };
+enum class Icon { Check, List, Star, Search, Plus, Trash, Pencil, Chevron, Info, Stopwatch, Calendar, Power, Moon, Close, ChevronUp, ArrowOut, Undo, Pause, Settings };
+// True when the first letter belongs to a right-to-left script, such as Arabic.
+inline bool startsRightToLeft(const std::wstring& text) {
+    for (wchar_t c : text) {
+        if ((c >= 0x0590 && c <= 0x08FF && !(c >= 0x0660 && c <= 0x0669)) || (c >= 0xFB1D && c <= 0xFEFC)) return true;
+        if ((c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || (c >= 0x00C0 && c < 0x0590)) return false;
+    }
+    return false;
+}
 inline void icon(HDC dc, Icon kind, float x, float y, float size, COLORREF foreground, bool solid = false) {
     using namespace Gdiplus;
     Graphics graphics(dc); graphics.SetSmoothingMode(SmoothingModeAntiAlias);
@@ -83,6 +91,16 @@ inline void icon(HDC dc, Icon kind, float x, float y, float size, COLORREF foreg
         graphics.DrawEllipse(&pen,x+size*.17f,y+size*.23f,size*.66f,size*.66f);
         line(.5f,.23f,.5f,.1f); line(.37f,.1f,.63f,.1f);
         line(.5f,.56f,.5f,.36f); line(.5f,.56f,.65f,.65f); break;
+    case Icon::Close: line(.22f,.22f,.78f,.78f); line(.78f,.22f,.22f,.78f); break;
+    case Icon::ChevronUp: line(.18f,.65f,.5f,.35f); line(.5f,.35f,.82f,.65f); break;
+    case Icon::ArrowOut: line(.2f,.8f,.82f,.18f); line(.34f,.18f,.82f,.18f); line(.82f,.18f,.82f,.66f); break;
+    case Icon::Undo:
+        line(.08f,.4f,.34f,.14f); line(.08f,.4f,.34f,.66f); line(.08f,.4f,.6f,.4f);
+        graphics.DrawArc(&pen,x+size*.3f,y+size*.4f,size*.6f,size*.46f,-90.f,120.f); break;
+    case Icon::Pause: line(.32f,.2f,.32f,.8f); line(.68f,.2f,.68f,.8f); break;
+    case Icon::Settings:
+        for (int i = 0; i < 3; ++i) { float yy=.2f+i*.3f, knob=i==1?.66f:.34f; line(.1f,yy,.9f,yy);
+            SolidBrush brush(color(foreground)); graphics.FillEllipse(&brush,x+size*(knob-.12f),y+size*(yy-.12f),size*.24f,size*.24f); } break;
     case Icon::Chevron: line(.25f,.38f,.5f,.63f); line(.5f,.63f,.75f,.38f); break;
     case Icon::Info: graphics.DrawEllipse(&pen,x+size*.1f,y+size*.1f,size*.8f,size*.8f); line(.5f,.45f,.5f,.72f); line(.5f,.28f,.5f,.29f); break;
     case Icon::Check: line(.18f,.51f,.42f,.74f); line(.42f,.74f,.84f,.24f); break;

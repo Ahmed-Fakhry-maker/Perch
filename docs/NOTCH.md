@@ -1,10 +1,15 @@
-# Perch notch design plan
+# Perch notch
 
-**Windows design proposal** · Capture a task from another app, start a focus session and see what's due without opening the full workspace. The notch sits at the top center of one display. When collapsed, it shows a count or live activity and keeps task titles private.
+**Built in Perch 1.0.** This is the design the notch follows. Where a section below differs from [Additions from the project review](#additions-from-the-project-review), the additions apply.
 
-**Updated 13 December 2026.** Perch already supports responsive windows, the To-do lists dropdown, offline prayer times, background Adhan reminders and manual Windows clock correction. The three notch features below are proposed additions. The mockups show the proposed interface.
+![The open notch](images/notch.png)
 
-![Collapsed Perch notch with five open tasks and an add button, alongside the expanded panel with quick entry, three tasks, Open workspace and Undo](notch-concept.png)
+What differs from the plan:
+
+- Closing the workspace keeps the notch, reminders, focus and power schedule running. There is no Adhan-only mode.
+- Click a suggestion to remove it. Change it by editing the text.
+- **Show notch** is in the **Settings & data** menu and is remembered.
+- The notch and reminder cards can appear together, because cards no longer block.
 
 ## One short interaction
 
@@ -23,7 +28,7 @@ Click **+**, type “Pick up coffee beans” and press **Enter**. After the loca
 
 ## Selected features
 
-![Compact focus and deadline indicators above an expanded focus session and a quick capture preview with editable time and importance](notch-activities.png)
+![Quick capture](images/capture.png)
 
 ### 1. Dynamic Notch
 
@@ -136,26 +141,6 @@ These gaps came from reviewing the current code against this plan. They take pre
 | Startup and portable copies can overwrite or delete each other's entry. | Make **Start with Windows** an explicit setting. Never register portable copies, and never touch another copy's entry. |
 | Hardening is absent from the release checks. | Require ASLR, DEP and Control Flow Guard, load system DLLs only from System32, and confirm large automatic clock changes over HTTPS. |
 
-## Implementation order
+## Checks
 
-1. **Prove the shape and window behavior.** Add `src/presentation/notch_window.h` and `.cpp` to the Win32 presentation layer and register the source in `build.ps1` and `CMakeLists.txt`. Start with a static, shaped tool window and native controls. Keep its lifetime in `MainWindow::Impl` but independent of the workspace's minimize visibility. Add notch-specific colors in `theme.h` so the current workspace and dialogs keep their existing palette. Verify placement, focus and minimize/restore before adding motion.
-2. **Connect a read-only preview.** Use `repository.counts().active` and fetch the first three rows of an unfiltered `Filter::All` query, dropping completed rows. The existing SQL sorts open rows first. Never derive this preview from the current filtered page. Refresh after changes and on opening. No schema migration or separate database is needed.
-3. **Wire up actions once.** Share the existing `TaskService` and its single undo record. Extract ID-based add, complete, star and undo handling from `src/presentation/window.cpp`. Refresh both views, preserve the workspace draft and selection by task ID where possible, and reuse existing reminder and calendar notifications. Guard changes that conflict with a task currently being edited. Route notch keys before workspace shortcuts in `MainWindow::translate`.
-4. **Dynamic Notch.** Choose the visible activity from read-only snapshots of deadlines, stopwatch, power schedule, completion events and the optional prayer summary. Connect visibility to `closeToPrayerTray()`, `restoreFromTray()` and `prayerBackgroundOnly` in `window.cpp`. Explicitly hide the independently visible notch on tray entry. Test competing states before adding transitions.
-5. **Focus Mode.** Add the independent interval timer, task links, daily totals migration and focus controls. Expose its state to the presenter. Verify upgrade from an existing database and a fresh portable installation.
-6. **Smart Quick Capture.** Implement the offline parser with bilingual test cases, then add draft review, duplicate lookup and atomic insert. Connect global hotkey registration last so capture is also usable without it.
-7. **Polish and verify.** Add the short transitions after the static views work. Exercise the checks below, update `DESIGN.md` and the README when implemented, and document measured results in `docs/VERIFICATION.md`.
-
-## Release checks
-
-- [ ] **Tray and startup** — Test minimize, close with Adhan on and off, background launch, tray restore, relaunch and Exit. Check that the notch stays hidden in Adhan-only mode, task reminders resume on restore and the hotkey registers only once. Use an isolated data folder and test startup settings.
-- [ ] **Prayer and clock changes** — Test different city and Windows time zones, Isha to Fajr rollover, forgotten location and an unavailable timetable. Simulate forward and backward corrections with a fake clock. Confirm one Adhan delivery, no duplicate due preview, unchanged elapsed time and an intact capture draft.
-- [ ] **Responsive workspace** — Resize across the 760 DIP navigation breakpoint and test the 420 × 280 DIP minimum, short work areas and mixed DPI. Confirm the toggle stays reachable, the selected list survives and refreshing counts leaves an open dropdown undisturbed.
-- [ ] **Dynamic Notch** — Simulate a deadline during focus with the stopwatch running and a pending restart. Verify priority, one preview per deadline, no exposed title, no interruption to typing and no extra reminder. Use a fake power gateway.
-- [ ] **Focus Mode** — Run four intervals with pause, skip, sleep, midnight and system clock changes. Confirm the long break follows four completed sessions, totals survive restart, and time is never counted twice.
-- [ ] **Smart Quick Capture** — Test all three examples, mixed-direction text, invalid local times, a shortcut conflict, a duplicate outside the current page, literal input, failed writes and one-step Undo of a scheduled starred task while offline.
-- [ ] Test zero, one, three, four and thousands of open tasks. Verify count and order while the workspace is filtered, searched or on a later page. Check long Arabic and English titles, emoji and the existing 240 UTF-16 unit limit.
-- [ ] Add and complete from the notch, then undo from the workspace and vice versa. Confirm changes survive restart, errors preserve drafts, reminders still fire once and a completed task stops reminding.
-- [ ] Test keyboard-only use, Narrator, high contrast, reduced motion, 100–200% scaling, mixed-DPI monitors, taskbar positions, full-screen apps and display disconnects.
-- [ ] **Before app delivery** — Follow [the project delivery rules](../AGENTS.md). Run `./build.ps1 -Test` and verify the candidate with disposable data. Obtain approval before running `./build.ps1 -Test -Package`. Verify both releases and run the portable smoke check.
-- [ ] Measure the release build against the documented workload with repeated open, add, complete, collapse and tray restore cycles. Keep peak working set under **50,000,000 bytes**, including startup. Ship no browser runtime or additional background service.
+See [verification](VERIFICATION.md) for what has been tested and what has not.

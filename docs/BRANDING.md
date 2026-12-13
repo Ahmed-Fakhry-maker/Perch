@@ -1,11 +1,9 @@
 # Perch
 
-**A little less to do.**
+A perch is a small resting place at the top of something, with a good view. That is the notch: always there, out of the way, showing what's next.
 
-Perch is a coined, two-syllable name that hints at a companion and ends in "done." It suits a small offline task manager without promising features beyond its purpose.
+The mark is an open ring with a check rising out of it, in seafoam on charcoal. `tools/generate_icon.py` draws it at every size.
 
-The visual direction is a familiar desktop workspace with stronger identity: ink-blue navigation, an ivory canvas, coral primary actions, mint completion, and amber importance. Native Windows controls, Segoe UI, and quiet interaction keep the work easy to scan. See `DESIGN.md` for every palette token.
+Perch began as a copy of Tandone and is a separate app. It has its own data folder, window classes, instance lock, startup entry and portable marker, so both can run on one computer.
 
-A preliminary web naming search on 5 December 2026 used `"Perch" software productivity` and `"Perch"`. Returned results included an unrelated eBay seller and surname references; no competing task app appeared in those results. This limited search does not establish trademark or domain availability.
-
-The app title, About and reminder dialogs, executable metadata, icon, build targets, documentation, and regular/portable packages use the new name. Storage and locking identities retain Daylight compatibility. Historical benchmark records in `docs/VERIFICATION.md` continue to describe the versions actually measured.
+No trademark or domain search has been done for the name.

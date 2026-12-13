@@ -1,5 +1,6 @@
 #pragma once
 #include "../platform/windows_util.h"
+#include <cstdint>
 #include <memory>
 
 namespace dayapp {
@@ -11,5 +12,8 @@ public:
     ~StopwatchWindow();
     void show(HWND owner);
     bool translate(MSG& message);
+    bool running() const;
+    bool hidden() const;
+    std::uint64_t elapsed() const;
 };
 }

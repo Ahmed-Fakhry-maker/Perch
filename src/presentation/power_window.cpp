@@ -76,7 +76,7 @@ struct PowerWindow::Impl {
         scheduleButton=control(L"BUTTON",L"Schedule shutdown",Schedule,WS_TABSTOP|BS_OWNERDRAW);
         cancelButton=control(L"BUTTON",L"Cancel schedule",CancelSchedule,WS_TABSTOP|BS_OWNERDRAW);
         status=control(L"STATIC",statusValue.c_str(),0);
-        hint=control(L"STATIC",L"Windows local time. Keep Perch open; minimized is fine.\r\n"
+        hint=control(L"STATIC",L"Windows local time. Perch must stay running; closing it to the tray is fine.\r\n"
             L"Hiding this window keeps the schedule. Exiting Perch cancels it.\r\n"
             L"Missed times are skipped. Save your work before the chosen time.\r\n"
             L"Applications close forcibly at the chosen time, without a warning.",0);
@@ -226,4 +226,7 @@ bool PowerWindow::translate(MSG& message) {
     return IsDialogMessageW(window,&message)!=FALSE;
 }
 void PowerWindow::cancelForExit() { if(impl_->schedule.active())impl_->cancel(); }
+bool PowerWindow::scheduled() const {return impl_->schedule.active();}
+bool PowerWindow::restart() const {return impl_->schedule.action()==PowerAction::Restart;}
+std::int64_t PowerWindow::due() const {return impl_->schedule.due();}
 }

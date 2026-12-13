@@ -1,176 +1,72 @@
-PERCH 1.1
-A little less to do.
+PERCH 1.0
+A quiet place for what's next.
 
-Open Perch.exe to start. Requires Windows 10 version 1607 or later, or Windows 11.
+Open Perch.exe to start. Requires 64-bit Windows 10 (1607 or later) or Windows 11.
 
-YOUR TASKS
-Type a task and press Enter. Click a checkbox to finish it, or click the star to
-keep it important. Select a task to edit, complete, mark important, or delete it.
-Undo restores the most recent task change during the current session.
+THE NOTCH
+The notch sits at the top of your screen. Click the count to see your next three
+tasks, or + to add one. Click a circle to finish a task and a star to make it
+important. Press Esc or click elsewhere to collapse it. Right-click to hide it;
+Settings & data > Show notch brings it back.
 
-TASK TIMES & REMINDERS
-Check the optional task date, pick a date and time (24-hour HH:mm:ss), then choose
-a reminder: at task time, 5/15/30 minutes, 1 hour, or 1 day before. Save with
-Add task or Save. Edit any task to change these settings. Uncheck its date to
-remove the schedule, or select No reminder to keep the time without an alert.
+Quick capture understands English and Arabic:
+    Meeting tomorrow at 3pm #important
+Check the suggestions and press Enter. Click a suggestion to remove it, or choose
+Keep original text. Reminders stay off until you choose Remind me.
+Settings & data > Quick capture shortcut lets you capture from any app.
 
-Keep the Perch window open to receive task reminders (minimized is fine).
-Task reminders pause when the window closes to the Adhan tray. Missed ones
-appear when you reopen the window, one at a time.
-Dismiss with OK; the task stays unfinished. Completed and deleted tasks do not
-notify. Delivered reminders do not repeat unless the schedule changes.
-Times use the Windows local time zone. Dates skipped by clock changes are
-rejected. A reminder already in the past appears shortly after saving.
+FOCUS
+Click the clock in the notch, or right-click a task and choose Start focus.
+Choose your minutes, then start. Perch waits for you between intervals and
+pauses when the computer sleeps.
 
-Use the To-do lists dropdown in the sidebar for All tasks, Important, or
-Completed, with a count for each view. Search works within the current view.
-Important shows unfinished starred tasks;
-Completed shows finished tasks. Large lists use pages of 128 tasks.
+TASKS
+Type a task and press Enter. Check the date to add a time, reminder and repeat.
+Completing a repeating task moves it to its next date. The To-do lists dropdown
+switches between All tasks, Today & overdue, Upcoming, Important and Completed.
+Reminders appear as cards with Done, Snooze 10 min and Dismiss.
+
+CLOSING AND EXITING
+Closing the window keeps Perch in the tray, so reminders, timers and the notch
+carry on. Exit Perch in the tray menu stops everything. Perch asks first when a
+timer or power schedule is active. Start with Windows is in the same menu.
 
 PRAYER TIMES
-Choose Prayer times in the sidebar. Type your city, select a match, and choose
-Show prayer times. The sidebar shows the next prayer. Open the timetable for
-all five prayers, the time remaining and tomorrow's Fajr after Isha.
+Choose Prayer times, type your city and select a match. Set the Adhan to play at
+prayer time, 5 to 30 minutes before, or Off. Check the times against your local
+timetable. To use your own recording, save it as adhan.mp3 in the data folder.
 
-Times use the selected city's time zone. Change location lets you change the
-city, calculation method or Asr setting, or forget the saved location.
-City search and calculations work offline. Check your local timetable for
-differences in calculation methods.
+CALENDAR AND CLOCK
+Calendar shows Gregorian and Umm al-Qura Hijri months together. Perch checks
+Google time and corrects the Windows clock when it is off by two seconds or more
+and Windows allows it. Force sync Windows corrects it now and may ask for approval.
 
-OPTIONAL GOOGLE CALENDAR
-For complete OAuth setup, troubleshooting, notifications, and instructions for
-other users, open GOOGLE_CALENDAR_SETUP.txt beside Perch.exe.
-
-Open Google Calendar in the sidebar. Enable Google Calendar API in your Google
-Cloud project, configure OAuth consent/test users, create a Desktop app OAuth
-client, and download its JSON file. Load client file in Perch, Connect Google
-in your browser, then enable automatic publishing. Local tasks need no account.
-
-A separate Perch calendar receives scheduled tasks with future reminders.
-The event starts at task time and alerts using your reminder lead time.
-Edits update the event; completing/deleting a task or disabling its schedule or
-reminder removes it. Undo/reopen reconciles the final task state. Calendar edits
-are not imported. Keep Perch running and online to send pending changes.
-Already-published Calendar alerts can arrive after Perch closes, depending
-on Google Calendar/device notification settings. Local reminders stay enabled.
-
-Tokens are saved in Windows Credential Manager, outside the task database.
-Moving to another computer/Windows account requires sign-in again. Disconnect
-removes local sign-in and attempts revocation; published events remain.
-Use Sync now to retry errors or explicitly republish a remotely deleted event.
-Google Desktop OAuth setup: https://developers.google.com/identity/protocols/oauth2/native-app
-
-BUILT-IN CALENDAR
-Open Calendar in the sidebar for parallel Gregorian and Hijri month views and a
-Google-synchronized clock. No account or personal calendar is needed. The date
-grids work offline. Click a day in either calendar to select the same day in both.
-Previous/Next browses months; arrow keys on a day move by a day or week.
-Enter a Gregorian date as YYYY-MM-DD and an exact 24-hour time as HH:mm:ss.
-Use for task fills the current composer; add or save the task to keep it.
-Now uses Google time when available. Today and the UTC offset appear in the
-header, separately from your selected task date. Close leaves the composer unchanged.
-The Hijri view uses Umm al-Qura data, available from 1900-04-30 to 2077-11-16.
-Dates outside this range stay Gregorian; no civil Hijri dates are substituted.
-Google Public NTP (time.google.com, UDP 123) synchronizes the clock at app startup
-and every five minutes while Perch runs, even minimized with Calendar closed.
-It also checks after sleep or a Windows clock change. Sync Google retries. If NTP is blocked,
-Google HTTPS time can be used at lower precision than NTP. Status
-identifies the source, offline retention, or computer-time fallback. No Google
-sign-in is needed. Obour uses Cairo time: keep the Windows
-time zone set to Cairo. Task dates support 1971-01-01 through 2999-12-31.
-Fresh Google time automatically corrects the Windows date and time when the
-difference is at least 2 seconds (5 seconds with HTTPS). The time zone stays as set.
-Offline or stale time never changes Windows. Calendar shows the correction result.
-To set the Windows taskbar clock and date immediately, choose Force sync Windows
-beside the live clock at the top of Calendar. It uses fresh Google time even for
-tiny differences. Selecting a task date never changes the Windows clock.
-Approve the Windows prompt if asked. Approval applies to this correction only.
-Check the result below the clock. For automatic corrections without prompts,
-run Perch as administrator if Windows requires permission.
-Task reminders use Windows time and are rechecked after correction.
-Missed reminders can appear immediately.
-Reminders require Perch to stay open, and Windows scheduling can delay delivery.
+GOOGLE CALENDAR (OPTIONAL)
+See GOOGLE_CALENDAR_SETUP.txt. Perch publishes scheduled tasks that have reminders.
+It does not import changes made in Google Calendar.
 
 STOPWATCH
-Open Stopwatch in the sidebar or press Ctrl+Shift+T. Start, pause, resume,
-and reset; record lap and cumulative split times with best/slowest/average
-statistics. Copy results or export CSV; Keep on top pins the window.
-Inside the stopwatch: Space starts/pauses, L records a lap, R resets,
-Ctrl+C copies, and Ctrl+E exports. Reset asks before clearing results.
-Closing the stopwatch or pressing Escape hides it and keeps it running.
-Reopen it from the sidebar. Timing includes computer sleep but excludes
-paused time. Up to 1,000 laps are kept, in pages of 128.
-Closing to the Adhan tray keeps the session. Exiting from the tray ends it.
-Copy or export results before exiting.
+Space starts and pauses, L records a lap, R resets, Ctrl+E exports. Hiding the
+window keeps it running. Exiting Perch ends it, so export results first.
 
 POWER SCHEDULE
-Open Power schedule in the sidebar. Select Shut down or Restart, choose a future
-date and time (local Windows time, 24-hour HH:mm), then click Schedule shutdown
-or Schedule restart. Reopen this window and click Cancel schedule to cancel.
-Cancel the current schedule before changing its action or time.
-
-Keep Perch running; minimized is fine. Hiding the power window keeps the
-schedule. Closing the main window or exiting Perch cancels it; schedules
-are not saved after exit.
-At the chosen time, applications close forcibly without a Windows warning or
-confirmation. Unsaved changes can be lost. Cancel in Perch before execution;
-once Windows receives the action it cannot be canceled. Missed times before
-the final minute are skipped. Sleeping during the final minute cancels the
-schedule. The app does not wake the computer.
-Your Windows account must have permission to shut down this computer.
+Schedules one shutdown or restart. Perch must stay running; closing its window is
+fine. Apps are closed by force without another warning, so save your work. Cancel
+from the same window. Exiting Perch cancels the schedule.
 
 KEYBOARD
-Ctrl+N: new task       Ctrl+F: search       F2: edit selected task
-Space: complete/reopen selected task       Ctrl+S: toggle important
-Delete: delete selected task               Escape: cancel edit / clear search
-Ctrl+Z: undo the last task change outside a text field
-Ctrl+Left / Ctrl+Right: previous / next page while in the task list
-Tab / Shift+Tab: move between controls
+Ctrl+N new task            Ctrl+F search             Ctrl+Shift+N quick capture
+Ctrl+Shift+T stopwatch     Ctrl+Shift+R reminder     Ctrl+Z undo
+F2 edit    Space complete    Ctrl+S important    Delete delete
+Ctrl+Left / Ctrl+Right previous / next page
 
 YOUR DATA
-Tasks save automatically and stay on your computer. No account or Internet
-connection is needed. Your data is normally stored in:
-    %LOCALAPPDATA%\Daylight\tasks.db
-About & shortcuts shows the exact folder. Close Perch before copying tasks.db
-as a backup. Replacing the executable does not erase your tasks.
+Tasks stay on this computer in %LOCALAPPDATA%\Perch. The portable edition uses the
+data folder beside Perch.exe instead. Settings & data can back up, import and
+export your tasks. Moving from Tandone: accept the import offer on first launch,
+or use Import tasks at any time. Tandone's own data is never changed.
 
-Perch was previously named Daylight. Its data folder keeps the original name
-so existing tasks open automatically. Older daylight.portable markers still work.
-
-PORTABLE STORAGE
-For a USB flash drive, extract Perch-Portable-Windows.zip into a folder on the
-drive, then open Perch.exe. This edition includes perch.portable, so tasks
-save automatically to data\tasks.db beside the executable. No installation is
-needed. Keep Perch.exe, perch.portable, and the entire data folder together
-when copying to another drive or computer. The drive letter can change.
-Exit Perch from its tray menu before copying the folder or safely ejecting
-the USB drive. The drive must be writable. Background Adhan needs the drive
-connected. Open Perch once after moving it to refresh its startup path.
-
-The regular Perch-Windows.zip saves to LocalAppData by default. To enable
-portable storage manually, create an empty file called perch.portable beside
-Perch.exe before opening it.
-Changing the data location opens a separate database; existing tasks are not moved.
-To bring existing tasks to the USB drive, close Perch, create the portable
-edition's data folder, then copy your existing tasks.db into it before first run.
-Do not replace a tasks.db that already contains tasks you want to keep.
-To update the portable edition, close it and replace Perch.exe; keep data and
-perch.portable in place.
-
-The Windows release contains no sample tasks or tracking. Enabling Adhan
-registers background startup for your Windows account; no service or admin
-access is needed. Keep Windows updated for system component updates.
-
-PRAYER REMINDERS
-Open Prayer times, select your city, and choose Show prayer times. Adhan audio
-plays 15 minutes before each prayer, even after you close the Perch window.
-Perch stays in the system tray and starts in the background when you sign
-into Windows. The computer must be awake and your Windows session signed in.
-Double-click the tray icon or open Perch.exe to reopen the window. The tray
-menu's Exit pauses Adhan until the next launch or Windows sign-in.
-Change the lead time or choose Off in the timetable. Preview Adhan tests the
-recording. Press OK to dismiss a reminder and stop its audio. Windows volume
-and mute settings apply. Prayers that have already started are skipped.
-Choosing Off or forgetting your city disables automatic Adhan startup.
-Windows Startup settings can also disable Perch's startup entry.
-Explicit --data-dir runs never change Windows startup registration.
+PORTABLE EDITION
+Keep Perch.exe, perch.portable and the data folder together. Choose Exit Perch
+before moving the folder or ejecting the drive. To update, exit and replace
+Perch.exe. Portable copies never start with Windows.

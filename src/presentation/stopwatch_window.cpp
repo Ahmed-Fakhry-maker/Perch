@@ -307,4 +307,7 @@ bool StopwatchWindow::translate(MSG& message) {
     }
     return IsDialogMessageW(window,&message)!=FALSE;
 }
+bool StopwatchWindow::running() const {return impl_->clock.running();}
+bool StopwatchWindow::hidden() const {return !impl_->window||!IsWindowVisible(impl_->window)||IsIconic(impl_->window);}
+std::uint64_t StopwatchWindow::elapsed() const {return impl_->clock.elapsed(monotonicMilliseconds());}
 }

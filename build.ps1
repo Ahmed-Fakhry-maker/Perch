@@ -23,7 +23,7 @@ try {
     # ASLR, DEP and CFG. DEPENDENTLOADFLAG:0x800 resolves imported DLLs from System32 only,
     # so a DLL planted beside Perch.exe is never loaded, including by the elevated clock helper.
     $link = @('/nologo', '/MANIFEST:NO', '/DYNAMICBASE', '/HIGHENTROPYVA', '/NXCOMPAT', '/guard:cf', '/CETCOMPAT', '/DEPENDENTLOADFLAG:0x800', '/OPT:REF', '/OPT:ICF', '/INCREMENTAL:NO',
-        'comctl32.lib', 'comdlg32.lib', 'gdiplus.lib', 'gdi32.lib', 'user32.lib', 'shell32.lib', 'ole32.lib', 'uuid.lib', 'uxtheme.lib', 'advapi32.lib', 'ws2_32.lib', 'winmm.lib', 'build/app.res')
+        'comctl32.lib', 'comdlg32.lib', 'gdiplus.lib', 'gdi32.lib', 'user32.lib', 'shell32.lib', 'ole32.lib', 'uuid.lib', 'uxtheme.lib', 'advapi32.lib', 'ws2_32.lib', 'winmm.lib', 'imm32.lib', 'build/app.res')
     $sources = Get-ChildItem src -Recurse -Filter *.cpp | Where-Object Name -ne 'main.cpp' | ForEach-Object FullName
     $tests = Get-ChildItem tests -Filter *_tests.cpp
     $units = @($sources) + (Resolve-Path 'src/main.cpp').Path

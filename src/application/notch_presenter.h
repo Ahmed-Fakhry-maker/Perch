@@ -1,0 +1,93 @@
+#pragma once
+#include "focus_timer.h"
+#include <iomanip>
+#include <set>
+#include <sstream>
+#include <utility>
+
+namespace dayapp {
+enum class NotchActivity { Idle, Prayer, Due, Stopwatch, Focus, Break, FocusPrompt, Done, Power };
+// Read-only facts. Titles never enter this structure, so the collapsed notch cannot show one.
+struct NotchSnapshot {
+    int open = 0;
+    bool showPrayer = false;
+    std::wstring prayer;
+    bool duePreview = false, doneFeedback = false;
+    std::int64_t dueSeconds = 0;
+    bool stopwatch = false;
+    std::uint64_t stopwatchMs = 0;
+    FocusPhase focus = FocusPhase::Idle;
+    bool focusPaused = false;
+    std::uint64_t focusRemainingMs = 0;
+    double focusProgress = 0;
+    bool power = false, powerRestart = false;
+    std::int64_t powerSeconds = 0;
+};
+struct NotchView {
+    NotchActivity activity;
+    std::wstring label, value; // value is the changing part, drawn with stable digits
+    double progress;
+    NotchView(NotchActivity a = NotchActivity::Idle, std::wstring l = {}, std::wstring v = {}, double p = -1)
+        : activity(a), label(std::move(l)), value(std::move(v)), progress(p) {}
+    bool operator==(const NotchView& o) const { return activity == o.activity && label == o.label && value == o.value && progress == o.progress; }
+};
+inline std::wstring minutesSeconds(std::uint64_t seconds) {
+    std::wostringstream text;
+    text << std::setfill(L'0');
+    if (seconds >= 3600) text << seconds / 3600 << L':' << std::setw(2) << seconds / 60 % 60;
+    else text << std::setw(2) << seconds / 60;
+    text << L':' << std::setw(2) << seconds % 60;
+    return text.str();
+}
+inline std::wstring powerText(const NotchSnapshot& s) {
+    if (s.powerSeconds <= 60) return minutesSeconds(static_cast<std::uint64_t>(std::max<std::int64_t>(0, s.powerSeconds)));
+    auto minutes = (s.powerSeconds + 59) / 60;
+    if (minutes < 60) return L"in " + std::to_wstring(minutes) + L" min";
+    return minutes < 1440 ? L"in " + std::to_wstring(minutes / 60) + L" h" : L"in " + std::to_wstring(minutes / 1440) + L" d";
+}
+inline NotchView describeActivity(NotchActivity activity, const NotchSnapshot& s) {
+    auto focusTime = minutesSeconds((s.focusRemainingMs + 999) / 1000);
+    switch (activity) {
+    case NotchActivity::Power: return {activity, s.powerRestart ? L"Restart" : L"Shutdown", powerText(s)};
+    case NotchActivity::Due: return {activity, L"Due in " + std::to_wstring(std::max<std::int64_t>(1, (s.dueSeconds + 59) / 60)) + L" min"};
+    case NotchActivity::Done: return {activity, L"Done"};
+    case NotchActivity::Focus: return {activity, s.focusPaused ? L"Paused" : L"Focus", focusTime, s.focusProgress};
+    case NotchActivity::Break: return {activity, s.focusPaused ? L"Paused" : L"Break", focusTime, s.focusProgress};
+    case NotchActivity::FocusPrompt: return {activity, s.focus == FocusPhase::BreakPrompt ? L"Take a break?" : L"Ready to focus?"};
+    case NotchActivity::Stopwatch: return {activity, L"Stopwatch", minutesSeconds(s.stopwatchMs / 1000)};
+    case NotchActivity::Prayer: return {activity, s.prayer};
+    case NotchActivity::Idle: break;
+    }
+    return {NotchActivity::Idle, s.open ? std::to_wstring(s.open) + L" open" : L"All done"};
+}
+// When activities overlap the most urgent one wins; the rest stay in the expanded view.
+inline NotchView presentNotch(const NotchSnapshot& s) {
+    auto choose = [&] {
+        if (s.power && s.powerSeconds <= 60) return NotchActivity::Power;
+        if (s.duePreview) return NotchActivity::Due;
+        if (s.doneFeedback) return NotchActivity::Done;
+        if (s.focus == FocusPhase::Focus) return NotchActivity::Focus;
+        if (s.focus == FocusPhase::Break) return NotchActivity::Break;
+        if (s.focus != FocusPhase::Idle) return NotchActivity::FocusPrompt;
+        if (s.stopwatch) return NotchActivity::Stopwatch;
+        if (s.power) return NotchActivity::Power;
+        if (s.showPrayer && !s.prayer.empty()) return NotchActivity::Prayer;
+        return NotchActivity::Idle;
+    };
+    return describeActivity(choose(), s);
+}
+// Announces each task and due time once, when it enters its final five minutes.
+class DuePreview {
+    std::set<std::pair<TaskId, std::int64_t>> shown_;
+    std::uint64_t until_ = 0;
+    TaskId task_ = 0;
+    std::int64_t due_ = 0;
+public:
+    enum : int { window = 300, duration = 3000 };
+    bool update(TaskId task, std::int64_t due, std::int64_t now, std::uint64_t ticks) {
+        bool upcoming = task && due > now && due - now <= window;
+        if (upcoming && shown_.insert({task, due}).second) { task_ = task; due_ = due; until_ = ticks + duration; }
+        return upcoming && ticks < until_ && task == task_ && due == due_;
+    }
+};
+}

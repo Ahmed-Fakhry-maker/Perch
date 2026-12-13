@@ -24,7 +24,7 @@ struct CalendarWork {
 enum class CalendarAction { Publish, Remove, Skip };
 inline CalendarAction calendarAction(const CalendarWork& work, std::int64_t now) {
     bool eligible = work.taskExists && !work.task.completed && work.task.dueAt > 0 &&
-        work.task.reminderMinutes >= 0 && work.task.dueAt - work.task.reminderMinutes * 60LL > now;
+        work.task.reminderMinutes >= 0 && (work.remoteKnown || work.task.dueAt - work.task.reminderMinutes * 60LL > now);
     return eligible ? CalendarAction::Publish : work.eventId.empty() ? CalendarAction::Skip : CalendarAction::Remove;
 }
 inline std::wstring calendarSkipReason(const CalendarWork& work, std::int64_t now) {

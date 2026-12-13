@@ -1,5 +1,6 @@
 #pragma once
 #include "../platform/windows_util.h"
+#include <cstdint>
 #include <memory>
 
 namespace dayapp {
@@ -12,5 +13,8 @@ public:
     void show(HWND owner);
     bool translate(MSG& message);
     void cancelForExit();
+    bool scheduled() const;
+    bool restart() const;
+    std::int64_t due() const;
 };
 }

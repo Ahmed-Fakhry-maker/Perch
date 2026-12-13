@@ -55,12 +55,12 @@ def run_app(folder, working_directory):
                 # Wait for the transaction and main-window initialization.
                 try:
                     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
-                        ready = db.execute("PRAGMA user_version").fetchone()[0] == 3
+                        ready = db.execute("PRAGMA user_version").fetchone()[0] == 4
                 except sqlite3.Error:
                     ready = False
                 if ready:
                     for handle in windows:
-                        user32.PostMessageW(handle, 0x0010, 0, 0)  # WM_CLOSE
+                        user32.PostMessageW(handle, 0x0111, 6501, 0)  # the tray's Exit command
                     if process.wait(timeout=10) != 0:
                         raise RuntimeError("App did not shut down successfully")
                     return
@@ -114,9 +114,6 @@ def main():
             # Remove the old location so startup cannot accidentally depend on it.
             shutil.rmtree(original)
             run_app(moved, unrelated)
-            # Existing USB folders keep working without renaming their marker.
-            (moved / 'perch.portable').rename(moved / 'daylight.portable')
-            run_app(moved, unrelated)
             with closing(sqlite3.connect(moved / "data" / "tasks.db")) as db:
                 if db.execute("SELECT * FROM tasks").fetchall() != saved:
                     raise RuntimeError("Relocating the app changed or lost task data")
@@ -126,7 +123,7 @@ def main():
                 raise RuntimeError("App wrote to the unrelated working directory")
     print("PASS: clean release files, current binary, portable startup, Unicode path, "
           "unrelated working directory, task/schedule persistence after relocation, "
-          "legacy Daylight marker compatibility, database integrity, "
+          "database integrity, "
           "and executable-relative data storage.")
 
 

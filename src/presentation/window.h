@@ -7,11 +7,16 @@
 #include <memory>
 
 namespace dayapp {
+class SqliteRepository;
+struct AppOptions {
+    bool installed=false;        // not portable and not a custom data folder: may start with Windows
+    bool synchronizeClock=false; // tests never touch the network or the Windows clock
+};
 class MainWindow {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 public:
-    MainWindow(TaskRepository& repository, CalendarSyncRepository& calendarRepository, std::wstring dataDirectory, std::unique_ptr<CalendarGateway> gateway, bool automaticPrayerStartup=false);
+    MainWindow(SqliteRepository& repository, std::wstring dataDirectory, std::unique_ptr<CalendarGateway> gateway, AppOptions options = {});
     ~MainWindow();
     HWND create(HINSTANCE instance, int showCommand);
     bool translate(MSG& message);

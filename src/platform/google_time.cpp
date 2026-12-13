@@ -139,18 +139,27 @@ struct GoogleClock::State {
             }
             if(!sample&&!self->cancel.load())throw std::runtime_error("Google NTP did not respond. Your network may block UDP port 123.");
         }catch(const std::exception& exception){error=fromUtf8(exception.what());}
-        if(!sample&&!self->cancel.load()) {
+        auto secureSample=[](std::uint64_t& received) {
+            GoogleHttp http;auto started=ticks();
+            auto response=http.request(L"www.googleapis.com",L"/?perch_time="+number(started),L"HEAD");received=ticks();
+            if((response.status!=200&&response.status!=204&&response.status!=404)||response.serverTimeMilliseconds<946684800000LL||
+                response.serverTimeMilliseconds>4102444800000LL||received-started>4000)
+                throw std::runtime_error("Google HTTPS time was unavailable or delayed.");
+            // HTTP Date has one-second resolution. Account for quantization
+            // and approximate return-path latency; identify this fallback in UI.
+            return response.serverTimeMilliseconds+500+static_cast<std::int64_t>(received-started)/2;
+        };
+        if(sample&&!self->cancel.load()&&needsSecureConfirmation(sample+static_cast<std::int64_t>(ticks()-receivedAt),systemMilliseconds())) {
+            // NTP is not authenticated. Do not trust it alone for a large jump.
             try {
-                GoogleHttp http;auto started=ticks();
-                auto response=http.request(L"www.googleapis.com",L"/?perch_time="+number(started),L"HEAD");receivedAt=ticks();
-                if((response.status!=200&&response.status!=204&&response.status!=404)||response.serverTimeMilliseconds<946684800000LL||
-                    response.serverTimeMilliseconds>4102444800000LL||receivedAt-started>4000)
-                    throw std::runtime_error("Google HTTPS time was unavailable or delayed.");
-                // HTTP Date has one-second resolution. Account for quantization
-                // and approximate return-path latency; identify this fallback in UI.
-                sample=response.serverTimeMilliseconds+500+static_cast<std::int64_t>(receivedAt-started)/2;
-                httpsFallback=true;error.clear();
-            }catch(const std::exception& exception){error=fromUtf8(exception.what());}
+                std::uint64_t received=0;auto secure=secureSample(received);
+                auto expected=sample+static_cast<std::int64_t>(received-receivedAt);
+                if(!timesAgree(expected,secure))throw std::runtime_error("Google time sources disagree. Windows time was left unchanged.");
+            }catch(const std::exception& exception){sample=0;error=fromUtf8(exception.what());}
+        }
+        else if(!sample&&!self->cancel.load()) {
+            try {sample=secureSample(receivedAt);httpsFallback=true;error.clear();}
+            catch(const std::exception& exception){error=fromUtf8(exception.what());}
         }
         ComputerClockResult computerClock;
         if(sample&&self->correctWindowsTime&&!self->cancel.load()) {

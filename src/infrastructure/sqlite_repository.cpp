@@ -1,4 +1,7 @@
 #include "sqlite_repository.h"
+#include "../platform/task_time.h"
+#include <cstring>
+#include <fstream>
 #include <ctime>
 #include <limits>
 
@@ -78,6 +81,7 @@ struct Statement {
         value.id = integer(0); value.title = text(1); value.completed = integer(2) != 0;
         value.starred = integer(3) != 0; value.createdAt = integer(4); value.updatedAt = integer(5);
         value.dueAt = integer(6); value.reminderMinutes = static_cast<int>(integer(7)); value.reminderDeliveredAt = integer(8);
+        value.snoozeUntil = integer(9); value.repeat = static_cast<int>(integer(10));
         return value;
     }
 };
@@ -85,6 +89,8 @@ std::string conditions(const Query& query) {
     std::string sql = " WHERE 1=1";
     if (query.filter == Filter::Important) sql += " AND starred=1 AND completed=0";
     if (query.filter == Filter::Completed) sql += " AND completed=1";
+    if (query.filter == Filter::Today) sql += " AND completed=0 AND due_at>0 AND due_at<" + std::to_string(query.dayEnd);
+    if (query.filter == Filter::Upcoming) sql += " AND completed=0 AND due_at>=" + std::to_string(std::max<std::int64_t>(1, query.dayEnd));
     if (!query.search.empty()) sql += " AND title LIKE ?1 ESCAPE '\\'";
     return sql;
 }
@@ -98,14 +104,38 @@ void bindSearch(Statement& statement, const Query& query) {
     pattern += L'%';
     statement.text(1, pattern);
 }
-const char* fields = "id,title,completed,starred,created_at,updated_at,due_at,reminder_minutes,reminder_delivered_at";
+const char* fields = "id,title,completed,starred,created_at,updated_at,due_at,reminder_minutes,reminder_delivered_at,snooze_until,repeat_rule";
 const char* pendingReminders = " FROM tasks WHERE completed=0 AND due_at>0 AND reminder_minutes>=0 AND reminder_delivered_at=0";
+const std::string reminderAt = "max(1,snooze_until,due_at-reminder_minutes*60)";
+const long long currentSchema = 4;
+// The schema version is a big-endian integer at offset 60 of the SQLite header.
+unsigned storedSchema(const std::wstring& path) {
+    std::ifstream file(path.c_str(), std::ios::binary);
+    unsigned char header[64]{};
+    if (!file.read(reinterpret_cast<char*>(header), sizeof(header)) || std::memcmp(header, "SQLite format 3", 16)) return 0;
+    return (static_cast<unsigned>(header[60]) << 24) | (header[61] << 16) | (header[62] << 8) | header[63];
+}
+std::string utf8(const std::wstring& text) {
+    if (text.empty()) return {};
+    int size = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
+    std::string output(size, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), &output[0], size, nullptr, nullptr);
+    return output;
+}
+std::string csvField(std::wstring text) {
+    // Spreadsheets run cells that start with these characters as formulas.
+    if (!text.empty() && std::wstring(L"=+-@").find(text[0]) != std::wstring::npos) text.insert(0, L"'");
+    std::string quoted = "\"";
+    for (char c : utf8(text)) { if (c == '"') quoted += '"'; quoted += c; }
+    return quoted + "\"";
+}
 }
 
 struct SqliteRepository::Impl {
     Api api;
     sqlite3* db = nullptr;
-    explicit Impl(const std::wstring& path) {
+    std::wstring path;
+    explicit Impl(const std::wstring& file) : path(file) {
         if (api.open16(path.c_str(), &db) != OK) {
             std::string message = db ? api.error(db) : "not enough memory";
             if (db) api.close(db);
@@ -120,7 +150,10 @@ struct SqliteRepository::Impl {
             execute("PRAGMA synchronous=FULL");
             long long schema = 0;
             { Statement version(api, db, "PRAGMA user_version"); version.next(); schema = version.integer(0); }
-            if (schema > 3) throw std::runtime_error("This task database belongs to a newer Perch version. Update Perch to open it.");
+            if (schema > currentSchema) throw std::runtime_error("This task database belongs to a newer Perch version. Update Perch to open it.");
+            // Every upgrade leaves a copy that the previous version can still open.
+            if (schema > 0 && schema < currentSchema && storedSchema(path))
+                copyTo(path + L".v" + std::to_wstring(schema) + L"-backup");
             if (schema == 0) {
                 execute("BEGIN IMMEDIATE");
                 try {
@@ -158,9 +191,27 @@ struct SqliteRepository::Impl {
                     execute("COMMIT");
                 } catch (...) { execute("ROLLBACK"); throw; }
             }
+            if (schema < 4) {
+                execute("BEGIN IMMEDIATE");
+                try {
+                    execute("ALTER TABLE tasks ADD COLUMN snooze_until INTEGER NOT NULL DEFAULT 0");
+                    execute("ALTER TABLE tasks ADD COLUMN repeat_rule INTEGER NOT NULL DEFAULT 0 CHECK(repeat_rule BETWEEN 0 AND 4)");
+                    execute("CREATE INDEX tasks_due ON tasks(due_at,id) WHERE completed=0 AND due_at>0");
+                    execute("CREATE TABLE focus_days(day TEXT PRIMARY KEY,sessions INTEGER NOT NULL DEFAULT 0,minutes INTEGER NOT NULL DEFAULT 0)");
+                    execute("PRAGMA user_version=4");
+                    execute("COMMIT");
+                } catch (...) { execute("ROLLBACK"); throw; }
+            }
         } catch (...) { api.close(db); db = nullptr; throw; }
     }
     ~Impl() { if (db) api.close(db); }
+    void copyTo(const std::wstring& destination) {
+        // The reserved lock keeps every writer out while the main file is copied.
+        execute("BEGIN IMMEDIATE");
+        BOOL copied = CopyFileW(path.c_str(), destination.c_str(), FALSE);
+        execute("COMMIT");
+        if (!copied) throw std::runtime_error("Could not write the backup copy. Check free space and folder permissions.");
+    }
     void execute(const std::string& sql) {
         Statement statement(api, db, sql);
         while (statement.next() == ROW) {}
@@ -168,11 +219,12 @@ struct SqliteRepository::Impl {
 };
 SqliteRepository::SqliteRepository(const std::wstring& path) : impl_(new Impl(path)) {}
 SqliteRepository::~SqliteRepository() = default;
-Task SqliteRepository::insert(const std::wstring& title, std::int64_t dueAt, int reminderMinutes) {
-    validateSchedule(dueAt, reminderMinutes);
-    Statement statement(impl_->api, impl_->db, "INSERT INTO tasks(title,created_at,updated_at,due_at,reminder_minutes) VALUES(?1,?2,?2,?3,?4)");
-    statement.text(1, validatedTitle(title)); statement.integer(2, static_cast<long long>(std::time(nullptr)));
-    statement.integer(3, dueAt); statement.integer(4, reminderMinutes); statement.next();
+Task SqliteRepository::insert(const NewTask& task) {
+    validateSchedule(task.dueAt, task.reminderMinutes); validateRepeat(task.dueAt, task.repeat);
+    Statement statement(impl_->api, impl_->db, "INSERT INTO tasks(title,created_at,updated_at,due_at,reminder_minutes,starred,repeat_rule) VALUES(?1,?2,?2,?3,?4,?5,?6)");
+    statement.text(1, validatedTitle(task.title)); statement.integer(2, static_cast<long long>(std::time(nullptr)));
+    statement.integer(3, task.dueAt); statement.integer(4, task.reminderMinutes);
+    statement.integer(5, task.starred); statement.integer(6, task.repeat); statement.next();
     return get(impl_->api.lastId(impl_->db));
 }
 Task SqliteRepository::get(TaskId id) {
@@ -182,11 +234,12 @@ Task SqliteRepository::get(TaskId id) {
     return statement.task();
 }
 void SqliteRepository::update(const Task& task) {
-    validateSchedule(task.dueAt, task.reminderMinutes);
-    Statement statement(impl_->api, impl_->db, "UPDATE tasks SET title=?1,completed=?2,starred=?3,updated_at=?4,reminder_delivered_at=CASE WHEN due_at=?6 AND reminder_minutes=?7 THEN reminder_delivered_at ELSE 0 END,due_at=?6,reminder_minutes=?7 WHERE id=?5");
+    validateSchedule(task.dueAt, task.reminderMinutes); validateRepeat(task.dueAt, task.repeat);
+    Statement statement(impl_->api, impl_->db, "UPDATE tasks SET title=?1,completed=?2,starred=?3,updated_at=?4,reminder_delivered_at=CASE WHEN due_at=?6 AND reminder_minutes=?7 THEN reminder_delivered_at ELSE ?9 END,snooze_until=CASE WHEN due_at=?6 AND reminder_minutes=?7 THEN snooze_until ELSE ?10 END,due_at=?6,reminder_minutes=?7,repeat_rule=?8 WHERE id=?5");
     statement.text(1, validatedTitle(task.title)); statement.integer(2, task.completed); statement.integer(3, task.starred);
     statement.integer(4, static_cast<long long>(std::time(nullptr))); statement.integer(5, task.id);
-    statement.integer(6, task.dueAt); statement.integer(7, task.reminderMinutes); statement.next();
+    statement.integer(6, task.dueAt); statement.integer(7, task.reminderMinutes); statement.integer(8, task.repeat);
+    statement.integer(9, task.reminderDeliveredAt); statement.integer(10, task.snoozeUntil); statement.next();
     if (!impl_->api.changes(impl_->db)) throw std::runtime_error("This task no longer exists.");
 }
 void SqliteRepository::remove(TaskId id) {
@@ -196,10 +249,11 @@ void SqliteRepository::remove(TaskId id) {
 }
 void SqliteRepository::restore(const Task& task) {
     validateSchedule(task.dueAt, task.reminderMinutes);
-    Statement statement(impl_->api, impl_->db, "INSERT INTO tasks(id,title,completed,starred,created_at,updated_at,due_at,reminder_minutes,reminder_delivered_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)");
+    Statement statement(impl_->api, impl_->db, "INSERT INTO tasks(id,title,completed,starred,created_at,updated_at,due_at,reminder_minutes,reminder_delivered_at,snooze_until,repeat_rule) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)");
     statement.integer(1, task.id); statement.text(2, validatedTitle(task.title)); statement.integer(3, task.completed);
     statement.integer(4, task.starred); statement.integer(5, task.createdAt); statement.integer(6, task.updatedAt);
-    statement.integer(7, task.dueAt); statement.integer(8, task.reminderMinutes); statement.integer(9, task.reminderDeliveredAt); statement.next();
+    statement.integer(7, task.dueAt); statement.integer(8, task.reminderMinutes); statement.integer(9, task.reminderDeliveredAt);
+    statement.integer(10, task.snoozeUntil); statement.integer(11, task.repeat); statement.next();
 }
 int SqliteRepository::count(const Query& query) {
     Statement statement(impl_->api, impl_->db, "SELECT count(*) FROM tasks" + conditions(query));
@@ -208,14 +262,15 @@ int SqliteRepository::count(const Query& query) {
     if (total > std::numeric_limits<int>::max()) throw std::runtime_error("This list is too large to display.");
     return static_cast<int>(total);
 }
-Counts SqliteRepository::counts() {
-    Statement statement(impl_->api, impl_->db, "SELECT count(*),coalesce(sum(completed=0),0),coalesce(sum(starred=1 AND completed=0),0),coalesce(sum(completed=1),0) FROM tasks");
-    statement.next();
-    return {static_cast<int>(statement.integer(0)), static_cast<int>(statement.integer(1)), static_cast<int>(statement.integer(2)), static_cast<int>(statement.integer(3))};
+Counts SqliteRepository::counts(std::int64_t dayEnd) {
+    Statement statement(impl_->api, impl_->db, "SELECT count(*),coalesce(sum(completed=0),0),coalesce(sum(starred=1 AND completed=0),0),coalesce(sum(completed=1),0),coalesce(sum(completed=0 AND due_at>0 AND due_at<?1),0),coalesce(sum(completed=0 AND due_at>0 AND due_at>=?1),0) FROM tasks");
+    statement.integer(1, dayEnd); statement.next();
+    return {static_cast<int>(statement.integer(0)), static_cast<int>(statement.integer(1)), static_cast<int>(statement.integer(2)), static_cast<int>(statement.integer(3)), static_cast<int>(statement.integer(4)), static_cast<int>(statement.integer(5))};
 }
 std::vector<Task> SqliteRepository::page(const Query& query, int offset, int limit) {
     if (offset < 0 || limit < 1 || limit > 256) throw std::invalid_argument("Invalid task page size.");
-    Statement statement(impl_->api, impl_->db, std::string("SELECT ") + fields + " FROM tasks" + conditions(query) + " ORDER BY completed ASC,starred DESC,id DESC LIMIT ?2 OFFSET ?3");
+    bool dated = query.filter == Filter::Today || query.filter == Filter::Upcoming;
+    Statement statement(impl_->api, impl_->db, std::string("SELECT ") + fields + " FROM tasks" + conditions(query) + " ORDER BY " + (dated ? "due_at,id" : "completed ASC,starred DESC,id DESC") + " LIMIT ?2 OFFSET ?3");
     bindSearch(statement, query); statement.integer(2, limit); statement.integer(3, offset);
     std::vector<Task> output;
     output.reserve(limit);
@@ -223,20 +278,91 @@ std::vector<Task> SqliteRepository::page(const Query& query, int offset, int lim
     return output;
 }
 std::int64_t SqliteRepository::nextReminderAt() {
-    Statement statement(impl_->api, impl_->db, std::string("SELECT coalesce(min(max(1,due_at-reminder_minutes*60)),0)") + pendingReminders);
+    Statement statement(impl_->api, impl_->db, std::string("SELECT coalesce(min(") + reminderAt + "),0)" + pendingReminders);
     statement.next(); return statement.integer(0);
 }
 std::vector<Task> SqliteRepository::dueReminders(std::int64_t now, int limit) {
     if (limit < 1 || limit > 256) throw std::invalid_argument("Invalid reminder batch size.");
-    Statement statement(impl_->api, impl_->db, std::string("SELECT ") + fields + pendingReminders + " AND due_at-reminder_minutes*60<=?1 ORDER BY due_at-reminder_minutes*60,id LIMIT ?2");
+    Statement statement(impl_->api, impl_->db, std::string("SELECT ") + fields + pendingReminders + " AND " + reminderAt + "<=?1 ORDER BY " + reminderAt + ",id LIMIT ?2");
     statement.integer(1, now); statement.integer(2, limit);
     std::vector<Task> tasks;
     while (statement.next() == ROW) tasks.push_back(statement.task());
     return tasks;
 }
 void SqliteRepository::markReminderDelivered(const Task& task, std::int64_t now) {
-    Statement statement(impl_->api, impl_->db, "UPDATE tasks SET reminder_delivered_at=?1 WHERE id=?2 AND due_at=?3 AND reminder_minutes=?4 AND reminder_delivered_at=0 AND completed=0");
+    Statement statement(impl_->api, impl_->db, "UPDATE tasks SET reminder_delivered_at=?1,snooze_until=0 WHERE id=?2 AND due_at=?3 AND reminder_minutes=?4 AND reminder_delivered_at=0 AND completed=0");
     statement.integer(1, now); statement.integer(2, task.id); statement.integer(3, task.dueAt); statement.integer(4, task.reminderMinutes); statement.next();
+}
+void SqliteRepository::snooze(const Task& task, std::int64_t until) {
+    Statement statement(impl_->api, impl_->db, "UPDATE tasks SET snooze_until=?1,reminder_delivered_at=0 WHERE id=?2 AND due_at=?3 AND reminder_minutes=?4 AND completed=0");
+    statement.integer(1, until); statement.integer(2, task.id); statement.integer(3, task.dueAt); statement.integer(4, task.reminderMinutes); statement.next();
+}
+Task SqliteRepository::nextDue(std::int64_t now) {
+    Statement statement(impl_->api, impl_->db, std::string("SELECT ") + fields + " FROM tasks WHERE completed=0 AND due_at>0 AND due_at>?1 ORDER BY due_at,id LIMIT 1");
+    statement.integer(1, now);
+    return statement.next() == ROW ? statement.task() : Task{};
+}
+TaskId SqliteRepository::findDuplicate(const std::wstring& title, std::int64_t dueAt) {
+    Statement statement(impl_->api, impl_->db, "SELECT id FROM tasks WHERE completed=0 AND due_at=?2 AND title=?1 COLLATE NOCASE ORDER BY id DESC LIMIT 1");
+    statement.text(1, title); statement.integer(2, dueAt);
+    return statement.next() == ROW ? statement.integer(0) : 0;
+}
+int SqliteRepository::position(const Task& task) {
+    Statement statement(impl_->api, impl_->db, "SELECT count(*) FROM tasks WHERE completed<?1 OR (completed=?1 AND (starred>?2 OR (starred=?2 AND id>?3)))");
+    statement.integer(1, task.completed); statement.integer(2, task.starred); statement.integer(3, task.id); statement.next();
+    return static_cast<int>(statement.integer(0));
+}
+FocusDay SqliteRepository::focusDay(const std::wstring& day) {
+    Statement statement(impl_->api, impl_->db, "SELECT sessions,minutes FROM focus_days WHERE day=?1");
+    statement.text(1, day);
+    FocusDay value;
+    if (statement.next() == ROW) { value.sessions = static_cast<int>(statement.integer(0)); value.minutes = static_cast<int>(statement.integer(1)); }
+    return value;
+}
+void SqliteRepository::creditFocus(const std::wstring& day, int minutes) {
+    impl_->execute("BEGIN IMMEDIATE");
+    try {
+        { Statement create(impl_->api, impl_->db, "INSERT OR IGNORE INTO focus_days(day) VALUES(?1)"); create.text(1, day); create.next(); }
+        { Statement add(impl_->api, impl_->db, "UPDATE focus_days SET sessions=sessions+1,minutes=minutes+?2 WHERE day=?1"); add.text(1, day); add.integer(2, minutes); add.next(); }
+        impl_->execute("COMMIT");
+    } catch (...) { impl_->execute("ROLLBACK"); throw; }
+}
+void SqliteRepository::backup(const std::wstring& destination) {
+    auto full = [](const std::wstring& name) {
+        std::vector<wchar_t> buffer(32768);
+        DWORD size = GetFullPathNameW(name.c_str(), static_cast<DWORD>(buffer.size()), buffer.data(), nullptr);
+        return std::wstring(buffer.data(), size);
+    };
+    if (!lstrcmpiW(full(impl_->path).c_str(), full(destination).c_str())) throw std::invalid_argument("Choose a different file. That one is your open task database.");
+    impl_->copyTo(destination);
+}
+int SqliteRepository::importTasks(const std::wstring& source) {
+    unsigned schema = storedSchema(source);
+    if (schema < 2) throw std::runtime_error("This file is not a Perch or Tandone task database.");
+    if (schema > currentSchema) throw std::runtime_error("This database belongs to a newer Perch version. Update Perch first.");
+    { Statement attach(impl_->api, impl_->db, "ATTACH DATABASE ?1 AS source"); attach.text(1, source); attach.next(); }
+    int added = 0;
+    try {
+        std::string extra = schema >= 4 ? ",repeat_rule" : "";
+        impl_->execute("INSERT INTO main.tasks(title,completed,starred,created_at,updated_at,due_at,reminder_minutes,reminder_delivered_at" + extra + ")"
+            " SELECT title,completed,starred,created_at,updated_at,due_at,reminder_minutes,reminder_delivered_at" + extra + " FROM source.tasks AS s"
+            " WHERE NOT EXISTS(SELECT 1 FROM main.tasks AS m WHERE m.created_at=s.created_at AND m.title=s.title) ORDER BY s.id");
+        added = impl_->api.changes(impl_->db);
+    } catch (...) { impl_->execute("DETACH DATABASE source"); throw; }
+    impl_->execute("DETACH DATABASE source");
+    return added;
+}
+std::string SqliteRepository::exportCsv() {
+    static const char* repeats[] = {"", "Daily", "Weekdays", "Weekly", "Monthly"};
+    std::string csv = "\xEF\xBB\xBFTitle,Completed,Important,Due (local),Reminder (minutes before),Repeat,Created (local)\r\n";
+    Statement statement(impl_->api, impl_->db, std::string("SELECT ") + fields + " FROM tasks ORDER BY completed,starred DESC,id DESC");
+    while (statement.next() == ROW) {
+        Task task = statement.task();
+        csv += csvField(task.title) + (task.completed ? ",yes," : ",no,") + (task.starred ? "yes," : "no,");
+        csv += (task.dueAt ? utf8(formattedTaskTime(task.dueAt)) : "") + ",";
+        csv += (task.reminderMinutes >= 0 ? std::to_string(task.reminderMinutes) : "") + "," + repeats[task.repeat] + "," + utf8(formattedTaskTime(task.createdAt)) + "\r\n";
+    }
+    return csv;
 }
 CalendarConfig SqliteRepository::calendarConfig() {
     Statement s(impl_->api,impl_->db,"SELECT database_id,client_id,client_secret,active_subject FROM calendar_metadata WHERE id=1");

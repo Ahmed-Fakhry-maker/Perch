@@ -49,7 +49,7 @@ struct CalendarWindow::Impl {
         connect=button(L"Connect Google",Connect);cancel=button(L"Cancel sign-in",CancelConnect);
         enabled=CreateWindowExW(0,L"BUTTON",L"Automatically publish tasks with future reminders",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_AUTOCHECKBOX|BS_MULTILINE,0,0,0,0,window,reinterpret_cast<HMENU>(Enabled),nullptr,nullptr);
         sync=button(L"Sync now",Sync);disconnect=button(L"Disconnect",Disconnect);close=button(L"Close",Close);
-        note=label(L"Changes sync while Perch is open and online. Already published reminders can alert after it closes. Local reminders also stay enabled. Disconnect leaves published events in Calendar.");
+        note=label(L"Changes sync while Perch is running and online. Already published reminders can alert after you exit. Local reminders also stay enabled. Disconnect leaves published events in Calendar.");
         canvas=CreateSolidBrush(palette.canvas);fonts();update();viewport.attach(window,[this]{layout();});
     }
     void place(HWND control,int x,int y,int w,int h){viewport.place(control,x,y,w,h);}

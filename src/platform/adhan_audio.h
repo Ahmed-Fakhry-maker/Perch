@@ -16,8 +16,10 @@ public:
         if(device){mciSendCommandW(device,MCI_CLOSE,MCI_WAIT,0);device=0;}
         if(!temporary.empty()){DeleteFileW(temporary.c_str());temporary.clear();}
     }
-    bool play() {
+    bool play(const std::wstring& custom) {
         stop();
+        auto attributes=GetFileAttributesW(custom.c_str());
+        if(attributes!=INVALID_FILE_ATTRIBUTES&&!(attributes&FILE_ATTRIBUTE_DIRECTORY)&&open(custom))return true;
         auto resource=FindResourceW(nullptr,MAKEINTRESOURCEW(3),RT_RCDATA);
         if(!resource)return false;
         auto data=LockResource(LoadResource(nullptr,resource));
@@ -30,14 +32,19 @@ public:
         bool saved=WriteFile(output,data,size,&written,nullptr)&&written==size;
         CloseHandle(output);
         if(!saved){stop();return false;}
-        MCI_OPEN_PARMSW open{};
-        open.lpstrDeviceType=L"mpegvideo";open.lpstrElementName=temporary.c_str();
-        if(mciSendCommandW(0,MCI_OPEN,MCI_OPEN_TYPE|MCI_OPEN_ELEMENT|MCI_WAIT,reinterpret_cast<DWORD_PTR>(&open))) {
-            stop();return false;
-        }
-        device=open.wDeviceID;
+        if(open(temporary))return true;
+        stop();return false;
+    }
+private:
+    bool open(const std::wstring& path) {
+        MCI_OPEN_PARMSW parameters{};
+        parameters.lpstrDeviceType=L"mpegvideo";parameters.lpstrElementName=path.c_str();
+        if(mciSendCommandW(0,MCI_OPEN,MCI_OPEN_TYPE|MCI_OPEN_ELEMENT|MCI_WAIT,reinterpret_cast<DWORD_PTR>(&parameters)))return false;
+        device=parameters.wDeviceID;
         MCI_PLAY_PARMS play{};
-        if(mciSendCommandW(device,MCI_PLAY,0,reinterpret_cast<DWORD_PTR>(&play))){stop();return false;}
+        if(mciSendCommandW(device,MCI_PLAY,0,reinterpret_cast<DWORD_PTR>(&play))){
+            mciSendCommandW(device,MCI_CLOSE,MCI_WAIT,0);device=0;return false;
+        }
         return true;
     }
 };

@@ -72,8 +72,8 @@ Preference loadPreference(const std::wstring& file) {
         choice={parse(row,end),static_cast<Method>(method),hanafi!=0};
         return false;
     });
-    int minutes=static_cast<int>(GetPrivateProfileIntW(L"Prayer",L"ReminderMinutes",15,file.c_str()));
-    choice.reminderMinutes=minutes==0||minutes==5||minutes==10||minutes==15||minutes==30?minutes:15;
+    int minutes=static_cast<int>(GetPrivateProfileIntW(L"Prayer",L"ReminderMinutes",15,file.c_str())) /* negative values survive the cast */;
+    choice.reminderMinutes=minutes==atPrayerTime||minutes==0||minutes==5||minutes==10||minutes==15||minutes==30?minutes:15;
     for(int i=0;i<Count;++i) {
         wchar_t delivery[64]{};
         auto key=L"Delivered"+number(i);

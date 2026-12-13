@@ -23,6 +23,13 @@ struct GoogleClockReading {
 ComputerClockResult correctComputerClock(const GoogleClockReading& reading,std::int64_t computerMilliseconds,
     const std::function<DWORD(std::int64_t)>& setUtc,
     const std::function<DWORD()>& requestElevation={});
+// An unauthenticated sample that would move the clock by more than five minutes needs HTTPS agreement.
+inline bool needsSecureConfirmation(std::int64_t sampleMilliseconds,std::int64_t computerMilliseconds) {
+    auto difference=sampleMilliseconds-computerMilliseconds;return difference>300000||difference< -300000;
+}
+inline bool timesAgree(std::int64_t first,std::int64_t second) {
+    auto difference=first-second;return difference<=10000&&difference>=-10000;
+}
 constexpr wchar_t clockHelperSwitch[]=L"--sync-windows-clock";
 DWORD runClockHelper();
 class GoogleClock {

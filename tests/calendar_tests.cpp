@@ -195,6 +195,7 @@ void persistence() {
     Database legacy;
     sql(legacy.path,"CREATE TABLE tasks(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,completed INTEGER NOT NULL DEFAULT 0,starred INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,due_at INTEGER NOT NULL DEFAULT 0,reminder_minutes INTEGER NOT NULL DEFAULT -1,reminder_delivered_at INTEGER NOT NULL DEFAULT 0);INSERT INTO tasks VALUES(42,'Retained',0,1,100,200,1800003600,15,1800000000);PRAGMA user_version=2;");
     {SqliteRepository r(legacy.path);auto t=r.get(42);expect(t.title==L"Retained"&&t.starred&&t.dueAt==due&&t.reminderDeliveredAt==now,"Schema 2 migration retains all task fields");expect(r.calendarConfig().databaseId.size()==32,"Schema 2 gains sync metadata");}
+    DeleteFileW((legacy.path+L".v2-backup").c_str());
     Database large;
     {
         SqliteRepository r(large.path);TaskService tasks(r);for(int i=0;i<130;++i)tasks.add(L"Batch",due,0);setup(r);

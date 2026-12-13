@@ -132,7 +132,7 @@ browser or mobile app and in system settings. Check Do Not Disturb/Focus setting
 if alerts are silent. Wait for a test reminder to confirm delivery on that device.
 
 **Synced confirms event publication, not notification delivery.** Published
-reminders can alert after Perch closes, depending on the Calendar client/device.
+reminders can alert after you exit Perch, depending on the Calendar client/device.
 Keep Perch open and online to send new tasks and changes. Its local reminders
 stay enabled too, so both apps can alert.
 
@@ -174,7 +174,7 @@ Refresh tokens stay in Windows Credential Manager; access tokens stay in memory.
 The database contains imported client configuration and sync mappings. Protect
 backups and do not share your task database as a setup template.
 
-For portable use, close Perch before moving its folder and keep one active
+For portable use, exit Perch from the tray before moving its folder and keep one active
 database copy. On a different computer or Windows account, connect the same
 Google account again. Pending tasks travel with the database; tokens do not.
 

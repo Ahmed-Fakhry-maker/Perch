@@ -17,7 +17,7 @@ if not database.is_file():
 if not 1 <= args.count <= 100000:
     parser.error('Use between 1 and 100000 synthetic tasks.')
 connection = sqlite3.connect(database)
-if connection.execute('PRAGMA user_version').fetchone()[0] != 1:
+if connection.execute('PRAGMA user_version').fetchone()[0] != 4:
     parser.error('Unexpected database schema.')
 names = ['Read a chapter', 'Make time for a walk', 'Sketch the next idea', 'Catch up with a friend',
          'Plan the weekend', 'Finish the design notes', '\u0645\u0631\u0627\u062c\u0639\u0629 \u0627\u0644\u0645\u0647\u0627\u0645 \U0001f331', '100% ready_under\\path']

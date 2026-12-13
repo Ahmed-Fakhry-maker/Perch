@@ -19,9 +19,10 @@ namespace dayapp {
 namespace {
 enum { SearchCity=1001, Results, Method, School, Apply, Cancel, Forget, Change, Banner,
        Reminder=1050, Preview, FirstRow=1100 };
-const int reminderMinutes[]={0,5,10,15,30};
-const wchar_t* reminderNames[]={L"Off",L"5 minutes before",L"10 minutes before",L"15 minutes before",L"30 minutes before"};
-const wchar_t* adhan=L"Adhan by Sheikh Ali Al Mulla";
+const int reminderMinutes[]={0,prayer::atPrayerTime,5,10,15,30};
+constexpr int reminderCount=6;
+const wchar_t* reminderNames[]={L"Off",L"At prayer time",L"5 minutes before",L"10 minutes before",L"15 minutes before",L"30 minutes before"};
+const wchar_t* adhan=L"Adhan";
 const wchar_t* names[]={L"Fajr",L"Dhuhr",L"Asr",L"Maghrib",L"Isha"};
 const wchar_t* periods[]={L"Dawn",L"Noon",L"Afternoon",L"Sunset",L"Night"};
 const wchar_t* methods[]={L"Automatic by city",L"Muslim World League",L"Egyptian General Authority of Survey",
@@ -49,6 +50,8 @@ struct PrayerWindow::Impl {
     GoogleClock& clock;
     std::wstring file,summary,problem;
     prayer::Preference choice;
+    std::wstring recording;
+    AdhanAudio audio;
     prayer::CityClock zone;
     prayer::Schedule times;
     int day=0,highlight=-1,dpi=96;
@@ -64,7 +67,7 @@ struct PrayerWindow::Impl {
     HBRUSH canvas=nullptr,surface=nullptr;
     ui::Palette palette;
 
-    Impl(GoogleClock& source,const std::wstring& directory):clock(source),file(directory+L"\\prayer.ini"){}
+    Impl(GoogleClock& source,const std::wstring& directory):clock(source),file(directory+L"\\prayer.ini"),recording(directory+L"\\adhan.mp3"){}
     ~Impl() {
         if(IsWindow(window))DestroyWindow(window);
         destroyFonts();
@@ -176,33 +179,30 @@ struct PrayerWindow::Impl {
     }
     void display() {
         mode(false);
-        for(int i=0;i<5;++i)if(reminderMinutes[i]==choice.reminderMinutes)SendMessageW(reminder,CB_SETCURSEL,i,0);
+        for(int i=0;i<reminderCount;++i)if(reminderMinutes[i]==choice.reminderMinutes)SendMessageW(reminder,CB_SETCURSEL,i,0);
         tick();
         SetFocus(change);
     }
-    void remind(HWND owner) {
-        if(!problem.empty()||!choice.city.id||!choice.reminderMinutes||
-           (window&&(!IsWindowEnabled(window)||(editing&&IsWindowVisible(window)))))return;
-        auto event=choice.reminders.due(times,clock.read().utcMilliseconds/1000,choice.reminderMinutes);
-        if(event.index<0)return;
-        auto local=zone.local(event.utc);
-        std::wstring body=std::wstring(names[event.index])+L" at "+hhmm(local)+L"\r\n"+choice.city.name+
-            L"\r\n\r\n"+remaining(event.utc-clock.read().utcMilliseconds/1000)+
-            L".\r\n\r\nPress OK to dismiss and stop the Adhan.";
-        AdhanAudio audio;
-        if(!audio.play())body+=L"\r\nThe Adhan audio could not be played on this computer.";
-        bool shown=ui::showMessage(window&&IsWindowVisible(window)?window:owner,adhan,adhan,body);
-        audio.stop();
-        if(shown) {
-            choice.reminders.acknowledge(event);
-            prayer::savePrayerDelivery(file,event.index,event.utc);
-        }
+    bool due(PrayerAlert& alert) {
+        if(!problem.empty()||!choice.city.id||!choice.reminderMinutes)return false;
+        auto now=clock.read().utcMilliseconds/1000;
+        auto event=choice.reminders.due(times,now,choice.reminderMinutes);
+        if(event.index<0)return false;
+        alert.index=event.index;alert.utc=event.utc;
+        alert.title=event.utc>now?std::wstring(names[event.index])+L" at "+hhmm(zone.local(event.utc)):L"It's time for "+std::wstring(names[event.index]);
+        alert.body=choice.city.name+(event.utc>now?L"\n"+remaining(event.utc-now):L"\n"+hhmm(zone.local(event.utc)));
+        return true;
+    }
+    void acknowledge(const PrayerAlert& alert) {
+        prayer::Next event;event.index=alert.index;event.utc=alert.utc;
+        choice.reminders.acknowledge(event);
+        prayer::savePrayerDelivery(file,alert.index,alert.utc);
     }
     void command(int id) {
         if(id==Preview) {
-            AdhanAudio audio;
-            bool playing=audio.play();
+            bool playing=audio.play(recording);
             ui::showMessage(window,adhan,adhan,playing?L"Adhan preview. Press OK to stop.":L"The Adhan audio could not be played on this computer.",!playing);
+            audio.stop();
             return;
         }
         if(id==Change){setup();return;}
@@ -380,11 +380,11 @@ struct PrayerWindow::Impl {
         case WM_COMMAND:
             if(LOWORD(w)==Reminder&&HIWORD(w)==CBN_SELCHANGE) {
                 int index=static_cast<int>(SendMessageW(reminder,CB_GETCURSEL,0,0));
-                if(index>=0&&index<5) {
+                if(index>=0&&index<reminderCount) {
                     auto selected=choice;selected.reminderMinutes=reminderMinutes[index];
                     try {prayer::savePreference(file,selected);choice=selected;}
                     catch(...) {
-                        for(int i=0;i<5;++i)if(reminderMinutes[i]==choice.reminderMinutes)SendMessageW(reminder,CB_SETCURSEL,i,0);
+                        for(int i=0;i<reminderCount;++i)if(reminderMinutes[i]==choice.reminderMinutes)SendMessageW(reminder,CB_SETCURSEL,i,0);
                         throw;
                     }
                 }
@@ -427,9 +427,13 @@ PrayerWindow::PrayerWindow(GoogleClock& clock,const std::wstring& directory):imp
 PrayerWindow::~PrayerWindow()=default;
 void PrayerWindow::attach(HWND button){impl_->sidebar=button;impl_->restore();}
 void PrayerWindow::tick(){impl_->tick();}
-void PrayerWindow::remind(HWND owner){impl_->remind(owner);}
+bool PrayerWindow::due(PrayerAlert& alert){return impl_->due(alert);}
+bool PrayerWindow::playAdhan(){return impl_->audio.play(impl_->recording);}
+void PrayerWindow::stopAdhan(){impl_->audio.stop();}
+void PrayerWindow::acknowledge(const PrayerAlert& alert){impl_->acknowledge(alert);}
 const std::wstring& PrayerWindow::summary()const{return impl_->summary;}
-bool PrayerWindow::remindersEnabled()const{return impl_->choice.city.id&&impl_->choice.reminderMinutes>0;}
+bool PrayerWindow::remindersEnabled()const{return impl_->choice.city.id&&impl_->choice.reminderMinutes!=0;}
+bool PrayerWindow::remindersConfigured()const{return impl_->choice.city.id&&impl_->problem.empty()&&!impl_->countdown.empty();}
 void PrayerWindow::show(HWND owner) {
     if(!impl_->window) {
         auto instance=reinterpret_cast<HINSTANCE>(GetWindowLongPtrW(owner,GWLP_HINSTANCE));

@@ -1,6 +1,6 @@
 #include "platform/windows_util.h"
 #include "platform/google_time.h"
-#include "platform/prayer_background.h"
+#include "platform/tray.h"
 #include "infrastructure/sqlite_repository.h"
 #include "infrastructure/google_calendar_gateway.h"
 #include "presentation/window.h"
@@ -13,7 +13,7 @@
 namespace {
 struct StartupOptions {
     std::wstring directory;
-    bool background=false,explicitDirectory=false;
+    bool background=false,explicitDirectory=false,portable=false;
 };
 StartupOptions startupOptions() {
     int argc=0;LPWSTR* argv=CommandLineToArgvW(GetCommandLineW(),&argc);
@@ -27,23 +27,20 @@ StartupOptions startupOptions() {
     LocalFree(argv);
     return options;
 }
-std::wstring dataDirectory(std::wstring directory) {
+std::wstring dataDirectory(std::wstring directory,bool& portable) {
     if(directory.empty()) {
         wchar_t executable[32768]{};
         DWORD length=GetModuleFileNameW(nullptr,executable,32768);
         if(length&&length<32768) {
             std::wstring folder(executable);folder=folder.substr(0,folder.find_last_of(L"\\/"));
             DWORD marker=GetFileAttributesW((folder+L"\\perch.portable").c_str());
-            DWORD legacyMarker=GetFileAttributesW((folder+L"\\daylight.portable").c_str());
-            if((marker!=INVALID_FILE_ATTRIBUTES&&!(marker&FILE_ATTRIBUTE_DIRECTORY))||
-               (legacyMarker!=INVALID_FILE_ATTRIBUTES&&!(legacyMarker&FILE_ATTRIBUTE_DIRECTORY)))directory=folder+L"\\data";
+            if(marker!=INVALID_FILE_ATTRIBUTES&&!(marker&FILE_ATTRIBUTE_DIRECTORY)){directory=folder+L"\\data";portable=true;}
         }
     }
     if(directory.empty()) {
         wchar_t path[MAX_PATH]{};
         if(FAILED(SHGetFolderPathW(nullptr,CSIDL_LOCAL_APPDATA,nullptr,SHGFP_TYPE_CURRENT,path)))
             throw std::runtime_error("Could not find your local application data folder.");
-        // Stable storage identity: rebranding must not strand existing tasks.
         directory=std::wstring(path)+L"\\Perch";
     }
     wchar_t absolute[32768]{};
@@ -76,7 +73,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int showCommand)
     int result=0;
     try {
         auto options=startupOptions();
-        std::wstring directory=dataDirectory(options.directory);
+        std::wstring directory=dataDirectory(options.directory,options.portable);
         // One writer UI per data folder. Distinct --data-dir instances remain
         // independent, which also isolates tests from the user's real tasks.
         std::wstring canonical=directory;
@@ -100,7 +97,10 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int showCommand)
         }
         else {
             dayapp::SqliteRepository repository(directory+L"\\tasks.db");
-            dayapp::MainWindow application(repository,repository,directory,std::unique_ptr<dayapp::CalendarGateway>(new dayapp::GoogleCalendarGateway),!options.explicitDirectory);
+            dayapp::AppOptions app;
+            app.installed=!options.explicitDirectory&&!options.portable;
+            app.synchronizeClock=true;
+            dayapp::MainWindow application(repository,directory,std::unique_ptr<dayapp::CalendarGateway>(new dayapp::GoogleCalendarGateway),app);
             HWND window=application.create(instance,options.background?SW_HIDE:showCommand);
             if(!SetPropW(window,name.c_str(),reinterpret_cast<HANDLE>(1)))throw std::runtime_error("Could not enable reopening Perch from its shortcut.");
             MSG message{};BOOL next;

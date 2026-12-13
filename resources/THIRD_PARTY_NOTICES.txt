@@ -78,10 +78,10 @@ SPDX-License-Identifier: Unicode-3.0
 
 Adhan audio
 ===========
-Adhan by Sheikh Ali Al Mulla, listed as "Ali Mulla 1.mp3" in the
-Makkah samples of Understand Al Quran Academy's Azan Workshop.
-Source: https://understandquran.com/azan-workshop/
-Audio: https://download.understandquran.com/fileadmin/user_upload/extras/1Azan_Workshop/Ali%20Mulla%201.mp3%20%28audio%20mpeg%20Object%29.mp3
-Bundled without editorial changes. The source does not specify a license
-for this recording; the previous recording's CC0 dedication does not apply.
-No endorsement is implied.
+"Beautiful adhan" by Adam-synagda (29 April 2022).
+Source: https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg
+Bundled as Wikimedia Commons' MP3 transcode; no editorial changes.
+CC0 1.0 Universal Public Domain Dedication:
+https://creativecommons.org/publicdomain/zero/1.0/
+The creator waived copyright and related rights to the extent permitted by law.
+Provided without warranty. No endorsement is implied.

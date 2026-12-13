@@ -1,0 +1,1156 @@
+#include "notch_window.h"
+#include "theme.h"
+#include "responsive_layout.h"
+#include "../domain/quick_capture.h"
+#include "../platform/task_time.h"
+#include <commctrl.h>
+#include <shellapi.h>
+#include <windowsx.h>
+#include <imm.h>
+
+namespace dayapp {
+namespace {
+const wchar_t* backdropClass=L"Perch.NotchBackdrop";
+const wchar_t* contentClass=L"Perch.Notch";
+enum class View { Closed, Tasks, Setup, Focus, Capture };
+enum Id { Main=3001, MiniAdd, Close, ShowTasks, NewFocus, Entry, EntryAdd, Workspace, Undo,
+          When, Important, Remind, AssistA, AssistB, AssistC, Keep, Add, Existing, Anyway,
+          Primary, Secondary, End, MinutesA, MinutesB, MinutesC,
+          Check=3050, Title=3060, Star=3070, Activity=3080 };
+enum Timer { Animate=1, Feedback, RowDone, Parse };
+constexpr int maxRows=3,maxActivities=3,entryWidth=352;
+
+struct Shell {
+    COLORREF charcoal=RGB(0x10,0x17,0x19),slate=RGB(0x26,0x31,0x34),mist=RGB(0xF4,0xF7,0xF6),silver=RGB(0xAA,0xB8,0xB8);
+    COLORREF seafoam=RGB(0x80,0xE5,0xC5),amber=RGB(0xFF,0xC6,0x6C),salmon=RGB(0xFF,0x9B,0x92);
+    COLORREF border=RGB(0x70,0x85,0x86),divider=RGB(0x34,0x40,0x43),ink=RGB(0x10,0x17,0x19);
+    COLORREF greenChip=RGB(0x1C,0x36,0x31),amberChip=RGB(0x38,0x2D,0x1E);
+    bool highContrast=false;
+    void update() {
+        *this=Shell{};
+        ui::Palette system;system.update();
+        if(!system.highContrast)return;
+        highContrast=true;
+        charcoal=slate=greenChip=amberChip=GetSysColor(COLOR_WINDOW);
+        mist=silver=amber=salmon=border=divider=GetSysColor(COLOR_WINDOWTEXT);
+        seafoam=GetSysColor(COLOR_HIGHLIGHT);ink=GetSysColor(COLOR_HIGHLIGHTTEXT);
+    }
+};
+bool animationsEnabled() {
+    BOOL on=TRUE;SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&on,0);return on!=FALSE;
+}
+// A flat top edge, two concave shoulders and round bottom corners, or an inset capsule.
+void outline(Gdiplus::GraphicsPath& path,float w,float h,float shoulder,float radius,bool capsule) {
+    if(capsule) {
+        float d=std::min(radius*2,std::min(w,h));
+        path.AddArc(0.f,0.f,d,d,180.f,90.f);path.AddArc(w-d,0.f,d,d,270.f,90.f);
+        path.AddArc(w-d,h-d,d,d,0.f,90.f);path.AddArc(0.f,h-d,d,d,90.f,90.f);
+    } else {
+        float s=shoulder,d=std::min(radius*2,h);
+        path.AddLine(0.f,0.f,w,0.f);
+        path.AddArc(w-s,0.f,2*s,2*s,270.f,-90.f);
+        path.AddArc(w-s-d,h-d,d,d,0.f,90.f);
+        path.AddArc(s,h-d,d,d,90.f,90.f);
+        path.AddArc(-s,0.f,2*s,2*s,0.f,-90.f);
+    }
+    path.CloseFigure();
+}
+// The open track that progress follows: down the left, along the bottom and up the right.
+std::vector<Gdiplus::PointF> track(float w,float h,float shoulder,float radius,float inset,bool capsule) {
+    Gdiplus::GraphicsPath path;
+    float s=(capsule?0:shoulder)+inset,r=std::max(1.f,radius-inset),b=h-inset,top=capsule?radius:shoulder+inset;
+    path.AddLine(s,top,s,std::max(top,b-r));
+    path.AddArc(s,b-2*r,2*r,2*r,180.f,-90.f);
+    path.AddArc(w-s-2*r,b-2*r,2*r,2*r,90.f,-90.f);
+    path.AddLine(w-s,std::max(top,b-r),w-s,top);
+    path.Flatten(nullptr,.25f);
+    std::vector<Gdiplus::PointF> points(path.GetPointCount());
+    if(!points.empty())path.GetPathPoints(points.data(),static_cast<INT>(points.size()));
+    return points;
+}
+std::vector<Gdiplus::PointF> portion(const std::vector<Gdiplus::PointF>& points,double fraction) {
+    auto distance=[](Gdiplus::PointF a,Gdiplus::PointF b){return std::hypot(b.X-a.X,b.Y-a.Y);};
+    double total=0;
+    for(std::size_t i=1;i<points.size();++i)total+=distance(points[i-1],points[i]);
+    double left=total*std::max(0.,std::min(1.,fraction));
+    std::vector<Gdiplus::PointF> result;
+    if(points.empty())return result;
+    result.push_back(points[0]);
+    for(std::size_t i=1;i<points.size()&&left>0;++i) {
+        double step=distance(points[i-1],points[i]);
+        if(step<=0)continue;
+        float t=static_cast<float>(std::min(1.,left/step));
+        result.push_back({points[i-1].X+(points[i].X-points[i-1].X)*t,points[i-1].Y+(points[i].Y-points[i-1].Y)*t});
+        left-=step;
+    }
+    return result;
+}
+}
+
+struct NotchWindow::Impl {
+    NotchHost& host;
+    HWND backdrop=nullptr,content=nullptr,entry=nullptr,tooltip=nullptr,prior=nullptr;
+    HWND minutes[3]{},minuteLabels[3]{};
+    HFONT heading=nullptr,normal=nullptr,action=nullptr,smallFont=nullptr,strong=nullptr,timer=nullptr;
+    HBRUSH shellBrush=nullptr,entryBrush=nullptr;
+    Shell shell;
+    View view=View::Closed;
+    bool on=false,temporary=false,suppressed=false,capsule=false,refreshing=false,activating=false;
+    HMONITOR monitor=nullptr;
+    int dpi=96,anchorX=0,anchorY=0;
+    // Body sizes in DIPs, without shoulders.
+    double width=160,height=42,fromWidth=160,fromHeight=42;
+    int targetWidth=160,targetHeight=42,contentWidth=160;
+    std::uint64_t animationStart=0;
+    int animationLength=0;
+    NotchView compact;
+    std::wstring tooltipText[maxRows];
+    Counts counts;
+    std::vector<Task> rows;
+    TaskId justCompleted=0;
+    std::vector<NotchView> activities;
+    std::wstring message;
+    bool messageIsError=false;
+    // Quick capture
+    capture::Options options;
+    capture::Suggestion suggestion;
+    bool literal=false,remind=false;
+    std::int64_t due=0;
+    std::wstring problem;
+    TaskId duplicate=0;
+    bool duplicateChecked=false;
+    // Focus setup
+    TaskId setupTask=0;
+    std::wstring setupTitle;
+    HWND hovered=nullptr;
+
+    explicit Impl(NotchHost& owner):host(owner){shell.update();}
+    ~Impl() {
+        if(content){SetWindowLongPtrW(content,GWLP_USERDATA,0);DestroyWindow(content);}
+        if(backdrop){SetWindowLongPtrW(backdrop,GWLP_USERDATA,0);DestroyWindow(backdrop);}
+        destroyFonts();
+        if(shellBrush)DeleteObject(shellBrush);
+        if(entryBrush)DeleteObject(entryBrush);
+    }
+    int px(double value) const {return static_cast<int>(std::lround(value*dpi/96));}
+    int shoulder() const {return capsule?0:view==View::Closed&&targetHeight<60?11:14;}
+    int radius() const {return view==View::Closed?19:28;}
+    HWND item(int id) const {return GetDlgItem(content,id);}
+    void destroyFonts() {
+        for(HFONT f:{heading,normal,action,smallFont,strong,timer})if(f)DeleteObject(f);
+        heading=normal=action=smallFont=strong=timer=nullptr;
+    }
+    void fonts() {
+        destroyFonts();
+        auto make=[&](int size,int weight) {
+            return CreateFontW(-px(size),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+        };
+        heading=make(18,FW_SEMIBOLD);normal=make(15,FW_NORMAL);action=make(14,FW_NORMAL);smallFont=make(13,FW_NORMAL);
+        strong=make(15,FW_SEMIBOLD);timer=make(50,FW_SEMIBOLD);
+        for(HWND control:{entry,minutes[0],minutes[1],minutes[2]})SendMessageW(control,WM_SETFONT,reinterpret_cast<WPARAM>(normal),TRUE);
+        for(HWND control:minuteLabels)SendMessageW(control,WM_SETFONT,reinterpret_cast<WPARAM>(smallFont),TRUE);
+    }
+    void brushes() {
+        if(shellBrush)DeleteObject(shellBrush);
+        if(entryBrush)DeleteObject(entryBrush);
+        shellBrush=CreateSolidBrush(shell.charcoal);entryBrush=CreateSolidBrush(shell.slate);
+    }
+    HWND button(int id,const wchar_t* text) {
+        HWND control=CreateWindowExW(0,L"BUTTON",text,WS_CHILD|WS_TABSTOP|BS_OWNERDRAW,0,0,0,0,content,
+            reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),nullptr,nullptr);
+        SetWindowSubclass(control,buttonProcedure,1,reinterpret_cast<DWORD_PTR>(this));
+        return control;
+    }
+    void controls() {
+        button(Main,L"Open tasks");button(MiniAdd,L"Add a task");
+        button(NewFocus,L"Start a focus session");button(ShowTasks,L"Tasks");button(Close,L"Collapse");
+        entry=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|WS_TABSTOP|ES_AUTOHSCROLL,0,0,0,0,content,reinterpret_cast<HMENU>(Entry),nullptr,nullptr);
+        SendMessageW(entry,EM_LIMITTEXT,480,0);
+        SetWindowSubclass(entry,entryProcedure,1,reinterpret_cast<DWORD_PTR>(this));
+        button(EntryAdd,L"Add task");
+        for(int i=0;i<maxActivities;++i)button(Activity+i,L"");
+        for(int i=0;i<maxRows;++i){button(Check+i,L"");button(Title+i,L"");button(Star+i,L"");}
+        button(When,L"");button(Important,L"Remove importance");button(Remind,L"Remind me");
+        button(AssistA,L"");button(AssistB,L"");button(AssistC,L"");
+        button(Keep,L"Keep original text");button(Add,L"Add task");button(Existing,L"Open existing");button(Anyway,L"Add anyway");
+        const wchar_t* names[]={L"Focus minutes",L"Break minutes",L"Long break minutes"};
+        for(int i=0;i<3;++i) {
+            minuteLabels[i]=CreateWindowExW(0,L"STATIC",names[i],WS_CHILD|SS_CENTER,0,0,0,0,content,nullptr,nullptr,nullptr);
+            minutes[i]=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|WS_TABSTOP|ES_NUMBER|ES_CENTER,0,0,0,0,content,
+                reinterpret_cast<HMENU>(static_cast<INT_PTR>(MinutesA+i)),nullptr,nullptr);
+            SendMessageW(minutes[i],EM_LIMITTEXT,3,0);
+            SetWindowSubclass(minutes[i],entryProcedure,1,reinterpret_cast<DWORD_PTR>(this));
+        }
+        button(Primary,L"");button(Secondary,L"");button(Workspace,L"Open workspace");button(End,L"End session");button(Undo,L"Undo");
+        tooltip=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,WS_POPUP|TTS_NOPREFIX|TTS_ALWAYSTIP,0,0,0,0,content,nullptr,nullptr,nullptr);
+        SendMessageW(tooltip,TTM_SETMAXTIPWIDTH,0,360);
+        for(int i=0;i<maxRows;++i) {
+            TOOLINFOW tool{};tool.cbSize=sizeof(tool);tool.uFlags=TTF_IDISHWND|TTF_SUBCLASS;tool.hwnd=content;
+            tool.uId=reinterpret_cast<UINT_PTR>(item(Title+i));tool.lpszText=const_cast<wchar_t*>(L"");
+            SendMessageW(tooltip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&tool));
+        }
+        fonts();brushes();
+    }
+    void create() {
+        if(content)return;
+        auto instance=GetModuleHandleW(nullptr);
+        WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.hInstance=instance;wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
+        wc.hIcon=LoadIconW(instance,MAKEINTRESOURCEW(1));
+        wc.lpfnWndProc=backdropProcedure;wc.lpszClassName=backdropClass;
+        if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)throw std::runtime_error("Could not register the notch.");
+        wc.lpfnWndProc=contentProcedure;wc.lpszClassName=contentClass;
+        if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)throw std::runtime_error("Could not register the notch.");
+        backdrop=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED|WS_EX_NOACTIVATE,backdropClass,L"",WS_POPUP,anchorX,anchorY,1,1,nullptr,nullptr,instance,this);
+        if(!backdrop)throw std::runtime_error("Could not create the notch.");
+        content=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_CONTROLPARENT,contentClass,L"Perch notch",WS_POPUP|WS_CLIPCHILDREN,anchorX,anchorY,1,1,backdrop,nullptr,instance,this);
+        if(!content)throw std::runtime_error("Could not create the notch.");
+        dpi=ui::windowDpi(content);
+        controls();
+    }
+    // Position -----------------------------------------------------------------------------
+    void anchor(HWND reference=nullptr) {
+        MONITORINFO info{};info.cbSize=sizeof(info);
+        if(reference)monitor=MonitorFromWindow(reference,MONITOR_DEFAULTTOPRIMARY);
+        if(!monitor||!GetMonitorInfoW(monitor,&info)) {
+            monitor=MonitorFromPoint({0,0},MONITOR_DEFAULTTOPRIMARY);GetMonitorInfoW(monitor,&info);
+        }
+        APPBARDATA bar{};bar.cbSize=sizeof(bar);bar.uEdge=ABE_TOP;
+        capsule=info.rcWork.top>info.rcMonitor.top||SHAppBarMessage(ABM_GETAUTOHIDEBAR,&bar)!=0;
+        anchorX=(info.rcWork.left+info.rcWork.right)/2;
+        anchorY=info.rcWork.top+(capsule?px(6):0);
+    }
+    int availableHeight() const {
+        MONITORINFO info{};info.cbSize=sizeof(info);
+        if(!GetMonitorInfoW(monitor,&info))return 1000;
+        return MulDiv(info.rcWork.bottom-anchorY,96,dpi)-8;
+    }
+    bool shown() const {return (on||temporary)&&!suppressed;}
+    void apply() {
+        if(!content)return;
+        if(!shown()){ShowWindow(content,SW_HIDE);ShowWindow(backdrop,SW_HIDE);return;}
+        drawBackdrop();
+        int fullWidth=px(contentWidth),fullHeight=px(std::max<double>(height,targetHeight));
+        SetWindowPos(content,HWND_TOPMOST,anchorX-fullWidth/2,anchorY,fullWidth,fullHeight,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+        // The interior clips slightly inside the smooth edge that the backdrop draws.
+        int inset=px(4),w=px(width),h=px(height),left=(fullWidth-w)/2+inset,corner=std::max(2,2*(px(radius())-inset));
+        HRGN region=CreateRoundRectRgn(left,capsule?inset:-corner,left+w-2*inset+1,h-inset+1,corner,corner);
+        if(!SetWindowRgn(content,region,TRUE))DeleteObject(region);
+    }
+    void drawBackdrop() {
+        float s=static_cast<float>(px(shoulder()));
+        int w=px(width)+2*static_cast<int>(s),h=px(height);
+        BITMAPINFO info{};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);info.bmiHeader.biWidth=w;info.bmiHeader.biHeight=-h;
+        info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
+        void* bits=nullptr;HDC screen=GetDC(nullptr),dc=CreateCompatibleDC(screen);
+        HBITMAP bitmap=CreateDIBSection(screen,&info,DIB_RGB_COLORS,&bits,nullptr,0);
+        if(bitmap) {
+            auto old=SelectObject(dc,bitmap);
+            {
+                using namespace Gdiplus;
+                Bitmap surface(w,h,w*4,PixelFormat32bppPARGB,static_cast<BYTE*>(bits));
+                Graphics graphics(&surface);graphics.SetSmoothingMode(SmoothingModeAntiAlias);graphics.SetPixelOffsetMode(PixelOffsetModeHalf);
+                graphics.Clear(Color(0,0,0,0));
+                float r=static_cast<float>(px(radius()));
+                GraphicsPath path;outline(path,static_cast<float>(w),static_cast<float>(h),s,r,capsule);
+                SolidBrush fill(ui::color(shell.charcoal));graphics.FillPath(&fill,&path);
+                if(shell.highContrast){Pen edge(ui::color(shell.border),static_cast<float>(px(2)));edge.SetAlignment(PenAlignmentInset);graphics.DrawPath(&edge,&path);}
+                double progress=currentProgress();
+                if(progress>=0&&!animating()) {
+                    float thickness=static_cast<float>(dpi)/96*2;
+                    auto points=track(static_cast<float>(w),static_cast<float>(h),s,r,thickness*1.25f,capsule);
+                    Pen rail(ui::color(shell.divider),thickness),bright(ui::color(compact.activity==NotchActivity::Break?shell.amber:shell.seafoam),thickness);
+                    for(Pen* pen:{&rail,&bright}){pen->SetStartCap(LineCapRound);pen->SetEndCap(LineCapRound);pen->SetLineJoin(LineJoinRound);}
+                    if(view!=View::Closed&&points.size()>1)graphics.DrawLines(&rail,points.data(),static_cast<INT>(points.size()));
+                    auto done=portion(points,progress);
+                    if(done.size()>1)graphics.DrawLines(&bright,done.data(),static_cast<INT>(done.size()));
+                }
+            }
+            POINT at{anchorX-w/2,anchorY},origin{0,0};SIZE size{w,h};BLENDFUNCTION blend{AC_SRC_OVER,0,255,AC_SRC_ALPHA};
+            UpdateLayeredWindow(backdrop,screen,&at,&size,dc,&origin,0,&blend,ULW_ALPHA);
+            SelectObject(dc,old);DeleteObject(bitmap);
+        }
+        DeleteDC(dc);ReleaseDC(nullptr,screen);
+        ShowWindow(backdrop,SW_SHOWNOACTIVATE);
+    }
+    double currentProgress() const {
+        return (view==View::Closed||view==View::Focus)&&(compact.activity==NotchActivity::Focus||compact.activity==NotchActivity::Break)?compact.progress:-1;
+    }
+    bool animating() const {return animationLength>0;}
+    void resize(int newWidth,int newHeight,bool animate) {
+        targetWidth=newWidth;targetHeight=newHeight;
+        bool opening=newHeight>=height;
+        // Keep the larger layout in place while the silhouette grows or shrinks around it.
+        contentWidth=std::max(newWidth,static_cast<int>(std::ceil(width)));
+        if(view!=View::Closed)contentWidth=newWidth;
+        if(!animate||!animationsEnabled()||!shown()||(std::abs(newWidth-width)<1&&std::abs(newHeight-height)<1)) {
+            finish();return;
+        }
+        fromWidth=width;fromHeight=height;animationStart=GetTickCount64();animationLength=opening?180:130;
+        SetTimer(content,Animate,10,nullptr);apply();
+    }
+    void finish() {
+        KillTimer(content,Animate);animationLength=0;
+        width=targetWidth;height=targetHeight;
+        if(view==View::Closed)contentWidth=targetWidth;
+        arrange();apply();
+    }
+    void step() {
+        double t=std::min(1.,static_cast<double>(GetTickCount64()-animationStart)/animationLength);
+        if(t>=1){finish();return;}
+        double eased=1-std::pow(1-t,3);
+        width=fromWidth+(targetWidth-fromWidth)*eased;height=fromHeight+(targetHeight-fromHeight)*eased;
+        apply();
+    }
+    // Content ------------------------------------------------------------------------------
+    int textWidth(const std::wstring& text,HFONT font) const {
+        HDC dc=GetDC(content);auto old=SelectObject(dc,font);SIZE size{};
+        GetTextExtentPoint32W(dc,text.c_str(),static_cast<int>(text.size()),&size);
+        SelectObject(dc,old);ReleaseDC(content,dc);
+        return MulDiv(size.cx,96,dpi)+1;
+    }
+    std::wstring steadyDigits(std::wstring text) const {
+        for(auto& c:text)if(c>=L'0'&&c<=L'9')c=L'0';
+        return text;
+    }
+    void place(int id,int x,int y,int w,int h) {
+        HWND control=item(id);
+        SetWindowPos(control,nullptr,px(x),px(y),px(w),px(h),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    }
+    void setText(int id,const std::wstring& text) {
+        HWND control=item(id);
+        if(windowText(control)!=text)SetWindowTextW(control,text.c_str());
+    }
+    std::wstring entryText() const {return windowText(entry);}
+    int compactWidth() const {
+        int text=textWidth(compact.label,normal)+(compact.value.empty()?0:textWidth(steadyDigits(compact.value),strong)+8);
+        return std::max(compact.activity==NotchActivity::Idle?160:200,16+20+10+text+14+50);
+    }
+    int compactHeight() const {return compact.activity==NotchActivity::Idle?42:44;}
+    struct Chips { int rows=0; std::vector<std::pair<int,RECT>> items; };
+    std::wstring chipText(int id) const {
+        switch(id) {
+        case When: {
+            if(due)return friendlyTaskTime(due,currentTime());
+            std::wstring text;
+            if(suggestion.hasDate) {
+                SYSTEMTIME noon{};noon.wYear=static_cast<WORD>(suggestion.date.year);noon.wMonth=static_cast<WORD>(suggestion.date.month);
+                noon.wDay=static_cast<WORD>(suggestion.date.day);noon.wHour=12;
+                text=friendlyTaskTime(taskTimeFromLocal(noon),currentTime());text=text.substr(0,text.find(L','));
+            }
+            if(suggestion.hasTime){std::wostringstream s;s<<std::setfill(L'0')<<std::setw(2)<<suggestion.hour<<L':'<<std::setw(2)<<suggestion.minute;text+=(text.empty()?L"":L", ")+s.str();}
+            return text.empty()?L"Date or time":text;
+        }
+        case Important:return L"Important";
+        case Remind:return remind?L"Reminder on":L"Remind me";
+        case AssistA:return suggestion.hasDate?L"9:00":L"Today";
+        case AssistB:return suggestion.hasDate?L"14:00":L"Tomorrow";
+        case AssistC:return L"18:00";
+        }
+        return {};
+    }
+    Chips chips() const {
+        Chips result;
+        if(literal)return result;
+        std::vector<int> ids;
+        if(suggestion.hasDate||suggestion.hasTime||suggestion.invalid)ids.push_back(When);
+        if(suggestion.important)ids.push_back(Important);
+        if(due>currentTime())ids.push_back(Remind);
+        if(!suggestion.conflict&&!suggestion.invalid&&suggestion.hasDate!=suggestion.hasTime) {
+            ids.push_back(AssistA);ids.push_back(AssistB);if(suggestion.hasDate)ids.push_back(AssistC);
+        }
+        int x=18,y=0;
+        for(int id:ids) {
+            bool removable=id==When||id==Important;
+            int w=textWidth(chipText(id),action)+26+(removable?22:0)+(id==Important?22:0);
+            if(x>18&&x+w>18+entryWidth){x=18;y+=44;}
+            result.items.push_back({id,{x,y,x+std::min(w,entryWidth),y+36}});x+=w+8;
+        }
+        result.rows=ids.empty()?0:y/44+1;
+        return result;
+    }
+    std::wstring warning() const {
+        // While typing, one line is reserved for the final minute before a power action.
+        for(const auto& a:activities)if(a.activity==NotchActivity::Power&&powerUrgent)return a.label+L" in "+a.value+L". Cancel it from Power schedule.";
+        return {};
+    }
+    bool powerUrgent=false;
+    std::wstring line() const {
+        if(!message.empty())return message;
+        auto power=warning();if(!power.empty())return power;
+        return view==View::Capture?problem:L"";
+    }
+    int messageHeight() const {return line().empty()?0:28;}
+    int visibleRows() const {
+        int limit=std::min<int>(maxRows,static_cast<int>(rows.size()));
+        int fixed=114+54+messageHeight()+(activities.empty()?0:44);
+        while(limit>1&&fixed+limit*52>availableHeight())--limit;
+        return limit;
+    }
+    int viewHeight() const {
+        switch(view) {
+        case View::Tasks:return 114+messageHeight()+(activities.empty()?0:44)+std::max(1,visibleRows())*52+54;
+        case View::Capture:{auto c=chips();return 262+44*std::max(0,c.rows)+messageHeight();}
+        case View::Focus:case View::Setup:return 306+messageHeight();
+        default:return compactHeight();
+        }
+    }
+    std::wstring describe(const Task& task) const {
+        std::wstring text=task.title;
+        if(task.starred)text+=L", important";
+        if(task.dueAt) {
+            text+=L", due "+formattedTaskTime(task.dueAt);
+            text+=task.reminderMinutes<0?L", no reminder":task.reminderMinutes?L", reminder "+number(task.reminderMinutes)+L" minutes before":L", reminder at task time";
+            if(task.repeat)text+=std::wstring(L", ")+repeatName(task.repeat);
+        }
+        return text;
+    }
+    void hideAll(const std::vector<int>& keep) {
+        for(HWND child=GetWindow(content,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
+            int id=GetDlgCtrlID(child);
+            if(!id)continue; // field labels belong to the setup view, below
+            if(std::find(keep.begin(),keep.end(),id)==keep.end()&&IsWindowVisible(child)) {
+                if(GetFocus()==child)SetFocus(content);
+                ShowWindow(child,SW_HIDE);
+            }
+        }
+        if(view!=View::Setup)for(HWND label:minuteLabels)ShowWindow(label,SW_HIDE);
+    }
+    void arrange() {
+        std::vector<int> keep;
+        auto put=[&](int id,int x,int y,int w,int h){place(id,x,y,w,h);keep.push_back(id);};
+        bool entryView=view==View::Tasks||view==View::Capture;
+        switch(view) {
+        case View::Closed: {
+            put(Main,4,0,contentWidth-54,targetHeight-4);put(MiniAdd,contentWidth-48,0,44,targetHeight-4);
+            std::wstring name=compact.label;
+            if(compact.activity==NotchActivity::Power)name+=L" scheduled";
+            setText(Main,name+L", open");
+            break;}
+        case View::Tasks:case View::Capture: {
+            put(Close,388-48,10,36,36);
+            if(view==View::Tasks&&!host.notchFocus().active())put(NewFocus,388-88,10,36,36);
+            put(EntryAdd,18+entryWidth-41,65,32,32);
+            SetWindowPos(entry,nullptr,px(18+15),px(56+14),px(entryWidth-72),px(22),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);keep.push_back(Entry);
+            int y=114+messageHeight();
+            if(view==View::Capture) {
+                auto c=chips();
+                for(auto& chip:c.items) {
+                    put(chip.first,chip.second.left,y+chip.second.top,chip.second.right-chip.second.left,36);
+                    setText(chip.first,chip.first==When?L"Remove date and time: "+chipText(When):chip.first==Important?L"Remove importance":chipText(chip.first));
+                }
+                y+=44*c.rows+68+18;
+                if(duplicate) {put(Existing,18,y+6,130,42);put(Anyway,388-18-130,y+6,130,42);}
+                else {
+                    if(!literal)put(Keep,10,y+6,150,42);
+                    put(Add,388-18-122,y+6,122,42);
+                    setText(Keep,L"Keep original text");
+                }
+                setText(Close,L"Close quick capture");
+            } else {
+                setText(Close,L"Collapse");
+                if(!activities.empty()) {
+                    int count=static_cast<int>(activities.size()),w=(entryWidth-8*(count-1))/count;
+                    for(int i=0;i<count;++i) {
+                        put(Activity+i,18+i*(w+8),y,w,36);
+                        setText(Activity+i,L"Open "+activities[i].label);
+                    }
+                    y+=44;
+                }
+                int count=visibleRows();
+                for(int i=0;i<count;++i) {
+                    const Task& task=rows[i];
+                    put(Check+i,14,y+8,36,36);put(Title+i,54,y,388-54-60,52);put(Star+i,388-54,y+8,36,36);
+                    setText(Check+i,L"Complete "+describe(task));
+                    setText(Title+i,describe(task));
+                    setText(Star+i,(task.starred?L"Remove importance: ":L"Mark important: ")+task.title);
+                    tooltipText[i]=textWidth(task.title,normal)>388-54-60-8?task.title:L"";
+                    TOOLINFOW tool{};tool.cbSize=sizeof(tool);tool.hwnd=content;tool.uId=reinterpret_cast<UINT_PTR>(item(Title+i));
+                    tool.lpszText=const_cast<wchar_t*>(tooltipText[i].c_str());
+                    SendMessageW(tooltip,TTM_UPDATETIPTEXTW,0,reinterpret_cast<LPARAM>(&tool));
+                    y+=52;
+                }
+                if(!count)y+=52;
+                put(Workspace,14,y+8,160,38);put(Undo,388-14-86,y+8,86,38);
+                EnableWindow(item(Undo),host.notchCanUndo());
+            }
+            break;}
+        case View::Setup: {
+            put(Close,388-48,10,36,36);setText(Close,L"Cancel");
+            int y=messageHeight();
+            for(int i=0;i<3;++i) {
+                int x=30+i*112;
+                MoveWindow(minuteLabels[i],px(x-4),px(y+112),px(112),px(20),TRUE);ShowWindow(minuteLabels[i],SW_SHOWNA);
+                SetWindowPos(minutes[i],nullptr,px(x+12),px(y+146),px(80),px(22),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);keep.push_back(MinutesA+i);
+            }
+            setText(Primary,host.notchFocus().active()?L"Replace session":L"Start focus");setText(Secondary,L"Cancel");
+            put(Primary,30,y+218,200,44);put(Secondary,242,y+218,116,44);
+            break;}
+        case View::Focus: {
+            put(ShowTasks,388-88,10,36,36);put(Close,388-48,10,36,36);setText(Close,L"Collapse");
+            auto& focus=host.notchFocus();
+            const wchar_t* first=L"Pause",*second=L"Skip";
+            if(focus.phase()==FocusPhase::BreakPrompt){first=L"Start break";second=L"Skip break";}
+            else if(focus.phase()==FocusPhase::NextPrompt){first=L"Start next session";second=L"End";}
+            else if(focus.paused())first=L"Resume";
+            setText(Primary,first);setText(Secondary,second);
+            int y=messageHeight();
+            put(Primary,33,y+196,207,44);put(Secondary,249,y+196,106,44);
+            if(focus.phase()!=FocusPhase::NextPrompt)put(End,388-18-100,y+254,100,36);
+            break;}
+        }
+        hideAll(keep);
+        if(entryView)ShowWindow(entry,SW_SHOWNA);
+        InvalidateRect(content,nullptr,FALSE);
+        for(HWND child=GetWindow(content,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))InvalidateRect(child,nullptr,FALSE);
+    }
+    void load() {
+        counts=host.notchCounts();rows=host.notchTasks(maxRows);
+    }
+    void loadActivity() {
+        auto snapshot=host.notchSnapshot();
+        powerUrgent=snapshot.power&&snapshot.powerSeconds<=60;
+        compact=presentNotch(snapshot);
+        std::vector<NotchView> next;
+        if(powerUrgent)next.push_back(describeActivity(NotchActivity::Power,snapshot));
+        if(snapshot.focus!=FocusPhase::Idle)next.push_back(describeActivity(snapshot.focus==FocusPhase::Focus?NotchActivity::Focus:snapshot.focus==FocusPhase::Break?NotchActivity::Break:NotchActivity::FocusPrompt,snapshot));
+        if(snapshot.stopwatch)next.push_back(describeActivity(NotchActivity::Stopwatch,snapshot));
+        if(snapshot.power&&!powerUrgent)next.push_back(describeActivity(NotchActivity::Power,snapshot));
+        activities=std::move(next);
+    }
+    void show(View next,bool animate=true) {
+        view=next;hovered=nullptr;
+        if(view==View::Closed){message.clear();messageIsError=false;loadActivity();}
+        if(view==View::Closed){arrangeWhenClosed(animate);return;}
+        resizeForView(animate);
+    }
+    void arrangeWhenClosed(bool animate) {
+        // The open layout stays until the silhouette has shrunk, then the compact one appears.
+        resize(compactWidth(),compactHeight(),animate);
+    }
+    void resizeForView(bool animate) {
+        int h=std::min(viewHeight(),std::max(200,availableHeight()));
+        contentWidth=388;targetWidth=388;targetHeight=h;
+        arrange();resize(388,h,animate);
+    }
+    void activate(HWND focusOn) {
+        activating=true;
+        HWND current=GetForegroundWindow();
+        if(current!=content)prior=current;
+        SetForegroundWindow(content);SetActiveWindow(content);
+        if(focusOn)SetFocus(focusOn);
+        activating=false;
+    }
+    void openTasks(bool typing) {
+        if(!shown())return;
+        load();loadActivity();
+        show(suggestion.any()&&!entryText().empty()&&!literal?View::Capture:View::Tasks);
+        activate(typing||rows.empty()?entry:visibleRows()?item(Check):entry);
+    }
+    void collapse(bool returnFocus) {
+        if(view==View::Closed)return;
+        if(justCompleted)finishRow();
+        HWND target=prior;prior=nullptr;
+        bool hide=temporary;
+        show(View::Closed,!hide);
+        if(hide){temporary=false;finish();}
+        if(returnFocus&&IsWindow(target)&&IsWindowVisible(target)&&!IsIconic(target))SetForegroundWindow(target);
+        else if(returnFocus&&GetForegroundWindow()==content) {
+            // Hand the keyboard back instead of keeping it on a collapsed notch.
+            HWND next=GetWindow(backdrop,GW_HWNDNEXT);
+            while(next&&(!IsWindowVisible(next)||IsIconic(next)||(GetWindowLongPtrW(next,GWL_EXSTYLE)&(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE))))next=GetWindow(next,GW_HWNDNEXT);
+            if(next)SetForegroundWindow(next);
+        }
+    }
+    // Quick capture ------------------------------------------------------------------------
+    void parse() {
+        KillTimer(content,Parse);
+        if(composing()){SetTimer(content,Parse,250,nullptr);return;}
+        std::wstring text=entryText();
+        duplicate=0;duplicateChecked=false;message.clear();messageIsError=false;problem.clear();due=0;
+        auto now=currentTime();auto today=civilDate(localTaskTime(now));
+        suggestion=capture::parse(text,today,options);
+        if(text.empty()){options={};literal=false;remind=false;}
+        if(!literal&&!text.empty()) {
+            if(suggestion.invalid)problem=L"That date or time doesn't exist. Edit it or remove it.";
+            else if(suggestion.conflict)problem=L"Two different dates or times. Keep only one.";
+            else if(suggestion.hasDate&&!suggestion.hasTime)problem=L"Add a time, or remove the date.";
+            else if(suggestion.hasTime&&!suggestion.hasDate)problem=L"Add a day, or remove the time.";
+            else if(suggestion.hasDate) {
+                SYSTEMTIME local{};local.wYear=static_cast<WORD>(suggestion.date.year);local.wMonth=static_cast<WORD>(suggestion.date.month);local.wDay=static_cast<WORD>(suggestion.date.day);
+                local.wHour=static_cast<WORD>(suggestion.hour);local.wMinute=static_cast<WORD>(suggestion.minute);local.wSecond=static_cast<WORD>(suggestion.second);
+                try {due=taskTimeFromLocal(local);if(due<=now){remind=false;problem=L"This time has already passed.";}}
+                catch(const std::exception& e){problem=fromUtf8(e.what());}
+            }
+        }
+        if(!due)remind=false;
+        if(view==View::Tasks||view==View::Capture) {
+            View next=!text.empty()&&!literal&&suggestion.any()?View::Capture:View::Tasks;
+            if(next!=view||next==View::Capture||(next==View::Tasks&&targetHeight!=viewHeight()))show(next);
+            else arrange();
+        }
+    }
+    bool composing() const {
+        HIMC context=ImmGetContext(entry);if(!context)return false;
+        bool active=ImmGetCompositionStringW(context,GCS_COMPSTR,nullptr,0)>0;
+        ImmReleaseContext(entry,context);return active;
+    }
+    void fail(const std::exception& error) {
+        std::wstring text=L"Something went wrong. Your text is still here.";
+        try {text=fromUtf8(error.what());}catch(...){}
+        fail(text);
+    }
+    void fail(const std::wstring& text) {
+        message=text;messageIsError=true;
+        if(view!=View::Closed)resizeForView(true);
+        NotifyWinEvent(EVENT_SYSTEM_ALERT,content,OBJID_ALERT,CHILDID_SELF);
+    }
+    void submit(bool anyway) {
+        parse();
+        std::wstring text=entryText();
+        NewTask task;
+        bool parsed=view==View::Capture&&!literal;
+        if(parsed) {
+            bool unresolved=suggestion.invalid||suggestion.conflict||suggestion.hasDate!=suggestion.hasTime||(suggestion.hasDate&&!due);
+            if(unresolved){SetFocus(entry);MessageBeep(MB_ICONWARNING);return;}
+            task=NewTask(suggestion.title,due,remind&&due?0:-1,suggestion.important);
+            if(suggestion.title.empty()){fail(L"Give your task a name first.");SetFocus(entry);return;}
+        } else task.title=text;
+        task.title=validatedTitle(task.title);
+        if(!anyway&&!duplicateChecked) {
+            duplicateChecked=true;duplicate=host.notchDuplicate(task.title,task.dueAt);
+            if(duplicate){view=View::Capture;message=L"You already have this unfinished task.";messageIsError=false;resizeForView(true);SetFocus(item(Existing));return;}
+        }
+        host.notchAdd(task);
+        // Saved. From here on, never repeat the write.
+        KillTimer(content,Parse);refreshing=true;SetWindowTextW(entry,L"");refreshing=false;
+        suggestion={};options={};literal=false;remind=false;due=0;duplicate=0;duplicateChecked=false;problem.clear();message.clear();messageIsError=false;
+        load();loadActivity();
+        if(temporary||returnAfterSave){returnAfterSave=false;collapse(true);return;}
+        show(View::Tasks);SetFocus(entry);
+    }
+    bool returnAfterSave=false;
+    void append(const std::wstring& word) {
+        auto text=entryText();
+        if(!text.empty()&&!std::iswspace(text.back()))text+=L' ';
+        text+=word;
+        SetWindowTextW(entry,text.c_str());SendMessageW(entry,EM_SETSEL,text.size(),text.size());SetFocus(entry);parse();
+    }
+    // Commands -----------------------------------------------------------------------------
+    void finishRow() {
+        KillTimer(content,RowDone);justCompleted=0;
+        int focused=GetFocus()?GetDlgCtrlID(GetFocus()):0;
+        load();loadActivity();
+        if(view==View::Tasks) {
+            resizeForView(true);
+            // Move focus to the next available task, or to the entry when none are left.
+            if(GetForegroundWindow()==content&&(focused>=Check&&focused<Check+maxRows)) {
+                int row=std::min(focused-Check,visibleRows()-1);
+                SetFocus(row>=0?item(Check+row):entry);
+            }
+        }
+    }
+    void startFocus() {
+        int values[3];
+        for(int i=0;i<3;++i) {
+            int value=_wtoi(windowText(minutes[i]).c_str());
+            if(value<1||value>120){fail(L"Choose whole minutes from 1 to 120.");SetFocus(minutes[i]);SendMessageW(minutes[i],EM_SETSEL,0,-1);return;}
+            values[i]=value;
+        }
+        FocusDurations durations;durations.focus=values[0];durations.rest=values[1];durations.longRest=values[2];
+        host.notchStartFocus(setupTask,setupTitle,durations);
+        message.clear();loadActivity();show(View::Focus);SetFocus(item(Primary));
+    }
+    void openCompact() {
+        auto activity=compact.activity;
+        switch(activity) {
+        case NotchActivity::Focus:case NotchActivity::Break:case NotchActivity::FocusPrompt:openFocus();break;
+        case NotchActivity::Stopwatch:case NotchActivity::Power:case NotchActivity::Prayer:case NotchActivity::Due:host.notchOpenActivity(activity);break;
+        default:openTasks(false);
+        }
+    }
+    void openFocus() {
+        if(!shown()||!host.notchFocus().active())return;
+        loadActivity();show(View::Focus);activate(item(Primary));
+    }
+    void focusCommand(bool primary) {
+        auto& focus=host.notchFocus();auto now=GetTickCount64();
+        switch(focus.phase()) {
+        case FocusPhase::Focus:case FocusPhase::Break:
+            if(!primary)focus.skip();else if(focus.paused())focus.resume(now);else focus.pause(now);break;
+        case FocusPhase::BreakPrompt:if(primary)focus.startBreak(now);else focus.skip();break;
+        case FocusPhase::NextPrompt:if(primary)focus.startNext(now);else focus.end();break;
+        case FocusPhase::Idle:break;
+        }
+        host.notchFocusChanged();
+        focusViewChanged();
+    }
+    void focusViewChanged() {
+        loadActivity();
+        if(view!=View::Focus)return;
+        if(!host.notchFocus().active()){load();show(View::Tasks);SetFocus(entry);}
+        else {arrange();apply();}
+    }
+    void command(int id) {
+        if(id>=Check&&id<Check+maxRows) {
+            int row=id-Check;if(justCompleted||row>=static_cast<int>(rows.size()))return;
+            TaskId task=rows[row].id;
+            host.notchComplete(task);
+            justCompleted=task;arrange();SetTimer(content,RowDone,600,nullptr);return;
+        }
+        if(id>=Title&&id<Title+maxRows){int row=id-Title;if(row<static_cast<int>(rows.size())){auto task=rows[row].id;collapse(false);host.notchOpenTask(task);}return;}
+        if(id>=Star&&id<Star+maxRows){int row=id-Star;if(!justCompleted&&row<static_cast<int>(rows.size())){host.notchStar(rows[row].id);load();resizeForView(true);}return;}
+        if(id>=Activity&&id<Activity+maxActivities) {
+            int index=id-Activity;if(index>=static_cast<int>(activities.size()))return;
+            auto kind=activities[index].activity;
+            if(kind==NotchActivity::Stopwatch||kind==NotchActivity::Power){collapse(false);host.notchOpenActivity(kind);}
+            else openFocus();
+            return;
+        }
+        switch(id) {
+        case Main:openCompact();break;
+        case MiniAdd:openTasks(true);break;
+        case Close:if(view==View::Setup&&host.notchFocus().active()){message.clear();show(View::Focus);SetFocus(item(Primary));}else collapse(true);break;
+        case ShowTasks:load();loadActivity();show(View::Tasks);SetFocus(entry);break;
+        case NewFocus:setup(0,L"");break;
+        case EntryAdd:case Add:submit(false);break;
+        case Anyway:submit(true);break;
+        case Existing:{auto task=duplicate;collapse(false);host.notchOpenTask(task);break;}
+        case Keep:literal=true;due=0;remind=false;problem.clear();submit(false);break;
+        case When:options.ignoreWhen=true;parse();SetFocus(entry);break;
+        case Important:options.ignoreImportant=true;parse();SetFocus(entry);break;
+        case Remind:remind=!remind;resizeForView(false);SetFocus(item(Remind));break;
+        case AssistA:case AssistB:case AssistC:append(chipText(id));break;
+        case Workspace:collapse(false);host.notchOpenTask(0);break;
+        case Undo:host.notchUndo();load();loadActivity();resizeForView(true);if(!IsWindowEnabled(item(Undo)))SetFocus(entry);break;
+        case Primary:if(view==View::Setup)startFocus();else focusCommand(true);break;
+        case Secondary:if(view==View::Setup)command(Close);else focusCommand(false);break;
+        case End:host.notchFocus().end();host.notchFocusChanged();focusViewChanged();break;
+        }
+    }
+    void setup(TaskId id,const std::wstring& title) {
+        setupTask=id;setupTitle=title;message.clear();messageIsError=false;
+        auto durations=host.notchDurations();int values[]={durations.focus,durations.rest,durations.longRest};
+        for(int i=0;i<3;++i)SetWindowTextW(minutes[i],number(values[i]).c_str());
+        loadActivity();show(View::Setup);activate(minutes[0]);SendMessageW(minutes[0],EM_SETSEL,0,-1);
+    }
+    void contextMenu(HWND source,LPARAM position) {
+        int id=source?GetDlgCtrlID(source):0,row=-1;
+        for(int base:{int(Check),int(Title),int(Star)})if(id>=base&&id<base+maxRows)row=id-base;
+        POINT point{GET_X_LPARAM(position),GET_Y_LPARAM(position)};
+        if(point.x==-1&&point.y==-1){RECT r{};GetWindowRect(source?source:content,&r);point={r.left+px(20),r.bottom};}
+        HMENU menu=CreatePopupMenu();if(!menu)return;
+        Task task;bool hasTask=view==View::Tasks&&row>=0&&row<static_cast<int>(rows.size());
+        if(hasTask) {
+            task=rows[row];
+            AppendMenuW(menu,MF_STRING,1,L"Start focus");AppendMenuW(menu,MF_STRING,2,L"Open in Perch");AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
+        }
+        AppendMenuW(menu,MF_STRING,3,L"Open workspace");AppendMenuW(menu,MF_STRING,4,L"Hide notch");
+        activating=true;
+        SetForegroundWindow(content);
+        int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,0,content,nullptr);
+        DestroyMenu(menu);PostMessageW(content,WM_NULL,0,0);
+        activating=false;
+        if(choice==1)setup(task.id,task.title);
+        else if(choice==2||choice==3){collapse(false);host.notchOpenTask(choice==2?task.id:0);}
+        else if(choice==4){collapse(false);host.notchHide();}
+        else if(view==View::Closed&&GetForegroundWindow()==content&&IsWindow(prior))SetForegroundWindow(prior);
+    }
+    // Drawing ------------------------------------------------------------------------------
+    void ringCheck(HDC dc,int x,int y,int size,COLORREF c) {
+        Gdiplus::Graphics graphics(dc);graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        float s=static_cast<float>(px(size)),left=static_cast<float>(px(x)),top=static_cast<float>(px(y));
+        Gdiplus::Pen pen(ui::color(c),s/9);pen.SetStartCap(Gdiplus::LineCapRound);pen.SetEndCap(Gdiplus::LineCapRound);pen.SetLineJoin(Gdiplus::LineJoinRound);
+        graphics.DrawArc(&pen,left+s*.07f,top+s*.07f,s*.86f,s*.86f,10.f,285.f);
+        Gdiplus::PointF points[]={{left+s*.31f,top+s*.49f},{left+s*.47f,top+s*.65f},{left+s*.88f,top+s*.22f}};
+        graphics.DrawLines(&pen,points,3);
+    }
+    void text(HDC dc,const std::wstring& value,int x,int y,int w,int h,HFONT font,COLORREF color,UINT flags=DT_LEFT) {
+        if(ui::startsRightToLeft(value))flags|=DT_RTLREADING;
+        ui::label(dc,value,{px(x),px(y),px(x+w),px(y+h)},font,color,flags);
+    }
+    void field(HDC dc,int x,int y,int w,int h,int r,bool focused) {
+        RECT box{px(x),px(y),px(x+w),px(y+h)};
+        ui::rounded(dc,box,static_cast<float>(px(r)),shell.slate,focused?shell.seafoam:shell.border);
+        if(focused){InflateRect(&box,-1,-1);ui::rounded(dc,box,static_cast<float>(px(r)-1),shell.slate,shell.seafoam);}
+    }
+    void paint(HDC dc) {
+        RECT client{};GetClientRect(content,&client);ui::fill(dc,client,shell.charcoal);
+        if(view==View::Closed)return;
+        auto& focus=host.notchFocus();
+        std::wstring name=view==View::Tasks?L"Perch":view==View::Capture?L"Quick capture":focus.phase()==FocusPhase::Break&&view==View::Focus?L"Break":L"Focus";
+        ringCheck(dc,20,19,20,shell.seafoam);
+        text(dc,name,50,12,200,34,heading,shell.mist);
+        if(view==View::Tasks)text(dc,number(counts.active)+L" open",50+textWidth(name,heading)+16,13,110,34,action,shell.silver);
+        auto info=line();
+        int offset=messageHeight();
+        bool entryView=view==View::Tasks||view==View::Capture;
+        if(entryView) {
+            field(dc,18,56,entryWidth,50,15,GetFocus()==entry);
+            if(offset)text(dc,info,20,108,entryWidth-4,26,smallFont,messageIsError||(view==View::Capture&&message.empty())?shell.salmon:shell.amber);
+        } else if(offset)text(dc,info,30,48,328,26,smallFont,shell.salmon);
+        if(view==View::Tasks) {
+            int y=114+offset+(activities.empty()?0:44),count=visibleRows();
+            if(!count) {
+                text(dc,counts.all?L"You're all caught up":L"Add your first task",20,y,entryWidth-4,52,normal,shell.silver,DT_CENTER);count=1;
+            }
+            y+=count*52;
+            ui::fill(dc,{px(22),px(y),px(366),px(y)+std::max(1,px(1))},shell.divider);
+        }
+        if(view==View::Capture) {
+            auto c=chips();int y=114+offset+44*c.rows+4;
+            text(dc,L"Task title",20,y,200,20,smallFont,shell.silver);
+            auto title=literal||duplicate&&!suggestion.any()?entryText():suggestion.title;
+            text(dc,title.empty()?L"Type a task name":title,20,y+22,entryWidth-4,28,strong,title.empty()?shell.silver:shell.mist);
+            ui::fill(dc,{px(20),px(y+60),px(368),px(y+60)+std::max(1,px(1))},shell.divider);
+        }
+        if(view==View::Setup) {
+            text(dc,setupTitle.empty()?L"A quiet stretch of work":setupTitle,24,offset+58,340,28,normal,shell.mist,DT_CENTER);
+            for(int i=0;i<3;++i)field(dc,30+i*112,offset+136,104,42,12,GetFocus()==minutes[i]);
+            text(dc,focus.active()?L"This ends your current session.":L"Minutes. A long break follows four sessions.",24,offset+182,340,24,smallFont,focus.active()?shell.amber:shell.silver,DT_CENTER);
+        }
+        if(view==View::Focus) {
+            auto now=GetTickCount64();
+            if(focus.timing())text(dc,number(focus.session())+L" of "+number(int(FocusTimer::cycle)),200,12,92,34,action,shell.silver,DT_RIGHT);
+            text(dc,focus.title().empty()?L"A quiet stretch of work":focus.title(),24,offset+56,340,28,normal,shell.mist,DT_CENTER);
+            if(focus.timing()) {
+                digits(dc,minutesSeconds((focus.remaining(now)+999)/1000),194,offset+88,62,timer,shell.mist);
+                std::wstring next=focus.paused()?L"Paused":focus.phase()==FocusPhase::Focus?number(focus.restMinutes())+L" min break next":
+                    number(focus.durations().focus)+L" min focus next";
+                text(dc,next,24,offset+156,340,24,smallFont,focus.paused()?shell.amber:shell.silver,DT_CENTER);
+            } else {
+                bool rest=focus.phase()==FocusPhase::BreakPrompt;
+                text(dc,rest?L"Nice work. Time for a break?":L"Ready for the next one?",24,offset+96,340,40,heading,shell.mist,DT_CENTER);
+                text(dc,rest?number(focus.restMinutes())+L" min break":number(focus.durations().focus)+L" min focus",24,offset+136,340,26,smallFont,shell.silver,DT_CENTER);
+            }
+            auto day=host.notchFocusToday();
+            text(dc,L"Today "+number(day.sessions)+(day.sessions==1?L" session / ":L" sessions / ")+number(day.minutes)+L" min",33,offset+254,230,36,smallFont,shell.silver);
+        }
+    }
+    // Draws each digit in a cell of equal width so the colon and edges stay still.
+    void digits(HDC dc,const std::wstring& value,int center,int y,int h,HFONT font,COLORREF color,int left=-1) {
+        auto old=SelectObject(dc,font);SIZE zero{},colon{};
+        GetTextExtentPoint32W(dc,L"0",1,&zero);GetTextExtentPoint32W(dc,L":",1,&colon);SelectObject(dc,old);
+        int total=0;for(wchar_t c:value)total+=c==L':'?colon.cx:zero.cx;
+        int x=left>=0?px(left):px(center)-total/2;
+        for(wchar_t c:value) {
+            int w=c==L':'?colon.cx:zero.cx;RECT r{x,px(y),x+w,px(y+h)};
+            ui::label(dc,std::wstring(1,c),r,font,color,DT_CENTER|DT_NOCLIP);x+=w;
+        }
+    }
+    void clockIcon(HDC dc,float x,float y,float size,COLORREF c) {
+        Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        Gdiplus::Pen pen(ui::color(c),std::max(1.3f,size/10));pen.SetStartCap(Gdiplus::LineCapRound);pen.SetEndCap(Gdiplus::LineCapRound);
+        g.DrawEllipse(&pen,x+size*.08f,y+size*.08f,size*.84f,size*.84f);
+        g.DrawLine(&pen,x+size*.5f,y+size*.28f,x+size*.5f,y+size*.52f);g.DrawLine(&pen,x+size*.5f,y+size*.52f,x+size*.66f,y+size*.6f);
+    }
+    void drawActivity(HDC dc,const NotchView& value,int x,int w,int h,HFONT labelFont,HFONT valueFont) {
+        int size=20;
+        float ix=static_cast<float>(px(x)),iy=static_cast<float>(px((h-size)/2.)),s=static_cast<float>(px(size));
+        COLORREF tint=value.activity==NotchActivity::Due||value.activity==NotchActivity::Break||value.activity==NotchActivity::FocusPrompt?shell.amber:value.activity==NotchActivity::Power?shell.salmon:shell.seafoam;
+        switch(value.activity) {
+        case NotchActivity::Idle:case NotchActivity::Done:ringCheck(dc,x,(h-size)/2,size,tint);break;
+        case NotchActivity::Stopwatch:ui::icon(dc,ui::Icon::Stopwatch,ix,iy,s,tint);break;
+        case NotchActivity::Power:ui::icon(dc,ui::Icon::Power,ix,iy,s,tint);break;
+        case NotchActivity::Prayer:ui::icon(dc,ui::Icon::Moon,ix,iy,s,tint);break;
+        default:clockIcon(dc,ix,iy,s,tint);
+        }
+        int tx=x+size+10,lw=textWidth(value.label,labelFont);
+        bool timed=!value.value.empty();
+        text(dc,value.label,tx,0,std::min(lw+2,w-size-10),h,labelFont,timed?shell.silver:shell.mist);
+        if(timed&&tx+lw+8<x+w) {
+            if(value.value.find(L':')!=std::wstring::npos)digits(dc,value.value,0,0,h,valueFont,shell.mist,tx+lw+8);
+            else text(dc,value.value,tx+lw+8,0,x+w-tx-lw-8,h,valueFont,shell.mist);
+        }
+    }
+    void drawButton(const DRAWITEMSTRUCT& raw) {
+        RECT r=raw.rcItem;HDC dc=CreateCompatibleDC(raw.hDC);
+        HBITMAP bitmap=CreateCompatibleBitmap(raw.hDC,r.right,r.bottom);auto oldBitmap=SelectObject(dc,bitmap);
+        int id=static_cast<int>(raw.CtlID);
+        bool pressed=(raw.itemState&ODS_SELECTED)!=0,disabled=(raw.itemState&ODS_DISABLED)!=0,hot=hovered==raw.hwndItem&&!disabled;
+        bool inEntry=id==EntryAdd;
+        ui::fill(dc,r,inEntry?shell.slate:shell.charcoal);
+        int w=MulDiv(r.right,96,dpi),h=MulDiv(r.bottom,96,dpi);
+        COLORREF hover=shell.highContrast?shell.charcoal:shell.slate;
+        auto soft=[&](int radius){if(hot||pressed)ui::rounded(dc,r,static_cast<float>(px(radius)),hover,hover,false);};
+        auto pill=[&](COLORREF back,COLORREF fore,ui::Icon glyph,bool useGlyph) {
+            if(shell.highContrast)ui::rounded(dc,r,static_cast<float>(px(14)),back,shell.border);
+            else ui::rounded(dc,r,static_cast<float>(px(14)),pressed?blend(back,shell.charcoal,30):hot?blend(back,shell.mist,12):back,back,false);
+            auto label=windowText(raw.hwndItem);int tw=textWidth(label,strong),x=(w-tw-(useGlyph?24:0))/2;
+            if(useGlyph){ui::icon(dc,glyph,static_cast<float>(px(x)),static_cast<float>(px((h-16)/2.)),static_cast<float>(px(16)),fore);x+=24;}
+            text(dc,label,x,0,w-x,h,strong,fore);
+        };
+        auto glyph=[&](ui::Icon kind,int size,COLORREF c,bool solid=false) {
+            ui::icon(dc,kind,static_cast<float>(px((w-size)/2.)),static_cast<float>(px((h-size)/2.)),static_cast<float>(px(size)),c,solid);
+        };
+        if(id>=Check&&id<Check+maxRows) {
+            int row=id-Check;bool done=row<static_cast<int>(rows.size())&&rows[row].id==justCompleted;
+            RECT circle{px(9),px(9),px(27),px(27)};
+            ui::rounded(dc,circle,static_cast<float>(px(9)),done?shell.seafoam:hot?hover:shell.charcoal,done||hot?shell.seafoam:shell.silver);
+            if(done||hot)ui::icon(dc,ui::Icon::Check,static_cast<float>(px(12)),static_cast<float>(px(12)),static_cast<float>(px(12)),done?shell.ink:shell.seafoam);
+        } else if(id>=Title&&id<Title+maxRows) {
+            int row=id-Title;
+            if(row<static_cast<int>(rows.size())) {
+                const Task& task=rows[row];bool done=task.id==justCompleted;soft(10);
+                if(task.dueAt) {
+                    text(dc,task.title,4,5,w-8,24,normal,done?shell.silver:shell.mist);
+                    auto now=currentTime();COLORREF c=task.dueAt<now?shell.amber:shell.seafoam;
+                    clockIcon(dc,static_cast<float>(px(4)),static_cast<float>(px(30)),static_cast<float>(px(13)),c);
+                    text(dc,(task.dueAt<now?L"Overdue, ":L"")+friendlyTaskTime(task.dueAt,now)+(task.repeat?L", repeats":L""),22,27,w-26,20,smallFont,c);
+                } else text(dc,task.title,4,0,w-8,h,normal,done?shell.silver:shell.mist);
+            }
+        } else if(id>=Star&&id<Star+maxRows) {
+            int row=id-Star;bool starred=row<static_cast<int>(rows.size())&&rows[row].starred;soft(10);
+            glyph(ui::Icon::Star,18,starred?shell.amber:shell.silver,starred);
+        } else if(id>=Activity&&id<Activity+maxActivities) {
+            int index=id-Activity;
+            ui::rounded(dc,r,static_cast<float>(px(11)),hot?blend(shell.slate,shell.mist,10):shell.slate,shell.slate,shell.highContrast);
+            if(index<static_cast<int>(activities.size())) {
+                auto value=activities[index];
+                if(activities.size()>2)value.label=value.value.empty()?value.label:L"";
+                int full=20+10+textWidth(value.label,smallFont)+(value.value.empty()?0:8+textWidth(value.value,strong));
+                drawActivity(dc,value,std::max(8,(w-full)/2),w-16,h,smallFont,strong);
+            }
+        } else switch(id) {
+        case Main:drawActivity(dc,compact,12,w-12,targetHeight,normal,strong);break;
+        case MiniAdd:
+            if(view==View::Closed)ui::fill(dc,{0,px(11),std::max(1,px(1)),px(targetHeight-11)},shell.divider);
+            ui::icon(dc,ui::Icon::Plus,static_cast<float>(px(13)),static_cast<float>(px((targetHeight-18)/2.)),static_cast<float>(px(18)),hot?shell.mist:shell.seafoam);break;
+        case Close:soft(10);glyph(view==View::Tasks||view==View::Focus?ui::Icon::ChevronUp:ui::Icon::Close,18,shell.silver);break;
+        case ShowTasks:soft(10);glyph(ui::Icon::List,18,shell.silver);break;
+        case NewFocus:soft(10);clockIcon(dc,static_cast<float>(px(9)),static_cast<float>(px(9)),static_cast<float>(px(18)),shell.silver);break;
+        case EntryAdd:ui::rounded(dc,r,static_cast<float>(px(16)),pressed?blend(shell.seafoam,shell.charcoal,30):hot?blend(shell.seafoam,shell.mist,25):shell.seafoam,shell.seafoam,false);glyph(ui::Icon::Plus,18,shell.ink);break;
+        case Workspace:soft(10);text(dc,L"Open workspace",8,0,120,h,action,shell.seafoam);ui::icon(dc,ui::Icon::ArrowOut,static_cast<float>(px(8+textWidth(L"Open workspace",action)+8)),static_cast<float>(px((h-14)/2.)),static_cast<float>(px(14)),shell.seafoam);break;
+        case Undo:{soft(10);auto c=disabled?(shell.highContrast?GetSysColor(COLOR_GRAYTEXT):RGB(0x6E,0x7D,0x7F)):shell.silver;ui::icon(dc,ui::Icon::Undo,static_cast<float>(px(14)),static_cast<float>(px((h-16)/2.)),static_cast<float>(px(16)),c);text(dc,L"Undo",38,0,44,h,action,c);break;}
+        case When:case Important:case Remind:case AssistA:case AssistB:case AssistC: {
+            bool amber=id==Important,quiet=id==AssistA||id==AssistB||id==AssistC||(id==Remind&&!remind);
+            bool wrong=id==When&&!due;
+            COLORREF fore=wrong?shell.salmon:amber?shell.amber:quiet?shell.silver:shell.seafoam,back=amber?shell.amberChip:quiet||wrong?shell.slate:shell.greenChip;
+            ui::rounded(dc,r,static_cast<float>(px(11)),hot?blend(back,shell.mist,12):back,hot?fore:back,hot||shell.highContrast);
+            int x=13;
+            if(id==Important){ui::icon(dc,ui::Icon::Star,static_cast<float>(px(11)),static_cast<float>(px((h-16)/2.)),static_cast<float>(px(16)),fore,true);x=33;}
+            text(dc,chipText(id),x,0,w-x,h,action,fore);
+            if(id==When||id==Important)ui::icon(dc,ui::Icon::Close,static_cast<float>(px(w-26)),static_cast<float>(px((h-14)/2.)),static_cast<float>(px(14)),fore);
+            break;}
+        case Keep:soft(10);text(dc,windowText(raw.hwndItem),8,0,w-8,h,action,shell.silver);break;
+        case End:soft(10);text(dc,L"End session",0,0,w,h,action,shell.silver,DT_CENTER);break;
+        case Add:case Anyway:pill(shell.seafoam,shell.ink,ui::Icon::Plus,id==Add);break;
+        case Primary:{bool pause=windowText(raw.hwndItem)==L"Pause";pill(shell.seafoam,shell.ink,ui::Icon::Pause,pause&&view==View::Focus);break;}
+        case Existing:case Secondary:pill(shell.slate,shell.mist,ui::Icon::Check,false);break;
+        }
+        if((raw.itemState&ODS_FOCUS)&&!(SendMessageW(raw.hwndItem,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)) {
+            RECT ring=r;bool chip=id>=When&&id<=AssistC,pill=id==Primary||id==Secondary||id==Add||id==Anyway||id==Existing;
+            int corner=id==EntryAdd?16:pill?14:chip?11:10;
+            if(id==Main||id==MiniAdd){ring.top+=px(5);ring.bottom-=px(3);ring.left+=px(3);}
+            ringOutline(dc,ring,static_cast<float>(px(corner)),static_cast<float>(std::max(2,px(2))),inEntry||id==Primary||id==Add||id==Anyway?shell.mist:shell.seafoam);
+        }
+        BitBlt(raw.hDC,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
+        SelectObject(dc,oldBitmap);DeleteObject(bitmap);DeleteDC(dc);
+    }
+    static COLORREF blend(COLORREF a,COLORREF b,int percent) {
+        auto mix=[&](int x,int y){return (x*(100-percent)+y*percent)/100;};
+        return RGB(mix(GetRValue(a),GetRValue(b)),mix(GetGValue(a),GetGValue(b)),mix(GetBValue(a),GetBValue(b)));
+    }
+    static void ringOutline(HDC dc,const RECT& r,float radius,float thickness,COLORREF c) {
+        Gdiplus::Graphics graphics(dc);graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        float inset=thickness/2,x=r.left+inset,y=r.top+inset,w=r.right-r.left-thickness,h=r.bottom-r.top-thickness;
+        float d=std::min(radius*2,std::min(w,h));
+        Gdiplus::GraphicsPath path;
+        path.AddArc(x,y,d,d,180.f,90.f);path.AddArc(x+w-d,y,d,d,270.f,90.f);path.AddArc(x+w-d,y+h-d,d,d,0.f,90.f);path.AddArc(x,y+h-d,d,d,90.f,90.f);
+        path.CloseFigure();Gdiplus::Pen pen(ui::color(c),thickness);graphics.DrawPath(&pen,&path);
+    }
+    // Windows ------------------------------------------------------------------------------
+    static LRESULT CALLBACK buttonProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
+        auto self=reinterpret_cast<Impl*>(data);
+        if(message==WM_MOUSEMOVE&&self->hovered!=hwnd) {
+            HWND old=self->hovered;self->hovered=hwnd;if(old)InvalidateRect(old,nullptr,FALSE);
+            TRACKMOUSEEVENT trackEvent{sizeof(trackEvent),TME_LEAVE,hwnd,0};TrackMouseEvent(&trackEvent);InvalidateRect(hwnd,nullptr,FALSE);
+        }
+        if(message==WM_MOUSELEAVE&&self->hovered==hwnd){self->hovered=nullptr;InvalidateRect(hwnd,nullptr,FALSE);}
+        if(message==WM_ERASEBKGND)return 1;
+        if(message==WM_NCDESTROY)RemoveWindowSubclass(hwnd,buttonProcedure,1);
+        return DefSubclassProc(hwnd,message,w,l);
+    }
+    static LRESULT CALLBACK entryProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
+        auto self=reinterpret_cast<Impl*>(data);
+        LRESULT result=DefSubclassProc(hwnd,message,w,l);
+        if(message==WM_SETFOCUS||message==WM_KILLFOCUS)InvalidateRect(self->content,nullptr,FALSE);
+        if(message==WM_PAINT&&hwnd==self->entry&&!GetWindowTextLengthW(hwnd)) {
+            // The native cue disappears against a dark field, so draw the placeholder here.
+            HDC dc=GetDC(hwnd);RECT r{};GetClientRect(hwnd,&r);r.left+=LOWORD(SendMessageW(hwnd,EM_GETMARGINS,0,0));
+            ui::label(dc,L"Add a task",r,self->normal,self->shell.silver);ReleaseDC(hwnd,dc);
+        }
+        if(message==WM_NCDESTROY)RemoveWindowSubclass(hwnd,entryProcedure,1);
+        return result;
+    }
+    static LRESULT CALLBACK backdropProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
+        if(message==WM_NCCREATE)SetWindowLongPtrW(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(l)->lpCreateParams));
+        auto self=reinterpret_cast<Impl*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
+        if(message==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+        if(message==WM_LBUTTONUP&&self&&self->view==View::Closed){PostMessageW(self->content,WM_COMMAND,MAKEWPARAM(Main,BN_CLICKED),0);return 0;}
+        if(message==WM_RBUTTONUP&&self){POINT p{};GetCursorPos(&p);PostMessageW(self->content,WM_CONTEXTMENU,0,MAKELPARAM(p.x,p.y));return 0;}
+        return DefWindowProcW(hwnd,message,w,l);
+    }
+    static LRESULT CALLBACK contentProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
+        if(message==WM_NCCREATE)SetWindowLongPtrW(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(l)->lpCreateParams));
+        auto self=reinterpret_cast<Impl*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
+        if(!self||self->content!=hwnd)return DefWindowProcW(hwnd,message,w,l);
+        try {return self->dispatch(message,w,l);}
+        catch(const std::exception& error){try {self->fail(error);}catch(...){}return 0;}
+    }
+    LRESULT dispatch(UINT event,WPARAM w,LPARAM l) {
+        switch(event) {
+        case WM_PAINT: {
+            PAINTSTRUCT state{};HDC target=BeginPaint(content,&state);RECT r{};GetClientRect(content,&r);
+            HDC dc=CreateCompatibleDC(target);HBITMAP bitmap=CreateCompatibleBitmap(target,std::max(1L,r.right),std::max(1L,r.bottom));auto old=SelectObject(dc,bitmap);
+            paint(dc);BitBlt(target,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
+            SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);EndPaint(content,&state);return 0;}
+        case WM_ERASEBKGND:return 1;
+        case WM_DRAWITEM:drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
+        case WM_CTLCOLOREDIT: {
+            HDC dc=reinterpret_cast<HDC>(w);SetTextColor(dc,shell.mist);SetBkColor(dc,shell.slate);return reinterpret_cast<LRESULT>(entryBrush);}
+        case WM_CTLCOLORSTATIC: {
+            HDC dc=reinterpret_cast<HDC>(w);SetTextColor(dc,shell.silver);SetBkColor(dc,shell.charcoal);return reinterpret_cast<LRESULT>(shellBrush);}
+        case WM_COMMAND:
+            if(LOWORD(w)==Entry&&HIWORD(w)==EN_CHANGE&&!refreshing){literal=false;duplicateChecked=false;SetTimer(content,Parse,250,nullptr);}
+            else if(HIWORD(w)==BN_CLICKED&&(LOWORD(w)<Entry||LOWORD(w)>Entry)&&!(LOWORD(w)>=MinutesA&&LOWORD(w)<=MinutesC))command(LOWORD(w));
+            return 0;
+        case WM_TIMER:
+            if(w==Animate)step();else if(w==RowDone)finishRow();else if(w==Parse)parse();
+            else if(w==Feedback){KillTimer(content,Feedback);tick();}
+            return 0;
+        case WM_MOUSEACTIVATE:if(GetForegroundWindow()!=content)prior=GetForegroundWindow();return MA_ACTIVATE;
+        case WM_ACTIVATE:
+            if(LOWORD(w)==WA_INACTIVE&&!activating&&view!=View::Closed&&reinterpret_cast<HWND>(l)!=tooltip){
+                // An outside click leaves focus where the person clicked. The draft stays.
+                PostMessageW(content,WM_APP+1,0,0);
+            }
+            break;
+        case WM_APP+1:if(GetForegroundWindow()!=content&&!activating)collapse(false);return 0;
+        case WM_CONTEXTMENU:
+            if(reinterpret_cast<HWND>(w)==entry)break;
+            contextMenu(reinterpret_cast<HWND>(w)==content?nullptr:reinterpret_cast<HWND>(w),l);return 0;
+        case WM_DPICHANGED:rescale(HIWORD(w));return 0;
+        case WM_DISPLAYCHANGE:reposition();return 0;
+        case WM_SETTINGCHANGE:case WM_THEMECHANGED:shell.update();brushes();reposition();InvalidateRect(content,nullptr,TRUE);return 0;
+        case WM_CLOSE:collapse(true);return 0;
+        }
+        return DefWindowProcW(content,event,w,l);
+    }
+    void rescale(int value) {
+        if(value<=0||value==dpi)return;
+        dpi=value;fonts();reposition();
+    }
+    void reposition() {
+        anchor();
+        if(view==View::Closed)resize(compactWidth(),compactHeight(),false);else resizeForView(false);
+    }
+    bool fullScreenApp() const {
+        HWND front=GetForegroundWindow();
+        if(!front||front==content||front==GetShellWindow()||front==GetDesktopWindow())return false;
+        wchar_t name[64]{};GetClassNameW(front,name,64);
+        if(!std::wcscmp(name,L"WorkerW")||!std::wcscmp(name,L"Progman")||MonitorFromWindow(front,MONITOR_DEFAULTTONULL)!=monitor)return false;
+        if(GetWindowLongPtrW(front,GWL_STYLE)&WS_CAPTION&&IsZoomed(front))return false;
+        RECT r{};GetWindowRect(front,&r);MONITORINFO info{};info.cbSize=sizeof(info);
+        return GetMonitorInfoW(monitor,&info)&&r.left<=info.rcMonitor.left&&r.top<=info.rcMonitor.top&&r.right>=info.rcMonitor.right&&r.bottom>=info.rcMonitor.bottom;
+    }
+    void tick() {
+        if(!content||!(on||temporary))return;
+        bool covered=view==View::Closed&&fullScreenApp();
+        if(covered!=suppressed){suppressed=covered;if(covered){apply();return;}reposition();}
+        if(suppressed)return;
+        auto before=compact;auto shownActivities=activities;bool urgent=powerUrgent;
+        loadActivity();
+        if(compact.activity==NotchActivity::Done)SetTimer(content,Feedback,300,nullptr);
+        if(view==View::Closed) {
+            if(animating()||compact==before)return;
+            int w=compactWidth(),h=compactHeight();
+            if(w!=targetWidth||h!=targetHeight)resize(w,h,true);
+            else if(compact.activity!=before.activity||compact.label!=before.label)arrange();
+            InvalidateRect(item(Main),nullptr,FALSE);
+            if(currentProgress()>=0||before.progress>=0)drawBackdropIfIdle();
+        } else if(view==View::Focus) {
+            if(!host.notchFocus().active()){load();show(View::Tasks);return;}
+            if(compact.activity!=before.activity)arrange();
+            RECT r{px(20),px(50),px(368),px(195)+px(messageHeight())};InvalidateRect(content,&r,FALSE);drawBackdropIfIdle();
+        } else if(urgent!=powerUrgent||shownActivities.size()!=activities.size())resizeForView(true);
+        else if(view==View::Tasks)for(int i=0;i<static_cast<int>(activities.size());++i)InvalidateRect(item(Activity+i),nullptr,FALSE);
+        if(powerUrgent&&view!=View::Closed){RECT r{px(18),px(108),px(370),px(136)};InvalidateRect(content,&r,FALSE);}
+    }
+    void drawBackdropIfIdle(){if(!animating())drawBackdrop();}
+    void refresh() {
+        if(!content||!(on||temporary))return;
+        loadActivity();
+        if(justCompleted)return; // finishRow reloads after its short feedback.
+        load();
+        if(view==View::Tasks){resizeForView(true);}
+        else if(view==View::Closed)tickClosed();
+        else if(view==View::Focus)focusViewChanged();
+    }
+    void tickClosed() {
+        int w=compactWidth(),h=compactHeight();
+        if(w!=targetWidth||h!=targetHeight)resize(w,h,true);else if(!animating()){arrange();drawBackdrop();}
+    }
+};
+
+NotchWindow::NotchWindow(NotchHost& host):impl_(new Impl(host)){}
+NotchWindow::~NotchWindow()=default;
+void NotchWindow::enable(bool on,HWND reference) {
+    auto& self=*impl_;
+    if(on==self.on&&(!on||self.content))return;
+    if(on) {
+        self.anchor(reference);self.create();self.anchor(reference);
+        self.on=true;self.load();self.loadActivity();
+        if(self.view==View::Closed)self.resize(self.compactWidth(),self.compactHeight(),false);
+    } else {
+        if(self.view!=View::Closed)self.collapse(false);
+        self.on=false;self.temporary=false;self.apply();
+    }
+}
+bool NotchWindow::enabled() const {return impl_->on;}
+bool NotchWindow::open() const {return impl_->view!=View::Closed;}
+void NotchWindow::refresh(){impl_->refresh();}
+void NotchWindow::tick(){impl_->tick();}
+void NotchWindow::capture(HWND reference) {
+    auto& self=*impl_;
+    if(!self.content){self.anchor(reference);self.create();self.anchor(reference);}
+    if(!self.on){self.temporary=true;self.width=160;self.height=42;}
+    self.suppressed=false;
+    HWND before=GetForegroundWindow();
+    self.returnAfterSave=before!=self.content;
+    self.openTasks(true);
+    if(before!=self.content)self.prior=before;
+}
+void NotchWindow::focusSetup(TaskId id,const std::wstring& title,HWND reference) {
+    if(!impl_->on)enable(true,reference);
+    impl_->suppressed=false;impl_->setup(id,title);
+}
+void NotchWindow::showFocus(){impl_->openFocus();}
+void NotchWindow::collapse(bool returnFocus){impl_->collapse(returnFocus);}
+HWND NotchWindow::handle() const {return impl_->content;}
+bool NotchWindow::translate(MSG& message) {
+    auto& self=*impl_;
+    if(!self.content||(message.hwnd!=self.content&&!IsChild(self.content,message.hwnd)))return false;
+    if(message.message==WM_KEYDOWN) {
+        try {
+            HWND focus=GetFocus();bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
+            if(message.wParam==VK_ESCAPE) {
+                if(self.duplicate){self.duplicate=0;self.message.clear();self.parse();SetFocus(self.entry);}
+                else self.command(Close);
+                return true;
+            }
+            if(message.wParam==VK_RETURN) {
+                if(focus==self.entry){if(!self.composing())self.submit(false);else return false;return true;}
+                for(HWND field:self.minutes)if(focus==field){self.startFocus();return true;}
+                if(focus&&focus!=self.content){SendMessageW(focus,BM_CLICK,0,0);return true;}
+            }
+            if(ctrl&&message.wParam=='Z'&&focus!=self.entry&&self.view==View::Tasks) {
+                if(self.host.notchCanUndo())self.command(Undo);
+                return true;
+            }
+            if(ctrl&&message.wParam=='A'&&focus==self.entry){SendMessageW(self.entry,EM_SETSEL,0,-1);return true;}
+        } catch(const std::exception& error){self.fail(error);return true;}
+    }
+    return IsDialogMessageW(self.content,&message)!=FALSE;
+}
+}
