@@ -21,9 +21,15 @@ public:
     // The next alert to show now. It stays due until acknowledged.
     bool due(PrayerAlert& alert);
     void acknowledge(const PrayerAlert& alert);
+    // The Friday whose Surat Al-Kahf reminder is due now, or zero. It stays due until answered or Maghrib.
+    int kahfDue();
+    void answerKahf(int day);
     // Plays adhan.mp3 from the data folder when present, otherwise the built-in recording.
     bool playAdhan();
     void stopAdhan();
+    // Prayer time reminders. Turning them on again restores the last timing. False when no city is set.
+    bool adhanOn() const;
+    bool turnAdhan(bool on);
     // Creates the panel inside parent when needed. Returns the control that should have the keyboard.
     HWND show(HWND parent);
     HWND handle() const;

@@ -71,6 +71,15 @@ void reminders() {
     auto isha=late.previous.utc[Isha];
     expect(ReminderState{}.due(late,isha-300,5).utc==isha,"Previous day's Isha crossing midnight");
     expect(ReminderState{}.due({},tomorrow-300,5).index<0,"Unavailable schedules never alert");
+    int friday=gregorianDay({2026,12,18});
+    auto week=schedule(friday,120,{30.06263,31.24967,Egyptian,false});
+    auto nine=midnight(friday)+7*3600,maghrib=week.today.utc[Maghrib];
+    expect(!kahfDue(week,friday,8,nine-1,0),"No Al-Kahf reminder before nine");
+    expect(kahfDue(week,friday,9,nine,0)&&kahfDue(week,friday,16,maghrib-1,0),"Al-Kahf reminder from nine until Maghrib");
+    expect(!kahfDue(week,friday,17,maghrib,0),"No Al-Kahf reminder after Maghrib");
+    expect(!kahfDue(week,friday,9,nine,friday)&&kahfDue(week,friday,9,nine,friday-7),"Al-Kahf reminder once every Friday");
+    for(int i=1;i<7;++i)expect(!kahfDue({},friday+i,9,nine+i*86400,0),"Al-Kahf reminder only on Friday");
+    expect(kahfDue({},friday,9,nine,0),"Al-Kahf reminder without a prayer schedule");
 }
 void locations() {
     expect(findCities(L"   ").empty()&&findCities(L"Nowhere-12345").empty(),"Empty and missing cities");
@@ -107,8 +116,13 @@ void locations() {
     expect(saved.reminderMinutes==10&&saved.reminders.delivered[Fajr]==event,"Reminder and delivery survive restart");
     expect(saved.reminders.due(schedule(gregorianDay({2026,12,12}),120,saved.settings()),event-300,15).index<0,
            "Restart cannot repeat delivered prayer");
+    expect(saved.kahf&&!saved.kahfDay,"Al-Kahf reminder defaults on");
+    saved.kahf=false;savePreference(file,saved);saveKahfDelivery(file,2461393);
+    saved=loadPreference(file);
+    expect(!saved.kahf&&saved.kahfDay==2461393,"Al-Kahf choice and delivery survive restart");
     saved.reminderMinutes=0;savePreference(file,saved);
     expect(loadPreference(file).reminderMinutes==0,"Disabled reminder persists");
+    expect(loadPreference(file).lastReminder==10,"The timing survives while reminders are off");
     WritePrivateProfileStringW(L"Prayer",L"ReminderMinutes",L"-99",file);
     expect(loadPreference(file).reminderMinutes==15,"Invalid reminder lead falls back safely");
     savePreference(file,{});

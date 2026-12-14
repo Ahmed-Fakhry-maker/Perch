@@ -106,7 +106,7 @@ app owner's verification work described below.
 1. Add a task named **Calendar setup test**.
 2. Check its date and choose a time at least 15 minutes in the future.
 3. Choose **5 minutes before** and save with **Add task**.
-4. Keep Perch open and online until its row shows **Calendar: Synced**.
+4. Keep Perch open and online until the opened task shows **Google Calendar: Synced**.
    **Sync now** is available in the Google Calendar panel when publishing is on.
 5. Open [Google Calendar](https://calendar.google.com/) with the same account.
    Under **My calendars**, enable **Perch** and open the task's date.

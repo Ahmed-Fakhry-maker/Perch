@@ -24,7 +24,7 @@ namespace {
 using namespace ui;
 enum Feature { About = 104, OpenStopwatch = 303, OpenCalendar, OpenPower, OpenLocalCalendar, OpenPrayer, ComposeTask,
                ToggleNotch = 501, ToggleNotchPrayer, ToggleStartup, BackupCommand, ImportCommand, ExportCommand, OpenDataFolder, QuickCapture,
-               OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ShowFeatures,
+               OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ShowFeatures, ToggleAdhan,
                ShortcutBase = 520, AppearanceBase = 540, ListBase = 560 };
 const int captureHotkey = 1;
 const Filter taskListFilters[] = {Filter::All, Filter::Today, Filter::Upcoming, Filter::Important, Filter::Completed};
@@ -62,7 +62,7 @@ struct MainWindow::Impl : NotchHost {
     bool dueVisible=false,hotkeyRegistered=false,startHidden=false,running=false;
     bool pickingDate=false; // the calendar was opened from the editor and returns to it
     Task nearestDue;
-    std::uint64_t doneUntil=0;
+    std::uint64_t doneUntil=0,kahfLater=0;
     FocusDay focusToday;
     std::wstring focusDate,pendingCreditDate;
     int pendingCreditMinutes=0;
@@ -162,6 +162,18 @@ struct MainWindow::Impl : NotchHost {
         prayers.acknowledge(alert);
         if(!playing)notice(L"The Adhan audio could not be played on this computer.",true);
     }
+    // Stays until answered. Closing it any other way than Done asks again in an hour.
+    void checkKahf() {
+        int friday=prayers.kahfDue();
+        if(!friday){cards.close(L"kahf");return;}
+        if(cards.contains(L"kahf")||GetTickCount64()<kahfLater)return;
+        Card card;card.key=L"kahf";card.heading=L"Friday reminder";card.title=L"Read Surat Al-Kahf";card.urgent=true;
+        card.body=L"Before Maghrib today.";card.actions={L"Done",L"In 1 hour"};
+        card.chosen=[this,friday](int action){guard([&]{
+            if(action==0)prayers.answerKahf(friday);else kahfLater=GetTickCount64()+3600000;
+        });};
+        cards.show(std::move(card));
+    }
     // Notch --------------------------------------------------------------------------------
     void tasksChanged() {
         nearestDue=repository.nextDue(currentTime());
@@ -179,7 +191,7 @@ struct MainWindow::Impl : NotchHost {
     void everySecond() {
         auto ticks=GetTickCount64();
         if(options.synchronizeClock)googleClock.sync();
-        guard([&]{prayers.tick();checkPrayer();offerStartup();});
+        guard([&]{prayers.tick();checkPrayer();checkKahf();offerStartup();});
         cards.expire(ticks);
         guard([&]{
             auto now=currentTime();
@@ -249,7 +261,7 @@ struct MainWindow::Impl : NotchHost {
             entry(FeatureFocus,Icon::Focus,L"Focus session",L"pomodoro timer break concentrate تركيز مؤقت",focusTimer.active()?L"Running":L"",L"Focus"),
             entry(OpenStopwatch,Icon::Stopwatch,L"Stopwatch",L"timer laps time ساعة ايقاف",stopwatch.running()?L"Running":L"",L"Stopwatch"),
             entry(OpenLocalCalendar,Icon::Calendar,L"Calendar",L"hijri gregorian month date clock تقويم هجري ميلادي تاريخ",L"",L"Calendar"),
-            entry(OpenPrayer,Icon::Moon,L"Prayer times",L"adhan azan city salah صلاة الصلاة اذان مواقيت",prayers.summary(),L"Prayer"),
+            entry(OpenPrayer,Icon::Moon,L"Prayer times",L"adhan azan city salah kahf friday الكهف الجمعة صلاة الصلاة اذان مواقيت",prayers.summary(),L"Prayer"),
             entry(OpenPower,Icon::Power,L"Power schedule",L"shut down shutdown restart computer off اغلاق ايقاف الجهاز",powerWindow.scheduled()?L"Scheduled":L"",L"Power"),
             entry(OpenCalendar,Icon::Sync,L"Google Calendar",L"sync publish connect account جوجل مزامنة",L"",L"Google"),
             entry(ComposeTask,Icon::Plus,L"New task",L"add create details date reminder repeat editor اضافة مهمة جديدة",L"",L"New task"),
@@ -270,6 +282,7 @@ struct MainWindow::Impl : NotchHost {
             entry(AppearanceBase+1,Icon::Theme,L"Light theme",L"day mode appearance فاتح",settings.appearance==1?current:L"",L""),
             entry(AppearanceBase,Icon::Theme,L"Match Windows theme",L"system automatic mode appearance",settings.appearance==0?current:L"",L""),
             entry(FeatureShortcut,Icon::Keyboard,L"Quick capture shortcut",L"hotkey global keyboard اختصار",captureShortcuts()[settings.shortcut].name,L""),
+            entry(ToggleAdhan,Icon::Bell,L"Prayer time reminders",L"adhan azan turn off on disable mute silence deactivate تذكير الصلاة اذان ايقاف",onOff(prayers.adhanOn()),L""),
             entry(ToggleNotchPrayer,Icon::Moon,L"Next prayer in the notch",L"show times صلاة",onOff(settings.notchPrayer),L""),
             entry(ToggleStartup,Icon::Window,L"Start with Windows",L"startup sign in boot login تشغيل",options.installed?onOff(startup.enabled(currentExecutable())):L"Not for portable copies",L""),
             entry(ToggleNotch,Icon::Close,settings.notch?L"Hide the notch":L"Keep the notch visible",L"show notch turn off اخفاء"),
@@ -433,6 +446,8 @@ struct MainWindow::Impl : NotchHost {
         }
     }
     void notchFocusChanged() override {cards.close(L"focus");notch.tick();}
+    // Posted, because exiting destroys the notch and the button that was clicked.
+    void notchExit() override {PostMessageW(window,WM_COMMAND,askToExitCommand,0);}
     void notchHide() override {setNotch(false);notice(L"The notch is hidden. Click the Perch icon near the clock to open it.");}
     void setNotch(bool on) {
         if(!on&&!tray.active()&&!tray.add(window))throw std::runtime_error("The tray icon is not available, so the notch must stay visible.");
@@ -515,8 +530,8 @@ struct MainWindow::Impl : NotchHost {
         if(!options.installed||settings.startupOffered||!prayers.remindersEnabled()||cards.contains(L"import"))return;
         settings.startupOffered=true;settings.save();
         if(startup.enabled(currentExecutable()))return;
-        Card card;card.key=L"startup";card.heading=L"Adhan reminders";card.title=L"Start Perch with Windows?";
-        card.body=L"Reminders only play while Perch is running.";card.actions={L"Start with Windows",L"Not now"};
+        Card card;card.key=L"startup";card.heading=L"Prayer reminders";card.title=L"Start Perch with Windows?";
+        card.body=L"Reminders only appear while Perch is running.";card.actions={L"Start with Windows",L"Not now"};
         card.chosen=[this](int action){if(action==0)guard([&]{startup.set(true,currentExecutable());notice(L"Perch will start with Windows.");});};
         cards.show(std::move(card));
     }
@@ -568,6 +583,7 @@ struct MainWindow::Impl : NotchHost {
             item(QuickCapture,L"Quick capture");item(ShowFeatures,L"All features");separator();
         }
         item(ToggleNotch,L"Keep the notch on screen",settings.notch);
+        item(ToggleAdhan,L"Prayer time reminders",prayers.adhanOn());
         item(ToggleNotchPrayer,L"Show next prayer in the notch",settings.notchPrayer);
         for(int i=0;i<captureShortcutCount;++i)AppendMenuW(shortcuts,MF_STRING|(settings.shortcut==i?MF_CHECKED:0),ShortcutBase+i,captureShortcuts()[i].name);
         AppendMenuW(menu,MF_POPUP|MF_STRING,reinterpret_cast<UINT_PTR>(shortcuts),L"Quick capture shortcut");
@@ -590,6 +606,10 @@ struct MainWindow::Impl : NotchHost {
         case ShowFeatures:notch.showFeatures(window);break;
         case About:aboutDialog();break;
         case ToggleNotch:if(settings.notch)notchHide();else {setNotch(true);notice(L"The notch is at the top of this screen.");}break;
+        case ToggleAdhan:{
+            bool on=!prayers.adhanOn();
+            if(!prayers.turnAdhan(on)){openTool(OpenPrayer);notice(L"Set your city to get prayer time reminders.");break;}
+            notch.refresh();notice(on?L"Prayer time reminders are on.":L"Prayer time reminders are off.");break;}
         case ToggleNotchPrayer:
             settings.notchPrayer=!settings.notchPrayer;settings.save();notch.refresh();
             if(settings.notchPrayer&&!prayers.remindersConfigured()){openTool(OpenPrayer);notice(L"Set your city to show the next prayer.");}
@@ -628,7 +648,7 @@ struct MainWindow::Impl : NotchHost {
             if(!SetTimer(window,4,1000,nullptr))throw std::runtime_error("Could not start reminders and automatic clock synchronization.");
             started();return 0;
         case WM_SETTINGCHANGE:themeMenusNow();return 0;
-        case WM_COMMAND:if(LOWORD(w)==exitPerchCommand)exitNow();return 0;
+        case WM_COMMAND:if(LOWORD(w)==exitPerchCommand)exitNow();else if(LOWORD(w)==askToExitCommand)askToExit();return 0;
         case restorePerchMessage:notch.showTasks(window);return 0;
         case trayMessage:
             if(LOWORD(l)==NIN_SELECT||LOWORD(l)==NIN_KEYSELECT)notch.showTasks(window);

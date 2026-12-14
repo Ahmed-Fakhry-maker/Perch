@@ -93,7 +93,7 @@ These shortcuts work while the notch is open:
 ## Also included
 
 - **Calendar.** Gregorian and Umm al-Qura Hijri months side by side, with a Google-synchronized clock.
-- **Prayer times.** Offline times for your city, with an Adhan at prayer time or 5 to 30 minutes before. To use your own recording, save it as `adhan.mp3` in the data folder.
+- **Prayer times.** Offline times for your city, with an Adhan at prayer time or 5 to 30 minutes before. **Prayer time reminders** in Settings or the tray menu turns them off and on. To use your own recording, save it as `adhan.mp3` in the data folder.
 - **Surat Al-Kahf every Friday.** A card at 09:00 in your city stays until you choose Done, or until Maghrib. Turn it off in Prayer times.
 - **Google Calendar.** Optional one-way publishing. See the [setup guide](docs/GOOGLE_CALENDAR_SETUP.md).
 - **Stopwatch** with laps and CSV export.

@@ -18,7 +18,7 @@
 namespace dayapp {
 namespace {
 enum { SearchCity=1001, Results, Method, School, Apply, Cancel, Forget, Change, Banner,
-       Reminder=1050, Preview, FirstRow=1100 };
+       Reminder=1050, Preview, Kahf, FirstRow=1100 };
 const int reminderMinutes[]={0,prayer::atPrayerTime,5,10,15,30};
 constexpr int reminderCount=6;
 const wchar_t* reminderNames[]={L"Off",L"At prayer time",L"5 minutes before",L"10 minutes before",L"15 minutes before",L"30 minutes before"};
@@ -62,7 +62,7 @@ struct PrayerWindow::Impl {
     HWND results=nullptr,empty=nullptr,methodLabel=nullptr,method=nullptr,schoolLabel=nullptr,school=nullptr;
     HWND apply=nullptr,cancel=nullptr,forget=nullptr,status=nullptr;
     HWND change=nullptr,city=nullptr,date=nullptr,banner=nullptr,rows[prayer::Count]{},note=nullptr;
-    HWND reminderLabel=nullptr,reminder=nullptr,preview=nullptr;
+    HWND reminderLabel=nullptr,reminder=nullptr,preview=nullptr,kahf=nullptr;
     HFONT normal=nullptr,title=nullptr,bold=nullptr,smallFont=nullptr;
     HBRUSH canvas=nullptr,surface=nullptr;
     ui::Palette palette;
@@ -161,7 +161,7 @@ struct PrayerWindow::Impl {
             ShowWindow(c,editing?SW_SHOWNA:SW_HIDE);
         ShowWindow(forget,editing&&choice.city.id?SW_SHOWNA:SW_HIDE);
         ShowWindow(empty,SW_HIDE);
-        for(HWND c:{city,date,change,banner,note,reminderLabel,reminder,preview})ShowWindow(c,editing?SW_HIDE:SW_SHOWNA);
+        for(HWND c:{city,date,change,banner,note,reminderLabel,reminder,preview,kahf})ShowWindow(c,editing?SW_HIDE:SW_SHOWNA);
         for(HWND c:rows)ShowWindow(c,editing?SW_HIDE:SW_SHOWNA);
         layout();
     }
@@ -174,9 +174,19 @@ struct PrayerWindow::Impl {
         setText(status,problem);
         SetFocus(search);
     }
+    void showReminder() {
+        if(!window)return;
+        for(int i=0;i<reminderCount;++i)if(reminderMinutes[i]==choice.reminderMinutes)SendMessageW(reminder,CB_SETCURSEL,i,0);
+    }
+    void setReminder(int minutes) {
+        auto selected=choice;selected.reminderMinutes=minutes;
+        if(minutes)selected.lastReminder=minutes;else if(choice.reminderMinutes)selected.lastReminder=choice.reminderMinutes;
+        prayer::savePreference(file,selected);choice=selected;showReminder();
+    }
     void display() {
         mode(false);
-        for(int i=0;i<reminderCount;++i)if(reminderMinutes[i]==choice.reminderMinutes)SendMessageW(reminder,CB_SETCURSEL,i,0);
+        showReminder();
+        SendMessageW(kahf,BM_SETCHECK,choice.kahf?BST_CHECKED:BST_UNCHECKED,0);
         tick();
         SetFocus(change);
     }
@@ -195,7 +205,23 @@ struct PrayerWindow::Impl {
         choice.reminders.acknowledge(event);
         prayer::savePrayerDelivery(file,alert.index,alert.utc);
     }
+    int kahfDue() {
+        if(!problem.empty()||!choice.city.id||!choice.kahf)return 0;
+        auto now=clock.read().utcMilliseconds/1000;
+        auto local=zone.local(now);
+        return localDay(local)==day&&prayer::kahfDue(times,day,local.wHour,now,choice.kahfDay)?day:0;
+    }
+    void answerKahf(int friday) {
+        choice.kahfDay=friday;
+        prayer::saveKahfDelivery(file,friday);
+    }
     void command(int id) {
+        if(id==Kahf) {
+            auto selected=choice;selected.kahf=SendMessageW(kahf,BM_GETCHECK,0,0)==BST_CHECKED;
+            try {prayer::savePreference(file,selected);choice=selected;}
+            catch(...) {SendMessageW(kahf,BM_SETCHECK,choice.kahf?BST_CHECKED:BST_UNCHECKED,0);throw;}
+            return;
+        }
         if(id==Preview) {
             bool playing=audio.play(recording);
             ui::showMessage(window,adhan,adhan,playing?L"Adhan preview. Press OK to stop.":L"The Adhan audio could not be played on this computer.",!playing);
@@ -209,8 +235,8 @@ struct PrayerWindow::Impl {
         }
         if(id==Forget) {
             prayer::savePreference(file,{});
-            auto delivered=choice.reminders;
-            choice={};choice.reminders=delivered;problem.clear();day=0;
+            auto delivered=choice.reminders;auto kahfDay=choice.kahfDay;
+            choice={};choice.reminders=delivered;choice.kahfDay=kahfDay;problem.clear();day=0;
             tick();setup();
         }
         if(id!=Apply)return;
@@ -219,7 +245,9 @@ struct PrayerWindow::Impl {
         prayer::Preference selected{matches[index],static_cast<prayer::Method>(SendMessageW(method,CB_GETCURSEL,0,0)),
                                     SendMessageW(school,CB_GETCURSEL,0,0)==1};
         selected.reminderMinutes=choice.reminderMinutes;
+        selected.lastReminder=choice.lastReminder;
         selected.reminders=choice.reminders;
+        selected.kahf=choice.kahf;selected.kahfDay=choice.kahfDay;
         prayer::CityClock selectedZone;
         selectedZone.select(selected.city.zone);
         prayer::savePreference(file,selected);
@@ -284,6 +312,8 @@ struct PrayerWindow::Impl {
         reminder=control(L"COMBOBOX",L"",Reminder,WS_TABSTOP|CBS_DROPDOWNLIST);
         for(auto text:reminderNames)SendMessageW(reminder,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(text));
         preview=button(L"Preview Adhan",Preview);
+        kahf=control(L"BUTTON",L"Remind me to read Surat Al-Kahf every Friday at 09:00",Kahf,WS_TABSTOP|BS_AUTOCHECKBOX|BS_MULTILINE);
+        SetWindowTheme(kahf,L"",L""); // a themed checkbox ignores the text color, so dark mode would hide it
         theme();fonts();viewport.attach(window,[this]{layout();});
     }
     void layout() {
@@ -294,7 +324,7 @@ struct PrayerWindow::Impl {
         int textWidth=width-162,cityHeight=ui::wrappedTextHeight(city,dpi,textWidth,24),dateHeight=ui::wrappedTextHeight(date,dpi,textWidth,23);
         int bannerTop=std::max(58,22+cityHeight+dateHeight),rowsTop=bannerTop+97;
         int noteHeight=ui::wrappedTextHeight(note,dpi,width,49);
-        int h=viewport.begin(window,dpi,editing?(narrow?714:594):rowsTop+noteHeight+104+prayer::Count*46);
+        int h=viewport.begin(window,dpi,editing?(narrow?714:594):rowsTop+noteHeight+148+prayer::Count*46);
         auto place=[&](HWND c,int left,int y,int size,int height) {
             viewport.place(c,x+left,y,size,height);
         };
@@ -318,11 +348,12 @@ struct PrayerWindow::Impl {
             place(change,width-150,8,150,37);
             place(city,0,6,textWidth,cityHeight);place(date,0,9+cityHeight,textWidth,dateHeight);
             place(banner,0,bannerTop,width,84);
-            int step=std::min(66,(h-rowsTop-noteHeight-104)/prayer::Count);
+            int step=std::min(66,(h-rowsTop-noteHeight-148)/prayer::Count);
             for(int i=0;i<prayer::Count;++i)place(rows[i],0,rowsTop+i*step,width,step-4);
             place(note,0,rowsTop+10+prayer::Count*step,width,noteHeight);
-            place(reminderLabel,0,h-86,width,22);
-            place(reminder,0,h-60,width-162,150);place(preview,width-150,h-62,150,36);
+            place(reminderLabel,0,h-130,width,22);
+            place(reminder,0,h-104,width-162,150);place(preview,width-150,h-106,150,36);
+            place(kahf,0,h-56,width,40);
         }
         // Owner-drawn statics retain their old pixels on a shrink unless invalidated.
         RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
@@ -376,12 +407,7 @@ struct PrayerWindow::Impl {
             if(LOWORD(w)==Reminder&&HIWORD(w)==CBN_SELCHANGE) {
                 int index=static_cast<int>(SendMessageW(reminder,CB_GETCURSEL,0,0));
                 if(index>=0&&index<reminderCount) {
-                    auto selected=choice;selected.reminderMinutes=reminderMinutes[index];
-                    try {prayer::savePreference(file,selected);choice=selected;}
-                    catch(...) {
-                        for(int i=0;i<reminderCount;++i)if(reminderMinutes[i]==choice.reminderMinutes)SendMessageW(reminder,CB_SETCURSEL,i,0);
-                        throw;
-                    }
+                    try {setReminder(reminderMinutes[index]);}catch(...) {showReminder();throw;}
                 }
             }
             else if(LOWORD(w)==SearchCity&&HIWORD(w)==EN_CHANGE)filter();
@@ -391,7 +417,7 @@ struct PrayerWindow::Impl {
         case WM_DRAWITEM:draw(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
         case WM_CTLCOLORSTATIC:{
             auto c=reinterpret_cast<HWND>(l);auto dc=reinterpret_cast<HDC>(w);
-            SetTextColor(dc,c==status?palette.danger:c==city?palette.text:palette.muted);
+            SetTextColor(dc,c==status?palette.danger:c==city||c==kahf?palette.text:palette.muted);
             SetBkColor(dc,palette.canvas);return reinterpret_cast<LRESULT>(canvas);}
         case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:{
             auto dc=reinterpret_cast<HDC>(w);SetTextColor(dc,palette.text);SetBkColor(dc,palette.surface);
@@ -425,9 +451,18 @@ void PrayerWindow::tick(){impl_->tick();}
 bool PrayerWindow::due(PrayerAlert& alert){return impl_->due(alert);}
 bool PrayerWindow::playAdhan(){return impl_->audio.play(impl_->recording);}
 void PrayerWindow::stopAdhan(){impl_->audio.stop();}
+bool PrayerWindow::adhanOn() const {return impl_->choice.city.id&&impl_->choice.reminderMinutes;}
+bool PrayerWindow::turnAdhan(bool on) {
+    if(!impl_->choice.city.id)return false;
+    impl_->setReminder(on?impl_->choice.lastReminder:0);
+    if(!on)stopAdhan();
+    return true;
+}
+int PrayerWindow::kahfDue(){return impl_->kahfDue();}
+void PrayerWindow::answerKahf(int day){impl_->answerKahf(day);}
 void PrayerWindow::acknowledge(const PrayerAlert& alert){impl_->acknowledge(alert);}
 const std::wstring& PrayerWindow::summary()const{return impl_->summary;}
-bool PrayerWindow::remindersEnabled()const{return impl_->choice.city.id&&impl_->choice.reminderMinutes!=0;}
+bool PrayerWindow::remindersEnabled()const{return impl_->choice.city.id&&(impl_->choice.reminderMinutes!=0||impl_->choice.kahf);}
 bool PrayerWindow::remindersConfigured()const{return impl_->choice.city.id&&impl_->problem.empty()&&!impl_->countdown.empty();}
 HWND PrayerWindow::show(HWND parent) {
     if(!IsWindow(impl_->window))ui::createTool(parent,L"Perch.PrayerTimes",L"Prayer times",Impl::procedure,impl_.get());

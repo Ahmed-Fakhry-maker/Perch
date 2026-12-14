@@ -5,7 +5,8 @@
 namespace dayapp {
 constexpr UINT trayMessage=WM_APP+70;
 constexpr UINT restorePerchMessage=WM_APP+71;
-constexpr UINT exitPerchCommand=6501;
+constexpr UINT exitPerchCommand=6501;    // at once
+constexpr UINT askToExitCommand=6502;    // asks first when something is running or unsaved
 
 inline std::wstring startupCommand(const std::wstring& executable) {
     // Run entries are limited to 260 characters, including arguments.

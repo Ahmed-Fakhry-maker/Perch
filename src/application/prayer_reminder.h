@@ -28,4 +28,12 @@ struct ReminderState {
             delivered[event.index]=std::max(delivered[event.index],event.utc);
     }
 };
+
+// Weekly Surat Al-Kahf reminder, in the selected city's local day. It stays due
+// until Maghrib, when the Islamic day ends, so a late start still reminds.
+constexpr int kahfHour=9;
+inline bool kahfDue(const Schedule& schedule,int day,int hour,std::int64_t now,int deliveredDay) {
+    return civil::weekday(day)==5&&hour>=kahfHour&&day!=deliveredDay&&
+        (!schedule.today.available||now<schedule.today.utc[Maghrib]);
+}
 } }

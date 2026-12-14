@@ -101,7 +101,9 @@ int main() {
         {PrayerWindow window(clock,folder);window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.PrayerTimes",nullptr),"Prayer setup");}
         prayer::Preference pref;auto cities=prayer::findCities(L"Cairo");expect(!cities.empty(),"prayer fixture city");pref.city=cities.front();pref.reminderMinutes=0;
         auto file=std::wstring(folder)+L"\\prayer.ini";prayer::savePreference(file,pref);
-        {PrayerWindow window(clock,folder);window.restore();window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.PrayerTimes",nullptr),"Prayer timetable");}
+        {PrayerWindow window(clock,folder);window.restore();expect(window.remindersEnabled(),"Al-Kahf reminder works without Adhan");window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.PrayerTimes",nullptr),"Prayer timetable");}
+        pref.kahf=false;prayer::savePreference(file,pref);
+        {PrayerWindow window(clock,folder);window.restore();expect(!window.remindersEnabled()&&!window.kahfDue(),"all prayer reminders off");}
         DeleteFileW(file.c_str());RemoveDirectoryW(folder);
         SetTimer(nullptr,0,50,modalTest);ui::confirmMessage(owner,L"Resize check",L"Reset stopwatch and clear recorded laps?",L"A long message wraps within the body.\nThe body scrolls when the window is short.\nThe confirmation actions remain visible.",L"Reset stopwatch");
         expect(modalError.empty(),modalError);

@@ -81,7 +81,7 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
     for(int i=0;i<12;++i)expect(IsWindowVisible(GetDlgItem(notch,3100+i))&&!windowText(GetDlgItem(notch,3100+i)).empty(),"every tile is shown and named");
     const wchar_t* names[]={L"Today & overdue",L"Focus session",L"Stopwatch",L"Calendar",L"Prayer times",L"Power schedule",L"Google Calendar",L"New task",L"Theme",
         L"Back up tasks",L"Settings & data",L"About & shortcuts",L"Quick capture",L"All tasks",L"Upcoming tasks",L"Important tasks",L"Completed tasks",L"Undo last change",L"Import tasks",
-        L"Export to a spreadsheet",L"Open data folder",L"Dark theme",L"Light theme",L"Match Windows theme",L"Quick capture shortcut",L"Next prayer in the notch",L"Start with Windows",L"Hide the notch",L"Exit Perch"};
+        L"Export to a spreadsheet",L"Open data folder",L"Dark theme",L"Light theme",L"Match Windows theme",L"Quick capture shortcut",L"Prayer time reminders",L"Next prayer in the notch",L"Start with Windows",L"Hide the notch",L"Exit Perch"};
     for(auto name:names) {
         SetWindowTextW(finder,name);
         auto message="first result for \""+toUtf8(name)+"\" is \""+toUtf8(windowText(GetDlgItem(notch,3120)))+"\"";
@@ -116,6 +116,12 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
     SetWindowTextW(finder,L"dark theme");click(notch,3120);pump(application,50);
     expect(AppSettings(directory).appearance==2&&IsWindowVisible(finder)&&windowText(GetDlgItem(notch,3120))==L"Dark theme, Current","a setting changes in place");
     SetWindowTextW(finder,L"match windows");click(notch,3120);pump(application,50);expect(AppSettings(directory).appearance==0,"and follows Windows again");
+
+    auto prayerFile=directory+L"\\prayer.ini";int timing=prayer::loadPreference(prayerFile).reminderMinutes;
+    SetWindowTextW(finder,L"prayer time reminders");click(notch,3120);pump(application,50);
+    expect(timing&&!prayer::loadPreference(prayerFile).reminderMinutes&&windowText(GetDlgItem(notch,3120))==L"Prayer time reminders, Off","prayer reminders turn off in one step");
+    click(notch,3120);pump(application,50);
+    expect(prayer::loadPreference(prayerFile).reminderMinutes==timing&&windowText(GetDlgItem(notch,3120))==L"Prayer time reminders, On","and return with the same timing");
 
     auto wanted=repository.insert(L"Quarterly zebra report");
     SetWindowTextW(finder,L"zebra");expect(windowText(GetDlgItem(notch,3120))==L"Open task: Quarterly zebra report","tasks are found too");
@@ -204,7 +210,7 @@ void editing(MainWindow& application,SqliteRepository& repository,HWND window,HW
 }
 void app(const std::wstring& directory) {
     auto matches=prayer::findCities(L"Cairo");expect(!matches.empty(),"test city exists");
-    prayer::Preference preference;preference.city=matches.front();
+    prayer::Preference preference;preference.city=matches.front();preference.kahf=false; // no extra card on Fridays
     // Keep any due prayer acknowledged: these tests must not play audio.
     prayer::savePreference(directory+L"\\prayer.ini",preference);
     for(int i=0;i<prayer::Count;++i)prayer::savePrayerDelivery(directory+L"\\prayer.ini",i,currentTime()+3*86400);
@@ -297,8 +303,23 @@ void app(const std::wstring& directory) {
     click(notch,3002);pump(application,320);click(notch,3026);pump(application,320);SetDlgItemTextW(notch,3030,L"hide the notch");click(notch,3120);pump(application,320);
     expect(!find(L"Perch.Notch")&&!AppSettings(directory).notch,"the notch can be hidden");
     SendMessageW(window,restorePerchMessage,0,0);pump(application,320);notch=find(L"Perch.Notch");expect(notch&&IsWindowVisible(GetDlgItem(notch,3006)),"the tray still opens everything");
-    SendMessageW(window,WM_COMMAND,exitPerchCommand,0);
-    expect(!IsWindow(window)&&!find(L"Perch.Notch"),"exit releases everything");
+    checkFit(notch,"exit button");
+    // A running focus session must be confirmed before the Exit button ends anything.
+    click(notch,3005);pump(application,320);click(notch,3020);pump(application,320);
+    expect(IsWindowVisible(GetDlgItem(notch,3034))!=FALSE,"the focus view has an Exit button");checkFit(notch,"focus exit");
+    static bool asked;asked=false;
+    SetTimer(nullptr,0,200,[](HWND,UINT,UINT_PTR id,DWORD){
+        if(HWND dialog=find(L"#32770")){asked=true;KillTimer(nullptr,id);EndDialog(dialog,IDCANCEL);}
+    });
+    click(notch,3034);pump(application,700);
+    expect(asked&&IsWindow(window),"Exit asks first while focus runs, and Cancel keeps Perch open");
+    click(notch,3022);pump(application,320);
+    SendMessageW(window,restorePerchMessage,0,0);pump(application,320);
+    notch=find(L"Perch.Notch");
+    expect(IsWindowVisible(GetDlgItem(notch,3034))&&windowText(GetDlgItem(notch,3034))==L"Exit Perch","the task view has an Exit button");
+    SendMessageW(notch,WM_COMMAND,MAKEWPARAM(3034,BN_CLICKED),0);
+    for(MSG message{};IsWindow(window)&&GetMessageW(&message,nullptr,0,0)>0;)DispatchMessageW(&message);
+    expect(!IsWindow(window)&&!find(L"Perch.Notch"),"the Exit button releases everything");
 }
 }
 int main() {

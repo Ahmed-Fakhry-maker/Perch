@@ -16,7 +16,7 @@ const wchar_t* contentClass=L"Perch.Notch";
 enum class View { Closed, Tasks, Setup, Focus, Capture, Features, Tool };
 enum Id { Main=3001, MiniAdd, Close, ShowTasks, NewFocus, Entry, EntryAdd, More, Undo,
           When, Important, Remind, AssistA, AssistB, AssistC, Keep, Add, Existing, Anyway,
-          Primary, Secondary, End, MinutesA, MinutesB, MinutesC, AllFeatures, ListPick, PageUp, PageDown, Find, Back, Pin, Details,
+          Primary, Secondary, End, MinutesA, MinutesB, MinutesC, AllFeatures, ListPick, PageUp, PageDown, Find, Back, Pin, Details, Quit,
           Check=3050, Title=3060, Star=3070, Activity=3080, Tile=3100, Result=3120 };
 enum Timer { Feedback=2, RowDone, Parse, Notice };
 constexpr int maxRows=8,shortRows=3,maxActivities=3,entryWidth=352,openWidth=388,toolTop=52;
@@ -243,7 +243,7 @@ struct NotchWindow::Impl {
             SendMessageW(minutes[i],EM_LIMITTEXT,3,0);
             SetWindowSubclass(minutes[i],entryProcedure,1,reinterpret_cast<DWORD_PTR>(this));
         }
-        button(Back,L"Back");button(Pin,L"Keep open");button(Details,L"Details");button(Primary,L"");button(Secondary,L"");button(More,L"Show more");button(PageUp,L"Previous tasks");button(PageDown,L"More tasks");button(End,L"End session");button(Undo,L"Undo");
+        button(Back,L"Back");button(Pin,L"Keep open");button(Details,L"Details");button(Quit,L"Exit Perch");button(Primary,L"");button(Secondary,L"");button(More,L"Show more");button(PageUp,L"Previous tasks");button(PageDown,L"More tasks");button(End,L"End session");button(Undo,L"Undo");
         tooltip=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,WS_POPUP|TTS_NOPREFIX|TTS_ALWAYSTIP,0,0,0,0,content,nullptr,nullptr,nullptr);
         SendMessageW(tooltip,TTM_SETMAXTIPWIDTH,0,360);
         for(int i=0;i<maxRows;++i) {
@@ -252,7 +252,7 @@ struct NotchWindow::Impl {
             SendMessageW(tooltip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&tool));
         }
         // Buttons that show only a symbol say their name on hover.
-        const std::pair<int,const wchar_t*> symbols[]={{AllFeatures,L"All features (Ctrl+K)"},{NewFocus,L"Start a focus session"},{ShowTasks,L"Tasks"},
+        const std::pair<int,const wchar_t*> symbols[]={{AllFeatures,L"All features (Ctrl+K)"},{NewFocus,L"Start a focus session"},{ShowTasks,L"Tasks"},{Quit,L"Exit Perch"},
             {MiniAdd,L"Add a task"},{Back,L"Back (Esc)"},{Pin,L"Keep open while you use other apps"},{EntryAdd,L"Add the task. With nothing typed, start a task with every detail"},{PageUp,L"Previous tasks"},{PageDown,L"More tasks"}};
         for(auto& symbol:symbols) {
             TOOLINFOW tool{};tool.cbSize=sizeof(tool);tool.uFlags=TTF_IDISHWND|TTF_SUBCLASS;tool.hwnd=content;
@@ -548,8 +548,10 @@ struct NotchWindow::Impl {
             put(Close,388-48,10,36,36);
             if(view==View::Tasks) {
                 put(AllFeatures,388-88,10,36,36);
-                if(!host.notchFocus().active())put(NewFocus,388-128,10,36,36);
-                put(ListPick,46,10,std::min(388-128-50,textWidth(listHeading(),heading)+textWidth(listTotal(),action)+46),36);
+                bool idle=!host.notchFocus().active();int exitAt=idle?388-168:388-128;
+                if(idle)put(NewFocus,388-128,10,36,36);
+                put(Quit,exitAt,10,36,36);
+                put(ListPick,46,10,std::min(exitAt-50,textWidth(listHeading(),heading)+textWidth(listTotal(),action)+46),36);
                 setText(ListPick,std::wstring(L"Choose a list. ")+listName().name+L", "+listTotal());
             }
             put(EntryAdd,18+entryWidth-41,65,32,32);
@@ -607,7 +609,7 @@ struct NotchWindow::Impl {
             }
             break;}
         case View::Features: {
-            put(ShowTasks,388-88,10,36,36);put(Close,388-48,10,36,36);setText(Close,L"Collapse");
+            put(Quit,388-128,10,36,36);put(ShowTasks,388-88,10,36,36);put(Close,388-48,10,36,36);setText(Close,L"Collapse");
             SetWindowPos(finder,nullptr,px(18+42),px(56+14),px(entryWidth-58),px(22),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);keep.push_back(Find);
             int y=120+messageHeight();
             if(finding) {
@@ -645,7 +647,7 @@ struct NotchWindow::Impl {
             put(Primary,30,y+218,200,44);put(Secondary,242,y+218,116,44);
             break;}
         case View::Focus: {
-            put(ShowTasks,388-88,10,36,36);put(Close,388-48,10,36,36);setText(Close,L"Collapse");
+            put(Quit,388-128,10,36,36);put(ShowTasks,388-88,10,36,36);put(Close,388-48,10,36,36);setText(Close,L"Collapse");
             auto& focus=host.notchFocus();
             const wchar_t* first=L"Pause",*second=L"Skip";
             if(focus.phase()==FocusPhase::BreakPrompt){first=L"Start break";second=L"Skip break";}
@@ -1022,6 +1024,7 @@ struct NotchWindow::Impl {
         case EntryAdd:if(blank(entryText()))details();else submit(false);break;
         case Add:submit(false);break;
         case Details:parse();details();break;
+        case Quit:host.notchExit();break;
         case Back:SendMessageW(tool,WM_CLOSE,0,0);break;
         case Pin:pin(tool,!pinned());setText(Pin,pinned()?L"Keep open: on":L"Keep open: off");InvalidateRect(item(Pin),nullptr,FALSE);break;
         case Anyway:submit(true);break;
@@ -1062,6 +1065,7 @@ struct NotchWindow::Impl {
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
         }
         AppendMenuW(menu,MF_STRING,8,L"New task");AppendMenuW(menu,MF_STRING,7,L"All features\tCtrl+K");AppendMenuW(menu,MF_STRING,4,L"Hide notch");
+        AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING,9,L"Exit Perch");
         activating=true;
         SetForegroundWindow(content);
         int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,0,content,nullptr);
@@ -1074,6 +1078,7 @@ struct NotchWindow::Impl {
         else if(choice==5)host.notchOpenTask(task.id);
         else if(choice==6){host.notchDelete(task.id);load();loadActivity();resizeForView(true);}
         else if(choice==7)openFeatures();
+        else if(choice==9)host.notchExit();
         else if(view==View::Closed&&GetForegroundWindow()==content&&IsWindow(prior))SetForegroundWindow(prior);
     }
     // Drawing ------------------------------------------------------------------------------
@@ -1283,6 +1288,7 @@ struct NotchWindow::Impl {
             soft(10);auto name=moreText();text(dc,name,8,0,124,h,action,shell.seafoam);
             auto kind=name==L"Show more"?ui::Icon::Chevron:name==L"Show less"?ui::Icon::ChevronUp:ui::Icon::Plus;
             ui::icon(dc,kind,static_cast<float>(px(8+textWidth(name,action)+8)),static_cast<float>(px((h-14)/2.)),static_cast<float>(px(14)),shell.seafoam);break;}
+        case Quit:soft(10);glyph(ui::Icon::Exit,18,ui::blend(shell.silver,shell.salmon,heat));break;
         case Back:soft(10);glyph(ui::Icon::Back,20,shell.silver);break;
         case Pin: {
             bool keep=pinned();if(keep)ui::rounded(dc,r,static_cast<float>(px(10)),ui::blend(shell.greenChip,shell.mist,.12*heat),shell.greenChip,shell.highContrast);else soft(10);

@@ -38,6 +38,7 @@ public:
     virtual void notchStartFocus(TaskId id,const std::wstring& title,const FocusDurations& durations)=0;
     virtual void notchFocusChanged()=0;
     virtual void notchHide()=0;
+    virtual void notchExit()=0;                       // asks first when something is running or unsaved
 };
 class NotchWindow {
     struct Impl;

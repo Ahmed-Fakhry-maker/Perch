@@ -17,6 +17,9 @@ struct Preference {
     bool hanafi=false;
     int reminderMinutes=15;
     ReminderState reminders{};
+    bool kahf=true;
+    int kahfDay=0; // Last Friday answered, as a civil day number.
+    int lastReminder=15; // The timing to return to when reminders are turned on again.
     Settings settings() const {
         return {city.latitude,city.longitude,method==Automatic?methodFor(city.country):method,hanafi};
     }
@@ -25,6 +28,7 @@ std::vector<City> findCities(const std::wstring& search);
 Preference loadPreference(const std::wstring& file);
 void savePreference(const std::wstring& file,const Preference& choice);
 void savePrayerDelivery(const std::wstring& file,int index,std::int64_t utc);
+void saveKahfDelivery(const std::wstring& file,int day);
 
 class CityClock {
     // DYNAMIC_TIME_ZONE_INFORMATION layout for the older MinGW SDK.
