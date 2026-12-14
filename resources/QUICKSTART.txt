@@ -1,7 +1,7 @@
 PERCH 2.0
 A quiet place for what's next.
 
-Open Perch.exe to start. Requires 64-bit Windows 10 (1607 or later) or Windows 11.
+Open Perch from its desktop icon, or open Perch.exe, to start. Requires 64-bit Windows 10 (1607 or later) or Windows 11.
 
 THE NOTCH
 Everything happens in the notch at the top of your screen. There is no other window.
@@ -82,6 +82,11 @@ export your tasks. Moving from Tandone: accept the import offer on first launch,
 or use Import tasks at any time. Tandone's own data is never changed.
 Perch also saves a copy once a day in the backups folder beside your tasks and keeps
 the last seven. If the task file is ever damaged, Perch offers to restore one.
+
+UPDATING AND REMOVING
+Installing a newer version keeps your tasks and settings. To remove an installed copy,
+exit Perch, then use Settings > Apps in Windows. Your tasks stay in the folder above
+until you delete it.
 
 LIGHT AND DARK
 Perch is dark by default. Settings & data > Theme offers light, or the same as Windows.

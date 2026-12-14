@@ -1,5 +1,7 @@
 /build/
 /dist/
+/.firebase/
+/firebase-debug.log
 *.db
 *.db-journal
 *.db-wal

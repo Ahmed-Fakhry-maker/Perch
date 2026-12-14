@@ -19,6 +19,17 @@ Perch 2.0, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visu
 
 `tools/verify-hardening.ps1` confirmed ASLR, DEP, Control Flow Guard and System32-only DLL loading.
 
+## Installer and website
+
+Checked on 14 December 2026 on the same computer, for one Windows user.
+
+- `tools/verify-installer.py` installed Perch without an administrator and found the desktop and Start menu icons. It opened the icon's program with disposable data, updated it while it was open, and uninstalled it. Uninstalling was refused while Perch was open. The test task was kept throughout, and the real tasks and startup setting did not change.
+- `tools/verify-website.py` found every local file, and the same structure in English and Arabic.
+- In a browser at 375, 1000 and 1280 pixels: no sideways scrolling, the Arabic page runs from right to left, and the phone message appears only away from Windows.
+- The page works with the security headers in `firebase.json`. The Firebase emulator did not send those headers, so check them once the site is online.
+
+Not checked: the installer clicked through by hand, the SmartScreen warning on a downloaded file, an update from an older published version, and the public download link, which needs a published release.
+
 ## On screen
 
 With disposable data, for 2.0: the notch collapsed and open, the long list, capture, features, search, the editor with and without a date, the calendar opened from the editor, every tool in both themes, the About and exit sheets, and the warning about unsaved changes. With a real mouse and keyboard: opening, typing, Tab order, drop-down lists, saving with Ctrl+S, pinning, clicking elsewhere and returning to unsaved work. Fourteen launches in a row opened the notch, features and stopwatch without a failure.
