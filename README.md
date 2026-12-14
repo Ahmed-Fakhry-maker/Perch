@@ -94,13 +94,14 @@ These shortcuts work while the notch is open:
 
 - **Calendar.** Gregorian and Umm al-Qura Hijri months side by side, with a Google-synchronized clock.
 - **Prayer times.** Offline times for your city, with an Adhan at prayer time or 5 to 30 minutes before. To use your own recording, save it as `adhan.mp3` in the data folder.
+- **Surat Al-Kahf every Friday.** A card at 09:00 in your city stays until you choose Done, or until Maghrib. Turn it off in Prayer times.
 - **Google Calendar.** Optional one-way publishing. See the [setup guide](docs/GOOGLE_CALENDAR_SETUP.md).
 - **Stopwatch** with laps and CSV export.
 - **Power schedule** for one shutdown or restart. It closes apps by force, so save your work first.
 
 ## Closing and exiting
 
-Reminders, timers and power schedules carry on while the notch is closed or hidden. If you hide the notch, the Perch icon near the clock opens it again. **Exit Perch** in the tray menu or all features stops everything, and asks first when something is running or unsaved. Turn on **Start with Windows** in the same menu if you want reminders after every sign-in.
+Reminders, timers and power schedules carry on while the notch is closed or hidden. If you hide the notch, the Perch icon near the clock opens it again. The exit button at the top of the notch, or **Exit Perch** in the tray menu, stops everything, and asks first when something is running or unsaved. Turn on **Start with Windows** in the same menu if you want reminders after every sign-in.
 
 ## Your data
 
@@ -122,4 +123,5 @@ This compiles the app, runs every test, checks the executable's hardening and cr
 
 The app is not code-signed, so Windows SmartScreen may ask before the first launch of a copied build.
 
-More: [design](DESIGN.md), [architecture](docs/ARCHITECTURE.md), [notch plan](docs/NOTCH.md), [verification](docs/VERIFICATION.md), [third-party notices](resources/THIRD_PARTY_NOTICES.txt).
+More: [user guide](docs/USER_GUIDE.html), [design](DESIGN.md), [architecture](docs/ARCHITECTURE.md), [notch plan](docs/NOTCH.md), [verification](docs/VERIFICATION.md), [third-party notices](resources/THIRD_PARTY_NOTICES.txt).
+"# Perch" 
