@@ -1,4 +1,4 @@
-param([switch]$Test, [switch]$Package)
+param([switch]$Test, [switch]$Package, [switch]$Installer)
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
@@ -68,5 +68,13 @@ try {
             }
             Write-Output ('Packaged: ' + (Join-Path $PSScriptRoot "dist/$edition-Windows.zip"))
         }
+    }
+    if ($Installer) {
+        # Goes to build/installer, not dist/, so an installer is never mistaken for a published one.
+        $compiler = @("$env:LOCALAPPDATA/Programs", ${env:ProgramFiles(x86)}, $env:ProgramFiles) |
+            ForEach-Object { Join-Path $_ 'Inno Setup 6/ISCC.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $compiler) { throw 'Install Inno Setup 6: winget install --id JRSoftware.InnoSetup -e --scope user' }
+        Invoke-Tool $compiler @('/Qp', 'installer/Perch.iss')
+        Write-Output ('Installer: ' + (Join-Path $PSScriptRoot 'build/installer/PerchSetup.exe'))
     }
 } finally { Pop-Location }

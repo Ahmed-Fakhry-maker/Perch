@@ -4,14 +4,17 @@
 
 ![The open notch with a running focus session, a stopwatch and three tasks](docs/images/notch.png)
 
-## Run
+## Install
 
-Perch needs 64-bit Windows 10 (version 1607 or later) or Windows 11. There is nothing to install and no account.
+Perch needs 64-bit Windows 10 (version 1607 or later) or Windows 11. No account and no administrator password.
 
-1. Build it with `.\build.ps1 -Test -Package` (see [Build](#build)).
-2. Open `dist\Perch\Perch.exe`, or extract `dist\Perch-Windows.zip` anywhere.
+1. Get `PerchSetup.exe` from the [releases page](https://github.com/Ahmed-Fakhry-maker/Perch/releases), or build it with `.\build.ps1 -Installer` (see [Build](#build)).
+2. Open it and choose **Install**. If Windows shows "Windows protected your PC", choose **More info**, then **Run anyway**: Perch is not code-signed.
+3. Open Perch from its icon on the desktop.
 
-For a USB drive, use `dist\Perch-Portable-Windows.zip`. It keeps everything in a `data` folder beside the app.
+Installing a newer version keeps your tasks and settings. To remove Perch, exit it, then use **Settings > Apps** in Windows. Your tasks stay in `%LOCALAPPDATA%\Perch` until you delete that folder.
+
+To run it without installing, extract `dist\Perch-Windows.zip` anywhere and open `Perch.exe`. For a USB drive, use `dist\Perch-Portable-Windows.zip`. It keeps everything in a `data` folder beside the app.
 
 **Coming from Tandone?** Perch offers to copy your tasks the first time it opens. Tandone and its data stay untouched, and both apps can run side by side.
 
@@ -120,6 +123,10 @@ Install Visual Studio 2022 with **Desktop development with C++**, then run:
 ```
 
 This compiles the app, runs every test, checks the executable's hardening and creates both ZIPs. To check the portable ZIP as well, run `python tools/verify-portable.py`.
+
+For the installer, also install Inno Setup 6 (`winget install --id JRSoftware.InnoSetup -e --scope user`) and run `.\build.ps1 -Test -Installer`. It creates `build\installer\PerchSetup.exe` and leaves `dist` alone. `python tools/verify-installer.py` then installs, updates and uninstalls a test copy with disposable data. It stops if Perch is already installed.
+
+The website is plain HTML in `website`, in English and Arabic. Run `python tools/verify-website.py` after changing it. `firebase.json` holds its hosting settings.
 
 The app is not code-signed, so Windows SmartScreen may ask before the first launch of a copied build.
 

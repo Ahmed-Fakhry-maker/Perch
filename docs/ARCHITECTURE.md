@@ -120,3 +120,5 @@ Menus, confirmations and file pickers opened from the notch count as part of the
 The executable links its C++ runtime statically and loads SQLite by its full Windows system path. `DEPENDENTLOADFLAG` limits other imports to System32. `tools/verify-hardening.ps1` fails the build if ASLR, DEP, Control Flow Guard or that flag is missing.
 
 Both ZIPs use an explicit file list, so a data folder can never be packaged. The portable one adds an empty `perch.portable`. Builds are unsigned.
+
+`installer/Perch.iss` lists its files the same way and installs for the current user in `%LOCALAPPDATA%\Programs\Perch`. Its `AppId` ties updates to the installed copy and must never change. An update closes that copy through the Windows Restart Manager, which `WM_ENDSESSION` already handles, and reopens it. Uninstalling waits until Perch is closed, removes the startup entry only if it points to that copy, and never touches the data folder.

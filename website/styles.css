@@ -1,0 +1,86 @@
+/* Colors come from DESIGN.md. --sky is the wallpaper in the screenshots, so they blend into the page. */
+:root{--charcoal:#101719;--surface:#1e272a;--text:#ecf1f0;--muted:#a3b1b2;--line:#3a464a;--seafoam:#80e5c5;--sky:#9fc6cc;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--charcoal);color:var(--text);font:18px/1.6 "Segoe UI",system-ui,"Noto Sans Arabic",sans-serif;overflow-x:clip}
+img,svg{display:block;max-width:100%;height:auto}
+h1,h2,h3,p,ol,dl,dd,figure{margin:0}
+h1{font-size:clamp(40px,5.2vw,68px);line-height:1.08;font-weight:700;text-wrap:balance}
+h2{font-size:clamp(30px,3.6vw,44px);line-height:1.15;font-weight:700;text-wrap:balance}
+h3{font-size:22px;line-height:1.3}
+a{color:var(--seafoam)}
+a:focus-visible,summary:focus-visible{outline:3px solid currentColor;outline-offset:4px;border-radius:6px}
+code,[dir=ltr]{unicode-bidi:isolate}
+code{font:.92em Consolas,monospace;overflow-wrap:anywhere}
+.band{padding:clamp(56px,7vw,104px) max(20px,calc(50vw - 600px))}
+.skip{position:absolute;inset-inline-start:20px;top:-80px;z-index:2;background:var(--seafoam);color:var(--charcoal);padding:10px 16px;border-radius:8px}
+.skip:focus{top:12px}
+
+/* Top: the edge of the page is the edge of the screen, and the notch hangs from it. */
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:min(100vh,820px)}
+.intro{display:flex;flex-direction:column;padding:24px clamp(24px,4vw,64px) 48px max(20px,calc(50vw - 600px))}
+[dir=rtl] .intro{padding:24px max(20px,calc(50vw - 600px)) 48px clamp(24px,4vw,64px)}
+header{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:600}
+header img{width:40px}
+header a{margin-inline-start:auto;font-size:17px;font-weight:400;padding:10px 0}
+.pitch{margin-block:auto;padding-block:40px}
+.pitch p{margin-top:22px;max-width:30em}
+.lead{font-size:21px;line-height:1.5}
+.pitch .small,.small{font-size:16px;color:var(--muted)}
+.button{display:inline-flex;align-items:center;min-height:60px;margin-top:32px;padding:14px 30px;border-radius:16px;background:var(--seafoam);color:var(--charcoal);font-size:20px;font-weight:600;line-height:1.3;text-decoration:none}
+.button:hover{background:#9cedd4}
+.button:active{background:#68cdae}
+.button:focus-visible{outline-color:var(--text);border-radius:16px}
+.screen{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:var(--sky);overflow:hidden}
+.perched{width:min(46%,270px);align-self:flex-end;margin-inline-end:12%;margin-bottom:34px;color:var(--charcoal)}
+
+/* Advantages */
+.why{background:var(--seafoam);color:var(--charcoal)}
+.why ul{list-style:none;margin:48px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:44px 48px}
+.why p{margin-top:8px}
+
+/* Screenshots. The frame stands for the edge of a monitor, so the notch hangs from something. */
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:48px}
+figure{display:flex;flex-direction:column;background:var(--sky);color:var(--charcoal);border:10px solid #2b363a;border-radius:24px;overflow:hidden}
+figure img{margin-inline:auto}
+figcaption{margin-top:auto;padding:12px 32px 30px}
+figcaption p{margin-top:4px}
+.wide{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:end;background:#a0c4cc}
+.prayer{background:#a0c4cc}
+
+/* Install and questions */
+.install{background:var(--surface)}
+.steps{list-style:none;counter-reset:step;margin:48px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 48px}
+.steps li{counter-increment:step}
+.steps li::before{content:counter(step);display:block;color:var(--seafoam);font-size:60px;font-weight:700;line-height:1.1}
+[lang=ar] .steps li::before{content:counter(step,arabic-indic)}
+.steps p{margin-top:8px;color:var(--muted)}
+.warning{margin-top:56px;padding-top:32px;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px 48px}
+.warning p+p{margin-top:14px}
+.questions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:32px 48px}
+details{border-bottom:1px solid var(--line)}
+details:first-child{border-top:1px solid var(--line)}
+summary{cursor:pointer;padding:18px 0;font-size:20px;font-weight:600}
+details p{padding-bottom:20px;color:var(--muted)}
+
+.end{background:var(--sky);color:var(--charcoal);text-align:center}
+.end .button{background:var(--charcoal);color:var(--text)}
+.end .button:hover{background:#263134}
+.end .button:focus-visible{outline-color:var(--charcoal)}
+.end .small{margin-top:18px;color:var(--charcoal)}
+footer{display:flex;flex-wrap:wrap;gap:8px 32px;padding:28px max(20px,calc(50vw - 600px));font-size:16px}
+footer span{margin-inline-end:auto;color:var(--muted)}
+footer a{padding:8px 0}
+
+@media(max-width:900px){
+  .top{grid-template-columns:minmax(0,1fr);min-height:0}
+  .intro,[dir=rtl] .intro{padding:16px 20px 24px}
+  .pitch{padding-block:40px 24px}
+  .perched{width:150px;margin-block:8px 24px}
+  .why ul,.steps{grid-template-columns:minmax(0,1fr);gap:30px;margin-top:32px}
+  .shots,.wide,.warning,.questions{grid-template-columns:minmax(0,1fr)}
+  .shots{margin-top:32px}
+  figcaption{padding:8px 22px 24px}
+}
+@media(min-width:600px) and (max-width:900px){.why ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
