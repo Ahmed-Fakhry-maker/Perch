@@ -90,6 +90,13 @@ inline NotchView presentNotch(const NotchSnapshot& s) {
     };
     return describeActivity(choose(), s);
 }
+// Pressing the key over the closed notch makes it see-through. It stays so after the key is released, until
+// the pointer leaves, so the click underneath can be a plain one.
+class SeeThrough {
+    bool on_ = false;
+public:
+    bool update(bool pointerOver, bool pressed) { return on_ = pointerOver && (on_ || pressed); }
+};
 // Announces each task and due time once, when it enters its final five minutes.
 class DuePreview {
     std::set<std::pair<TaskId, std::int64_t>> shown_;

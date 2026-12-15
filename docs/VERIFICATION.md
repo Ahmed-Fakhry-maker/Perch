@@ -40,6 +40,8 @@ The app was also stopped by force right after 30 quick additions: all 30 were th
 
 With disposable data on a separate Windows desktop, for the media display: a playing file showed its title, time played and length, and clicking it paused and resumed it. The closed notch hid within 0.3 seconds of a window being maximized and returned as quickly. Working set stayed under 32 MB, with about 0.6% of one core or less. Microsoft Edge was read, paused and resumed the same way, and its own maximized window hid the notch. With the notch hidden, a finished focus session showed its card. Not checked: other browsers and players, and the card before a scheduled shutdown.
 
+Since then the closed notch no longer hides for maximized windows. With disposable data and real pointer and key input: a Ctrl tap with the pointer on the notch made it see-through, a plain click then reached the window underneath, and the notch was solid and opened with a click after the pointer had left and returned. Not checked: an app running as administrator underneath.
+
 ## Measured
 
 Working set in 2.0 with the editor and features opened: 19 MB, 20 MB at its peak. The rest was measured on 1.1; later versions add no timers or background work. Rows about scrolling and resizing the old window no longer apply.

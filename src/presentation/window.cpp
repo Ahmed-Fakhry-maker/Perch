@@ -80,7 +80,7 @@ struct MainWindow::Impl : NotchHost {
     Impl(SqliteRepository& tasks, std::wstring directory, std::unique_ptr<CalendarGateway> gateway, AppOptions appOptions)
         : repository(tasks), service(tasks), calendarSync(tasks,std::move(gateway)), calendarWindow(calendarSync), options(appOptions),
           googleClock(appOptions.synchronizeClock), localCalendar(googleClock), prayers(googleClock,directory), settings(directory),
-          calendarRepository(tasks), dataDirectory(std::move(directory)) { notch.makeWay(options.makeWay); appearance()=settings.appearance; themeMenusNow(); }
+          calendarRepository(tasks), dataDirectory(std::move(directory)) { appearance()=settings.appearance; themeMenusNow(); }
     static void themeMenusNow() {Palette palette;palette.update();themeMenus(palette);}
     // Reads what the closed notch needs, then lets the open view follow.
     void refresh() {
@@ -206,7 +206,7 @@ struct MainWindow::Impl : NotchHost {
         if(options.readMedia&&settings.notchMedia&&settings.notch&&!notch.outOfTheWay())media.request();
         notch.tick();
     }
-    // The notch is the only warning before a forced shutdown. While it is out of the way, a card says it.
+    // The notch is the only warning before a forced shutdown. While a full-screen app hides it, a card says it.
     void warnPower() {
         bool last=powerWindow.scheduled()&&powerWindow.due()-currentTime()<=60;
         if(!last){powerWarned=false;cards.close(L"power");return;}
@@ -486,6 +486,7 @@ struct MainWindow::Impl : NotchHost {
     void aboutDialog() {
         std::wstring text=L"Perch 2.0\nA quiet place for what's next.\n\n"
             L"Everything happens in the notch at the top of your screen. Click it for your tasks, or the four dots for every feature.\n\n"
+            L"While the notch is closed\nCtrl, with the pointer on it  See through it and click what's underneath\n\n"
             L"Anywhere in the notch\nCtrl+K  Find any feature, setting or task\nCtrl+N  New task with every detail\nCtrl+Shift+N  Quick capture\nCtrl+Shift+T  Stopwatch\nCtrl+Shift+R  First reminder card\nEscape  Back, then close\n\n"
             L"In a task list\nUp / Down  Move between tasks\nEnter or F2  Open the task\nSpace  Complete, reopen or mark the chosen button\nCtrl+S  Mark or unmark important\nDelete  Delete the task\nCtrl+Z  Undo the last change\nPage Up / Page Down  More tasks\n\n"
             L"While typing a task\nEnter  Add it\nCtrl+Enter  Open it with every detail\n\n"

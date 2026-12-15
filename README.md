@@ -31,6 +31,7 @@ To run it without installing, extract `dist\Perch-Windows.zip` anywhere and open
 | Use the arrows below the tasks, the wheel or **Page Down** | More tasks |
 | Click **Show more** | Eight tasks instead of three. Perch remembers your choice |
 | Click a task's title | Open it with every detail |
+| Press **Ctrl** with the pointer on the closed notch | See through it and click what's underneath |
 | Right-click a task | Start focus, edit, complete, mark important or delete it |
 | Right-click elsewhere | New task, all features or hide the notch |
 
@@ -38,7 +39,7 @@ Collapsed, it never shows a task title. It shows one thing at a time, in this or
 
 **What's playing.** When a browser or player plays something, the notch shows its title with the minutes and seconds played and the total, such as `01:23 / 04:56`. In the open notch, click it to pause or play. This needs Windows 10 version 1809 and an app that uses the Windows media controls, as Chrome, Edge and Spotify do. Some apps give no time, so only the title appears. Turn it off with **What's playing in the notch**.
 
-**Out of your way.** The closed notch disappears while any window is maximized on its screen, or when the window you are using is under it, so tabs and buttons stay within reach. It returns by itself. Until then, open Perch from its icon near the clock or with the quick capture shortcut.
+**Out of your way.** The closed notch stays on screen, also over a maximized window. To reach a tab or button under it, put the pointer on the notch and press **Ctrl**. The notch turns see-through and your clicks go to what's underneath. You can let go of Ctrl before you click. It turns solid again when the pointer leaves. Full-screen apps still hide it.
 
 ### All features
 

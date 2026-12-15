@@ -51,9 +51,7 @@ public:
     bool enabled() const;
     bool open() const;
     bool showing(HWND tool) const;
-    // Hides the closed notch while a window is maximized on its screen, or the window in use is under it.
-    void makeWay(bool on);
-    bool outOfTheWay() const;
+    bool outOfTheWay() const; // on, but hidden by a full-screen app
     void refresh(); // tasks, counts or settings changed
     void tick();    // once a second, and after any activity change
     void capture(HWND reference); // opens quick entry, temporarily when the notch is off

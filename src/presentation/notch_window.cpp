@@ -18,7 +18,8 @@ enum Id { Main=3001, MiniAdd, Close, ShowTasks, NewFocus, Entry, EntryAdd, More,
           When, Important, Remind, AssistA, AssistB, AssistC, Keep, Add, Existing, Anyway,
           Primary, Secondary, End, MinutesA, MinutesB, MinutesC, AllFeatures, ListPick, PageUp, PageDown, Find, Back, Pin, Details, Quit,
           Check=3050, Title=3060, Star=3070, Activity=3080, Tile=3100, Result=3120 };
-enum Timer { Feedback=2, RowDone, Parse, Notice, MakeWay };
+enum Timer { Feedback=2, RowDone, Parse, Notice, Pointer };
+constexpr double seeThroughOpacity=.15;
 constexpr int maxRows=8,shortRows=3,maxActivities=3,entryWidth=352,openWidth=388,toolTop=52;
 constexpr int mediaTitleWidth=180;
 constexpr int tileColumns=4,maxTiles=12,tileWidth=82,tileHeight=74,maxResults=5,resultHeight=48;
@@ -111,7 +112,9 @@ struct NotchWindow::Impl {
     HBRUSH shellBrush=nullptr,entryBrush=nullptr;
     Shell shell;
     View view=View::Closed;
-    bool on=false,temporary=false,suppressed=false,capsule=false,refreshing=false,activating=false,makesWay=false;
+    bool on=false,temporary=false,suppressed=false,capsule=false,refreshing=false,activating=false;
+    bool watching=false,seeThrough=false;
+    SeeThrough peek;
     HMONITOR monitor=nullptr;
     int dpi=96,anchorX=0,anchorY=0;
     // Body sizes in DIPs, without shoulders.
@@ -186,8 +189,10 @@ struct NotchWindow::Impl {
     void setAlpha(double value) {
         value=std::max(0.,std::min(1.,value));
         if(std::abs(value-alpha)<.002)return;
-        alpha=value;SetLayeredWindowAttributes(content,0,static_cast<BYTE>(std::lround(alpha*255)),LWA_ALPHA);
+        alpha=value;applyAlpha();
     }
+    double opacity() const {return seeThrough?seeThroughOpacity:1;}
+    void applyAlpha() {SetLayeredWindowAttributes(content,0,static_cast<BYTE>(std::lround(alpha*opacity()*255)),LWA_ALPHA);}
     int px(double value) const {return static_cast<int>(std::lround(value*dpi/96));}
     int shoulder() const {return capsule?0:view==View::Closed&&targetHeight<60?11:14;}
     int radius() const {return view==View::Closed?19:28;}
@@ -254,7 +259,7 @@ struct NotchWindow::Impl {
         }
         // Buttons that show only a symbol say their name on hover.
         const std::pair<int,const wchar_t*> symbols[]={{AllFeatures,L"All features (Ctrl+K)"},{NewFocus,L"Start a focus session"},{ShowTasks,L"Tasks"},{Quit,L"Exit Perch"},
-            {MiniAdd,L"Add a task"},{Back,L"Back (Esc)"},{Pin,L"Keep open while you use other apps"},{EntryAdd,L"Add the task. With nothing typed, start a task with every detail"},{PageUp,L"Previous tasks"},{PageDown,L"More tasks"}};
+            {Main,L"Open tasks. Press Ctrl to reach what's underneath"},{MiniAdd,L"Add a task"},{Back,L"Back (Esc)"},{Pin,L"Keep open while you use other apps"},{EntryAdd,L"Add the task. With nothing typed, start a task with every detail"},{PageUp,L"Previous tasks"},{PageDown,L"More tasks"}};
         for(auto& symbol:symbols) {
             TOOLINFOW tool{};tool.cbSize=sizeof(tool);tool.uFlags=TTF_IDISHWND|TTF_SUBCLASS;tool.hwnd=content;
             tool.uId=reinterpret_cast<UINT_PTR>(item(symbol.first));tool.lpszText=const_cast<wchar_t*>(symbol.second);
@@ -300,7 +305,7 @@ struct NotchWindow::Impl {
     bool shown() const {return (on||temporary)&&!suppressed;}
     void apply() {
         if(!content)return;
-        if(!shown()){ShowWindow(content,SW_HIDE);ShowWindow(backdrop,SW_HIDE);appliedRegion={};return;}
+        if(!shown()){stopWatching();ShowWindow(content,SW_HIDE);ShowWindow(backdrop,SW_HIDE);appliedRegion={};return;}
         int fullWidth=px(contentWidth),fullHeight=px(std::max<double>(height,targetHeight));
         RECT now{};GetWindowRect(content,&now);
         RECT next{anchorX-fullWidth/2,anchorY,anchorX-fullWidth/2+fullWidth,anchorY+fullHeight};
@@ -342,7 +347,7 @@ struct NotchWindow::Impl {
                 if(done.size()>1)graphics.DrawLines(&bright,done.data(),static_cast<INT>(done.size()));
             }
         }
-        POINT at{anchorX-w/2,anchorY},origin{0,0};SIZE size{w,h};BLENDFUNCTION blend{AC_SRC_OVER,0,255,AC_SRC_ALPHA};
+        POINT at{anchorX-w/2,anchorY},origin{0,0};SIZE size{w,h};BLENDFUNCTION blend{AC_SRC_OVER,0,static_cast<BYTE>(std::lround(opacity()*255)),AC_SRC_ALPHA};
         UpdateLayeredWindow(backdrop,nullptr,&at,&size,surface,&origin,0,&blend,ULW_ALPHA);
         if(!IsWindowVisible(backdrop))ShowWindow(backdrop,SW_SHOWNOACTIVATE);
     }
@@ -351,6 +356,7 @@ struct NotchWindow::Impl {
     }
     bool animating() const {return animationLength>0;}
     void resize(int newWidth,int newHeight,bool animate) {
+        if(view!=View::Closed)stopWatching();
         targetWidth=newWidth;targetHeight=newHeight;
         bool opening=newHeight>=height;
         // Keep the larger layout in place while the silhouette grows or shrinks around it.
@@ -728,7 +734,7 @@ struct NotchWindow::Impl {
         if(!on&&view==View::Closed){temporary=true;width=160;height=42;}
         appear();
     }
-    // Opening it on purpose brings it back over a maximized window.
+    // Opening it on purpose brings it back over a full-screen app.
     void appear() {suppressed=false;}
     void openFeatures() {
         if(!shown())return;
@@ -870,7 +876,7 @@ struct NotchWindow::Impl {
         if(justCompleted)finishRow();
         HWND target=prior;prior=nullptr;
         bool hide=temporary;
-        bool under=!hide&&covered();
+        bool under=!hide&&fullScreenApp();
         if(under)suppressed=true;
         show(View::Closed,!hide&&!under);
         if(hide){temporary=false;finish();}
@@ -1392,6 +1398,7 @@ struct NotchWindow::Impl {
         if(message==WM_NCCREATE)SetWindowLongPtrW(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(l)->lpCreateParams));
         auto self=reinterpret_cast<Impl*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
         if(message==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+        if(message==WM_SETCURSOR&&self&&self->backdrop==hwnd&&self->content)self->watchPointer();
         if(message==WM_LBUTTONUP&&self&&self->view==View::Closed){PostMessageW(self->content,WM_COMMAND,MAKEWPARAM(Main,BN_CLICKED),0);return 0;}
         if(message==WM_RBUTTONUP&&self){POINT p{};GetCursorPos(&p);PostMessageW(self->content,WM_CONTEXTMENU,0,MAKELPARAM(p.x,p.y));return 0;}
         return DefWindowProcW(hwnd,message,w,l);
@@ -1411,6 +1418,7 @@ struct NotchWindow::Impl {
             paint(dc);BitBlt(target,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
             SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);EndPaint(content,&state);return 0;}
         case WM_ERASEBKGND:return 1;
+        case WM_SETCURSOR:watchPointer();break; // the buttons pass it on too
         case WM_DRAWITEM:drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
         case WM_CTLCOLOREDIT: {
             HDC dc=reinterpret_cast<HDC>(w);SetTextColor(dc,shell.mist);SetBkColor(dc,shell.slate);return reinterpret_cast<LRESULT>(entryBrush);}
@@ -1424,7 +1432,7 @@ struct NotchWindow::Impl {
         case WM_TIMER:
             if(w==RowDone)finishRow();else if(w==Parse)parse();
             else if(w==Feedback){KillTimer(content,Feedback);tick();}
-            else if(w==MakeWay)stepAside();
+            else if(w==Pointer)followPointer();
             else if(w==Notice) {
                 KillTimer(content,Notice);
                 if(!duplicate&&!message.empty()&&view!=View::Closed){message.clear();messageIsError=false;resizeForView(true);}
@@ -1488,41 +1496,48 @@ struct NotchWindow::Impl {
         RECT r{};GetWindowRect(front,&r);MONITORINFO info{};info.cbSize=sizeof(info);
         return GetMonitorInfoW(monitor,&info)&&r.left<=info.rcMonitor.left&&r.top<=info.rcMonitor.top&&r.right>=info.rcMonitor.right&&r.bottom>=info.rcMonitor.bottom;
     }
-    struct Search { HMONITOR monitor; bool found; };
-    static BOOL CALLBACK findMaximized(HWND window,LPARAM data) {
-        auto& search=*reinterpret_cast<Search*>(data);
-        if(!IsZoomed(window)||!IsWindowVisible(window)||IsIconic(window)||MonitorFromWindow(window,MONITOR_DEFAULTTONULL)!=search.monitor)return TRUE;
-        if(GetWindowLongPtrW(window,GWL_EXSTYLE)&(WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT|WS_EX_NOACTIVATE))return TRUE; // overlays
-        // Windows keeps suspended apps and other virtual desktops "visible" but cloaked.
-        DWORD process=0,cloaked=0;GetWindowThreadProcessId(window,&process);DwmGetWindowAttribute(window,DWMWA_CLOAKED,&cloaked,sizeof(cloaked));
-        if(process==GetCurrentProcessId()||cloaked)return TRUE;
-        search.found=true;return FALSE;
+    // The closed notch stays on top, so Ctrl lets the pointer reach the tabs and buttons under it.
+    bool pointerOver() const {
+        POINT p{};
+        if(!GetCursorPos(&p))return false;
+        int half=px(width)/2+px(shoulder());
+        return p.x>=anchorX-half&&p.x<anchorX+half&&p.y>=anchorY&&p.y<anchorY+px(height);
     }
-    // True when the closed notch would sit on tabs or buttons that someone may want to use.
-    bool covered() const {
-        if(!makesWay)return fullScreenApp();
-        Search search{monitor,false};EnumWindows(findMaximized,reinterpret_cast<LPARAM>(&search));
-        if(search.found)return true;
-        HWND front=GetForegroundWindow();DWORD process=0;
-        if(!front||front==GetShellWindow()||front==GetDesktopWindow()||IsIconic(front)||!IsWindowVisible(front))return false;
-        GetWindowThreadProcessId(front,&process);wchar_t name[64]{};GetClassNameW(front,name,64);
-        if(process==GetCurrentProcessId()||!std::wcscmp(name,L"WorkerW")||!std::wcscmp(name,L"Progman"))return false;
-        RECT frame{},shared{};
-        if(FAILED(DwmGetWindowAttribute(front,DWMWA_EXTENDED_FRAME_BOUNDS,&frame,sizeof(frame))))GetWindowRect(front,&frame);
-        int half=px(compactWidth())/2+px(capsule?0:11);
-        RECT notch{anchorX-half,anchorY,anchorX+half,anchorY+px(compactHeight())};
-        return IntersectRect(&shared,&frame,&notch)!=FALSE;
+    // Windows reports the pointer only while the notch can be clicked, so a timer follows it until it leaves.
+    void watchPointer() {
+        if(watching||view!=View::Closed||!shown())return;
+        GetAsyncKeyState(VK_CONTROL); // forget a press from before the pointer arrived
+        watching=SetTimer(content,Pointer,40,nullptr)!=0;
     }
-    void stepAside() {
-        if(!content||!(on||temporary))return;
-        bool away=view==View::Closed&&covered();
-        if(away==suppressed)return;
-        suppressed=away;
-        if(away)apply();else {loadActivity();reposition();}
+    void followPointer() {
+        bool over=view==View::Closed&&shown()&&pointerOver();
+        // The low bit catches a tap that ended between two checks.
+        bool pressed=(GetAsyncKeyState(VK_CONTROL)&0x8001)!=0;
+        setSeeThrough(peek.update(over,pressed));
+        if(!over)stopWatching();
+    }
+    void stopWatching() {
+        if(watching){KillTimer(content,Pointer);watching=false;}
+        setSeeThrough(peek.update(false,false));
+    }
+    void setSeeThrough(bool on) {
+        if(on==seeThrough)return;
+        seeThrough=on;
+        for(HWND part:{content,backdrop}) {
+            auto style=GetWindowLongPtrW(part,GWL_EXSTYLE);
+            SetWindowLongPtrW(part,GWL_EXSTYLE,on?style|WS_EX_TRANSPARENT:style&~static_cast<LONG_PTR>(WS_EX_TRANSPARENT));
+        }
+        if(on)SendMessageW(tooltip,TTM_POP,0,0);
+        applyAlpha();
+        if(shown())drawBackdrop();
     }
     void tick() {
         if(!content||!(on||temporary))return;
-        stepAside();
+        bool away=view==View::Closed&&fullScreenApp();
+        if(away!=suppressed) {
+            suppressed=away;
+            if(away)apply();else {loadActivity();reposition();}
+        }
         if(suppressed)return;
         auto before=compact;auto shownActivities=activities;bool urgent=powerUrgent;
         loadActivity();
@@ -1572,12 +1587,10 @@ void NotchWindow::enable(bool on,HWND reference) {
     if(on) {
         self.anchor(reference);self.create();self.anchor(reference);
         self.on=true;self.load();self.loadActivity();
-        self.suppressed=self.view==View::Closed&&self.covered();
-        if(self.makesWay)SetTimer(self.content,MakeWay,250,nullptr);
+        self.suppressed=self.view==View::Closed&&self.fullScreenApp();
         if(self.view==View::Closed)self.resize(self.compactWidth(),self.compactHeight(),false);
     } else {
         if(self.view!=View::Closed)self.collapse(false);
-        if(self.content)KillTimer(self.content,MakeWay);
         self.on=false;self.temporary=false;self.suppressed=false;self.apply();
     }
 }
@@ -1598,7 +1611,6 @@ void NotchWindow::focusSetup(TaskId id,const std::wstring& title,HWND reference)
     impl_->appear();impl_->setup(id,title);
 }
 void NotchWindow::showFocus(){impl_->appear();impl_->openFocus();}
-void NotchWindow::makeWay(bool on){impl_->makesWay=on;}
 bool NotchWindow::outOfTheWay() const {return impl_->on&&impl_->suppressed;}
 void NotchWindow::showFeatures(HWND reference) {
     impl_->summon(reference);impl_->openFeatures();

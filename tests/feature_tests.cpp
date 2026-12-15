@@ -90,6 +90,10 @@ void mediaClock() {
     s.positionMs=30000;s.updated=1060000;s.rate=2;clock.update(s,1060000,50000);expect(clock.elapsedMs(51000)==32000,"seeking and double speed");
     MediaClock late;s.playing=false;late.update(s,1060000,1);expect(!late.visible(1),"media paused before Perch looked stays away");
     s.playing=true;s.updated=0;late.update(s,1060000,2);expect(late.visible(2)&&!late.timed(),"an app may give no time");
+    SeeThrough see;
+    expect(!see.update(true,false)&&!see.update(false,true),"the notch stays solid without both the pointer and the key");
+    expect(see.update(true,true)&&see.update(true,false),"see-through lasts after the key, for a plain click");
+    expect(!see.update(false,false)&&!see.update(true,false),"and ends when the pointer leaves");
     DuePreview due;
     expect(!due.update(1,1000,600,0),"not yet in the last five minutes");
     expect(due.update(1,1000,700,0)&&due.update(1,1000,702,2000),"three-second preview");
