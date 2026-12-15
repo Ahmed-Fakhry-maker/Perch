@@ -1,5 +1,6 @@
 #include "../src/application/notch_features.h"
 #include "../src/application/notch_presenter.h"
+#include "../src/application/media_clock.h"
 #include "../src/application/prayer_reminder.h"
 #include "../src/application/task_service.h"
 #include "../src/domain/quick_capture.h"
@@ -68,6 +69,27 @@ void presenter() {
     s.doneFeedback=true;expect(presentNotch(s).label==L"Done","completion before focus");
     s.duePreview=true;s.dueSeconds=299;expect(presentNotch(s).label==L"Due in 5 min","due before completion");
     s.powerSeconds=45;s.powerRestart=true;v=presentNotch(s);expect(v.label==L"Restart"&&v.value==L"00:45","final power minute first");
+    NotchSnapshot m;m.open=2;m.media=m.mediaPlaying=m.mediaVideo=m.mediaTimed=true;m.mediaTitle=L"A talk";m.mediaElapsedMs=83999;m.mediaDurationMs=296000;
+    v=presentNotch(m);expect(v.activity==NotchActivity::Video&&v.label==L"A talk"&&v.value==L"01:23 / 04:56","video with minutes and seconds");
+    m.mediaVideo=false;m.mediaDurationMs=0;v=presentNotch(m);expect(v.activity==NotchActivity::Audio&&v.value==L"01:23","a live stream has no length");
+    m.mediaTimed=false;expect(presentNotch(m).value.empty(),"no time when the app gives none");
+    m.mediaPlaying=false;expect(presentNotch(m).activity==NotchActivity::MediaPaused,"paused media");
+    m.power=true;m.powerSeconds=700;expect(isMedia(presentNotch(m).activity),"media before a distant shutdown");
+    m.stopwatch=true;expect(presentNotch(m).activity==NotchActivity::Stopwatch,"stopwatch before media");
+}
+void mediaClock() {
+    MediaClock clock;MediaSample s;
+    clock.update(s,1000000,0);expect(!clock.visible(0),"nothing plays");
+    s.present=s.playing=true;s.title=L"Song";s.positionMs=10000;s.durationMs=60000;s.updated=1000000;
+    clock.update(s,1005000,500);expect(clock.visible(500)&&clock.timed()&&clock.elapsedMs(500)==15000,"the age of the report counts");
+    clock.update(s,9999999,2500);expect(clock.elapsedMs(2500)==17000,"a changed Windows clock does not matter later");
+    expect(clock.elapsedMs(900000)==60000,"never past the end");
+    s.playing=false;clock.update(s,1010000,5500);expect(clock.elapsedMs(5500)==20000&&clock.elapsedMs(9500)==20000,"a pause holds the time");
+    expect(clock.visible(35000)&&!clock.visible(35500),"paused media leaves after a moment");
+    s.playing=true;clock.update(s,1050000,40000);expect(clock.visible(40000)&&clock.elapsedMs(41000)==21000,"and continues where it stopped");
+    s.positionMs=30000;s.updated=1060000;s.rate=2;clock.update(s,1060000,50000);expect(clock.elapsedMs(51000)==32000,"seeking and double speed");
+    MediaClock late;s.playing=false;late.update(s,1060000,1);expect(!late.visible(1),"media paused before Perch looked stays away");
+    s.playing=true;s.updated=0;late.update(s,1060000,2);expect(late.visible(2)&&!late.timed(),"an app may give no time");
     DuePreview due;
     expect(!due.update(1,1000,600,0),"not yet in the last five minutes");
     expect(due.update(1,1000,700,0)&&due.update(1,1000,702,2000),"three-second preview");
@@ -192,7 +214,7 @@ int main() {
     wchar_t temporary[MAX_PATH]{};GetTempPathW(MAX_PATH,temporary);
     auto folder=std::wstring(temporary)+L"Perch.FeatureTests."+number(GetCurrentProcessId());int result=0;
     try {
-        ensureDirectory(folder);focus();presenter();quickCapture();featureSearch();repeats();storage(folder);alerts();
+        ensureDirectory(folder);focus();presenter();mediaClock();quickCapture();featureSearch();repeats();storage(folder);alerts();
         std::cout<<"PASS: "<<checks<<" feature checks (focus, notch priority, capture, repeats, storage, alerts).\n";
     }catch(const std::exception& error){std::cerr<<"FAIL after "<<checks<<": "<<error.what()<<'\n';result=1;}
     for(auto name:{L"old.db",L"copy.db",L"target.db"})DeleteFileW((folder+L"\\"+name).c_str());

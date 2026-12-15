@@ -81,7 +81,7 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
     for(int i=0;i<12;++i)expect(IsWindowVisible(GetDlgItem(notch,3100+i))&&!windowText(GetDlgItem(notch,3100+i)).empty(),"every tile is shown and named");
     const wchar_t* names[]={L"Today & overdue",L"Focus session",L"Stopwatch",L"Calendar",L"Prayer times",L"Power schedule",L"Google Calendar",L"New task",L"Theme",
         L"Back up tasks",L"Settings & data",L"About & shortcuts",L"Quick capture",L"All tasks",L"Upcoming tasks",L"Important tasks",L"Completed tasks",L"Undo last change",L"Import tasks",
-        L"Export to a spreadsheet",L"Open data folder",L"Dark theme",L"Light theme",L"Match Windows theme",L"Quick capture shortcut",L"Prayer time reminders",L"Next prayer in the notch",L"Start with Windows",L"Hide the notch",L"Exit Perch"};
+        L"Export to a spreadsheet",L"Open data folder",L"Dark theme",L"Light theme",L"Match Windows theme",L"Quick capture shortcut",L"Prayer time reminders",L"Next prayer in the notch",L"What's playing in the notch",L"Start with Windows",L"Hide the notch",L"Exit Perch"};
     for(auto name:names) {
         SetWindowTextW(finder,name);
         auto message="first result for \""+toUtf8(name)+"\" is \""+toUtf8(windowText(GetDlgItem(notch,3120)))+"\"";

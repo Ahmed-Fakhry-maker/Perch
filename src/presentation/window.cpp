@@ -14,6 +14,7 @@
 #include "../platform/app_settings.h"
 #include "../platform/tray.h"
 #include "../platform/google_time.h"
+#include "../platform/media_session.h"
 #include <commdlg.h>
 #include <shlobj.h>
 #include <cstdio>
@@ -24,7 +25,7 @@ namespace {
 using namespace ui;
 enum Feature { About = 104, OpenStopwatch = 303, OpenCalendar, OpenPower, OpenLocalCalendar, OpenPrayer, ComposeTask,
                ToggleNotch = 501, ToggleNotchPrayer, ToggleStartup, BackupCommand, ImportCommand, ExportCommand, OpenDataFolder, QuickCapture,
-               OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ShowFeatures, ToggleAdhan,
+               OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ShowFeatures, ToggleAdhan, ToggleNotchMedia,
                ShortcutBase = 520, AppearanceBase = 540, ListBase = 560 };
 const int captureHotkey = 1;
 const Filter taskListFilters[] = {Filter::All, Filter::Today, Filter::Upcoming, Filter::Important, Filter::Completed};
@@ -59,6 +60,8 @@ struct MainWindow::Impl : NotchHost {
     PowerWindow powerWindow;
     FocusTimer focusTimer;
     DuePreview duePreview;
+    MediaSession media;
+    MediaClock mediaClock;
     bool dueVisible=false,hotkeyRegistered=false,startHidden=false,running=false;
     bool pickingDate=false; // the calendar was opened from the editor and returns to it
     Task nearestDue;
@@ -77,7 +80,7 @@ struct MainWindow::Impl : NotchHost {
     Impl(SqliteRepository& tasks, std::wstring directory, std::unique_ptr<CalendarGateway> gateway, AppOptions appOptions)
         : repository(tasks), service(tasks), calendarSync(tasks,std::move(gateway)), calendarWindow(calendarSync), options(appOptions),
           googleClock(appOptions.synchronizeClock), localCalendar(googleClock), prayers(googleClock,directory), settings(directory),
-          calendarRepository(tasks), dataDirectory(std::move(directory)) { appearance()=settings.appearance; themeMenusNow(); }
+          calendarRepository(tasks), dataDirectory(std::move(directory)) { notch.makeWay(options.makeWay); appearance()=settings.appearance; themeMenusNow(); }
     static void themeMenusNow() {Palette palette;palette.update();themeMenus(palette);}
     // Reads what the closed notch needs, then lets the open view follow.
     void refresh() {
@@ -198,10 +201,23 @@ struct MainWindow::Impl : NotchHost {
             if(dayEnd&&now>=dayEnd)refresh();
             if(nearestDue.id&&nearestDue.dueAt<=now)nearestDue=repository.nextDue(now);
             dueVisible=duePreview.update(nearestDue.id,nearestDue.dueAt,now,ticks);
-            advanceFocus(ticks);
+            advanceFocus(ticks);warnPower();
         });
+        if(options.readMedia&&settings.notchMedia&&settings.notch&&!notch.outOfTheWay())media.request();
         notch.tick();
     }
+    // The notch is the only warning before a forced shutdown. While it is out of the way, a card says it.
+    void warnPower() {
+        bool last=powerWindow.scheduled()&&powerWindow.due()-currentTime()<=60;
+        if(!last){powerWarned=false;cards.close(L"power");return;}
+        if(powerWarned||!notch.outOfTheWay())return;
+        Card card;card.key=L"power";card.heading=L"Power schedule";card.urgent=true;
+        card.title=powerWindow.restart()?L"Restarting in less than a minute":L"Shutting down in less than a minute";
+        card.body=L"Save your work now, or cancel it.";card.actions={L"Open Power schedule",L"OK"};
+        card.chosen=[this](int action){if(action==0)guard([&]{openTool(OpenPower);});};
+        powerWarned=cards.show(std::move(card));
+    }
+    bool powerWarned=false;
     std::wstring localDate() const {return civil::iso(civilDate(localTaskTime(currentTime())));}
     void advanceFocus(std::uint64_t ticks) {
         auto event=focusTimer.tick(ticks);
@@ -216,7 +232,7 @@ struct MainWindow::Impl : NotchHost {
     void announceFocus() {
         bool rest=focusTimer.phase()==FocusPhase::BreakPrompt;
         MessageBeep(MB_ICONINFORMATION);
-        if(notch.enabled())return; // The notch shows the choice without taking focus.
+        if(notch.enabled()&&!notch.outOfTheWay())return; // The notch shows the choice without taking focus.
         Card card;card.key=L"focus";card.heading=L"Focus";
         card.title=rest?L"Nice work. Time for a break?":L"Ready for the next session?";
         card.body=focusTimer.title();
@@ -236,7 +252,19 @@ struct MainWindow::Impl : NotchHost {
         s.stopwatch=stopwatch.running()&&!notch.showing(stopwatch.handle());if(s.stopwatch)s.stopwatchMs=stopwatch.elapsed();
         s.focus=focusTimer.phase();s.focusPaused=focusTimer.paused();s.focusRemainingMs=focusTimer.remaining(ticks);s.focusProgress=focusTimer.progress(ticks);
         s.power=powerWindow.scheduled();if(s.power){s.powerRestart=powerWindow.restart();s.powerSeconds=powerWindow.due()-now;}
+        if(options.readMedia&&settings.notchMedia) {
+            mediaClock.update(media.latest(),utcMilliseconds(),ticks);
+            s.media=mediaClock.visible(ticks);
+            if(s.media) {
+                s.mediaPlaying=mediaClock.playing();s.mediaVideo=mediaClock.video();s.mediaTitle=mediaClock.title();
+                s.mediaTimed=mediaClock.timed();s.mediaElapsedMs=mediaClock.elapsedMs(ticks);s.mediaDurationMs=mediaClock.durationMs();
+            }
+        }
         return s;
+    }
+    static std::int64_t utcMilliseconds() {
+        FILETIME now{};GetSystemTimeAsFileTime(&now);
+        return static_cast<std::int64_t>((static_cast<std::uint64_t>(now.dwHighDateTime)<<32|now.dwLowDateTime)/10000)-11644473600000LL;
     }
     Counts notchCounts() override {return repository.counts(dayEnd);}
     Query matches(const std::wstring& search) const {Query wanted;wanted.search=search;wanted.dayEnd=dayEnd;return wanted;}
@@ -284,6 +312,7 @@ struct MainWindow::Impl : NotchHost {
             entry(FeatureShortcut,Icon::Keyboard,L"Quick capture shortcut",L"hotkey global keyboard اختصار",captureShortcuts()[settings.shortcut].name,L""),
             entry(ToggleAdhan,Icon::Bell,L"Prayer time reminders",L"adhan azan turn off on disable mute silence deactivate تذكير الصلاة اذان ايقاف",onOff(prayers.adhanOn()),L""),
             entry(ToggleNotchPrayer,Icon::Moon,L"Next prayer in the notch",L"show times صلاة",onOff(settings.notchPrayer),L""),
+            entry(ToggleNotchMedia,Icon::Video,L"What's playing in the notch",L"media video audio music song time now playing فيديو صوت موسيقى",onOff(settings.notchMedia),L""),
             entry(ToggleStartup,Icon::Window,L"Start with Windows",L"startup sign in boot login تشغيل",options.installed?onOff(startup.enabled(currentExecutable())):L"Not for portable copies",L""),
             entry(ToggleNotch,Icon::Close,settings.notch?L"Hide the notch":L"Keep the notch visible",L"show notch turn off اخفاء"),
             entry(ExitWindow,Icon::Exit,L"Exit Perch",L"quit close stop خروج")};
@@ -425,6 +454,7 @@ struct MainWindow::Impl : NotchHost {
         case NotchActivity::Stopwatch:openTool(OpenStopwatch);break;
         case NotchActivity::Power:openTool(OpenPower);break;
         case NotchActivity::Prayer:openTool(OpenPrayer);break;
+        case NotchActivity::Audio:case NotchActivity::Video:case NotchActivity::MediaPaused:media.toggle();break;
         case NotchActivity::Due:if(nearestDue.id)notchOpenTask(nearestDue.id);break;
         default:break;
         }
@@ -585,6 +615,7 @@ struct MainWindow::Impl : NotchHost {
         item(ToggleNotch,L"Keep the notch on screen",settings.notch);
         item(ToggleAdhan,L"Prayer time reminders",prayers.adhanOn());
         item(ToggleNotchPrayer,L"Show next prayer in the notch",settings.notchPrayer);
+        item(ToggleNotchMedia,L"Show what's playing in the notch",settings.notchMedia);
         for(int i=0;i<captureShortcutCount;++i)AppendMenuW(shortcuts,MF_STRING|(settings.shortcut==i?MF_CHECKED:0),ShortcutBase+i,captureShortcuts()[i].name);
         AppendMenuW(menu,MF_POPUP|MF_STRING,reinterpret_cast<UINT_PTR>(shortcuts),L"Quick capture shortcut");
         static const wchar_t* looksNames[]={L"Same as Windows",L"Light",L"Dark"};
@@ -614,6 +645,7 @@ struct MainWindow::Impl : NotchHost {
             settings.notchPrayer=!settings.notchPrayer;settings.save();notch.refresh();
             if(settings.notchPrayer&&!prayers.remindersConfigured()){openTool(OpenPrayer);notice(L"Set your city to show the next prayer.");}
             break;
+        case ToggleNotchMedia:settings.notchMedia=!settings.notchMedia;settings.save();notch.refresh();break;
         case AppearanceBase:case AppearanceBase+1:case AppearanceBase+2:
             settings.appearance=choice-AppearanceBase;settings.save();applyAppearance();break;
         case ToggleStartup:{

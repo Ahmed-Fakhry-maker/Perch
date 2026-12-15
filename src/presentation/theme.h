@@ -139,7 +139,7 @@ inline void themeScroll(HWND window, const Palette& palette) {
     SetWindowTheme(window, palette.dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
 }
 void themeMenus(const Palette& palette);
-enum class Icon { Check, List, Star, Search, Plus, Trash, Pencil, Chevron, Info, Stopwatch, Calendar, Power, Moon, Close, ChevronUp, ArrowOut, Undo, Pause, Settings, Sync, Focus, Theme, Save, Table, Folder, Exit, Bell, Keyboard, Window, Back, Pin };
+enum class Icon { Check, List, Star, Search, Plus, Trash, Pencil, Chevron, Info, Stopwatch, Calendar, Power, Moon, Close, ChevronUp, ArrowOut, Undo, Pause, Settings, Sync, Focus, Theme, Save, Table, Folder, Exit, Bell, Keyboard, Window, Back, Pin, Note, Video };
 // True when the first letter belongs to a right-to-left script, such as Arabic.
 inline bool startsRightToLeft(const std::wstring& text) {
     for (wchar_t c : text) {
@@ -203,6 +203,15 @@ inline void icon(HDC dc, Icon kind, float x, float y, float size, COLORREF foreg
     case Icon::Window: graphics.DrawRectangle(&pen,x+size*.1f,y+size*.16f,size*.8f,size*.68f); line(.1f,.36f,.9f,.36f); break;
     case Icon::Back: line(.62f,.2f,.34f,.5f); line(.34f,.5f,.62f,.8f); break;
     case Icon::Pin: line(.34f,.1f,.66f,.1f); line(.4f,.1f,.37f,.46f); line(.6f,.1f,.63f,.46f); line(.37f,.46f,.24f,.58f); line(.63f,.46f,.76f,.58f); line(.24f,.58f,.76f,.58f); line(.5f,.58f,.5f,.92f); break;
+    case Icon::Note: {
+        line(.38f,.76f,.38f,.2f); line(.38f,.2f,.84f,.12f); line(.84f,.12f,.84f,.66f);
+        SolidBrush brush(color(foreground)); graphics.FillEllipse(&brush,x+size*.12f,y+size*.65f,size*.28f,size*.23f); graphics.FillEllipse(&brush,x+size*.58f,y+size*.55f,size*.28f,size*.23f); break;
+    }
+    case Icon::Video: {
+        graphics.DrawRectangle(&pen,x+size*.07f,y+size*.17f,size*.86f,size*.66f);
+        PointF play[] = {PointF(x+size*.4f,y+size*.34f), PointF(x+size*.4f,y+size*.66f), PointF(x+size*.67f,y+size*.5f)};
+        SolidBrush brush(color(foreground)); graphics.FillPolygon(&brush,play,3); break;
+    }
     case Icon::Chevron: line(.25f,.38f,.5f,.63f); line(.5f,.63f,.75f,.38f); break;
     case Icon::Info: graphics.DrawEllipse(&pen,x+size*.1f,y+size*.1f,size*.8f,size*.8f); line(.5f,.45f,.5f,.72f); line(.5f,.28f,.5f,.29f); break;
     case Icon::Check: line(.18f,.51f,.42f,.74f); line(.42f,.74f,.84f,.24f); break;

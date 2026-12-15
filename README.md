@@ -34,7 +34,11 @@ To run it without installing, extract `dist\Perch-Windows.zip` anywhere and open
 | Right-click a task | Start focus, edit, complete, mark important or delete it |
 | Right-click elsewhere | New task, all features or hide the notch |
 
-Collapsed, it never shows a task title. It shows one thing at a time, in this order: the last minute before a scheduled shutdown, a task due within five minutes, a finished task, focus or break, a running stopwatch, a scheduled shutdown, then your open count or next prayer.
+Collapsed, it never shows a task title. It shows one thing at a time, in this order: the last minute before a scheduled shutdown, a task due within five minutes, a finished task, focus or break, a running stopwatch, the video or audio that is playing, a scheduled shutdown, then your open count or next prayer.
+
+**What's playing.** When a browser or player plays something, the notch shows its title with the minutes and seconds played and the total, such as `01:23 / 04:56`. In the open notch, click it to pause or play. This needs Windows 10 version 1809 and an app that uses the Windows media controls, as Chrome, Edge and Spotify do. Some apps give no time, so only the title appears. Turn it off with **What's playing in the notch**.
+
+**Out of your way.** The closed notch disappears while any window is maximized on its screen, or when the window you are using is under it, so tabs and buttons stay within reach. It returns by itself. Until then, open Perch from its icon near the clock or with the quick capture shortcut.
 
 ### All features
 

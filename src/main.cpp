@@ -119,6 +119,8 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int) {
             dayapp::AppOptions app;
             app.installed=!options.explicitDirectory&&!options.portable;
             app.synchronizeClock=true;
+            app.readMedia=true;
+            app.makeWay=true;
             dayapp::MainWindow application(repository,directory,std::unique_ptr<dayapp::CalendarGateway>(new dayapp::GoogleCalendarGateway),app);
             HWND window=application.create(instance,options.background);
             if(!SetPropW(window,name.c_str(),reinterpret_cast<HANDLE>(1)))throw std::runtime_error("Could not enable reopening Perch from its shortcut.");

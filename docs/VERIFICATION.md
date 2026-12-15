@@ -38,6 +38,8 @@ Checked on earlier versions and not changed since: reminder cards, the new logo 
 
 The app was also stopped by force right after 30 quick additions: all 30 were there on the next start. A deliberately damaged task file was recognized at startup, restored from that day's copy, and kept beside it. A database created by Tandone was upgraded with its tasks intact and a copy kept.
 
+With disposable data on a separate Windows desktop, for the media display: a playing file showed its title, time played and length, and clicking it paused and resumed it. The closed notch hid within 0.3 seconds of a window being maximized and returned as quickly. Working set stayed under 32 MB, with about 0.6% of one core or less. Microsoft Edge was read, paused and resumed the same way, and its own maximized window hid the notch. With the notch hidden, a finished focus session showed its card. Not checked: other browsers and players, and the card before a scheduled shutdown.
+
 ## Measured
 
 Working set in 2.0 with the editor and features opened: 19 MB, 20 MB at its peak. The rest was measured on 1.1; later versions add no timers or background work. Rows about scrolling and resizing the old window no longer apply.

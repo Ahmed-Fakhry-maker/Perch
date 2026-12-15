@@ -18,8 +18,9 @@ enum Id { Main=3001, MiniAdd, Close, ShowTasks, NewFocus, Entry, EntryAdd, More,
           When, Important, Remind, AssistA, AssistB, AssistC, Keep, Add, Existing, Anyway,
           Primary, Secondary, End, MinutesA, MinutesB, MinutesC, AllFeatures, ListPick, PageUp, PageDown, Find, Back, Pin, Details, Quit,
           Check=3050, Title=3060, Star=3070, Activity=3080, Tile=3100, Result=3120 };
-enum Timer { Feedback=2, RowDone, Parse, Notice };
+enum Timer { Feedback=2, RowDone, Parse, Notice, MakeWay };
 constexpr int maxRows=8,shortRows=3,maxActivities=3,entryWidth=352,openWidth=388,toolTop=52;
+constexpr int mediaTitleWidth=180;
 constexpr int tileColumns=4,maxTiles=12,tileWidth=82,tileHeight=74,maxResults=5,resultHeight=48;
 struct ListName { Filter filter; const wchar_t* name; const wchar_t* heading; };
 const ListName listNames[]={{Filter::All,L"All tasks",L"Perch"},{Filter::Today,L"Today & overdue",L"Today"},{Filter::Upcoming,L"Upcoming",L"Upcoming"},
@@ -110,7 +111,7 @@ struct NotchWindow::Impl {
     HBRUSH shellBrush=nullptr,entryBrush=nullptr;
     Shell shell;
     View view=View::Closed;
-    bool on=false,temporary=false,suppressed=false,capsule=false,refreshing=false,activating=false;
+    bool on=false,temporary=false,suppressed=false,capsule=false,refreshing=false,activating=false,makesWay=false;
     HMONITOR monitor=nullptr;
     int dpi=96,anchorX=0,anchorY=0;
     // Body sizes in DIPs, without shoulders.
@@ -408,7 +409,26 @@ struct NotchWindow::Impl {
         if(windowText(control)!=text)SetWindowTextW(control,text.c_str());
     }
     std::wstring entryText() const {return windowText(entry);}
+    // The titles of other apps' media can be long. Short ones keep their natural width.
+    std::wstring shortened(const std::wstring& title,HFONT font,int width) const {
+        if(textWidth(title,font)<=width)return title;
+        HDC dc=GetDC(content);auto old=SelectObject(dc,font);SIZE size{};int count=0;
+        GetTextExtentExPointW(dc,title.c_str(),static_cast<int>(title.size()),px(std::max(0,width-textWidth(L"\u2026",font))),&count,nullptr,&size);
+        SelectObject(dc,old);ReleaseDC(content,dc);
+        while(count>0&&(IS_LOW_SURROGATE(title[count])||title[count-1]==L' '))--count;
+        return count?title.substr(0,count)+L"\u2026":L"";
+    }
+    NotchView fitted(NotchView value,HFONT labelFont,HFONT valueFont,int width) const {
+        if(!isMedia(value.activity))return value;
+        auto room=[&]{return width-30-(value.value.empty()?0:textWidth(steadyDigits(value.value),valueFont)+8);};
+        // Where space is short, the time played matters more than the length.
+        if(room()<50)value.value=value.value.substr(0,value.value.find(L" /"));
+        value.label=room()<30?L"":shortened(value.label,labelFont,std::min(mediaTitleWidth,room()));
+        return value;
+    }
+    NotchView compactFitted() const {return fitted(compact,normal,strong,openWidth);}
     int compactWidth() const {
+        auto compact=compactFitted();
         int text=textWidth(compact.label,normal)+(compact.value.empty()?0:textWidth(steadyDigits(compact.value),strong)+8);
         return std::max(compact.activity==NotchActivity::Idle?160:200,16+20+10+text+14+50);
     }
@@ -578,7 +598,7 @@ struct NotchWindow::Impl {
                     int count=static_cast<int>(activities.size()),w=(entryWidth-8*(count-1))/count;
                     for(int i=0;i<count;++i) {
                         put(Activity+i,18+i*(w+8),y,w,36);
-                        setText(Activity+i,L"Open "+activities[i].label);
+                        setText(Activity+i,(activities[i].activity==NotchActivity::MediaPaused?L"Play ":isMedia(activities[i].activity)?L"Pause ":L"Open ")+activities[i].label);
                     }
                     y+=44;
                 }
@@ -706,8 +726,10 @@ struct NotchWindow::Impl {
     void summon(HWND reference) {
         if(!content){anchor(reference);create();anchor(reference);}
         if(!on&&view==View::Closed){temporary=true;width=160;height=42;}
-        suppressed=false;
+        appear();
     }
+    // Opening it on purpose brings it back over a maximized window.
+    void appear() {suppressed=false;}
     void openFeatures() {
         if(!shown())return;
         load();loadActivity();message.clear();messageIsError=false;
@@ -805,6 +827,7 @@ struct NotchWindow::Impl {
         if(snapshot.focus!=FocusPhase::Idle)next.push_back(describeActivity(snapshot.focus==FocusPhase::Focus?NotchActivity::Focus:snapshot.focus==FocusPhase::Break?NotchActivity::Break:NotchActivity::FocusPrompt,snapshot));
         if(snapshot.stopwatch)next.push_back(describeActivity(NotchActivity::Stopwatch,snapshot));
         if(snapshot.power&&!powerUrgent)next.push_back(describeActivity(NotchActivity::Power,snapshot));
+        if(snapshot.media&&next.size()<maxActivities)next.push_back(describeActivity(mediaActivity(snapshot),snapshot));
         activities=std::move(next);
     }
     void show(View next,bool animate=true) {
@@ -847,7 +870,9 @@ struct NotchWindow::Impl {
         if(justCompleted)finishRow();
         HWND target=prior;prior=nullptr;
         bool hide=temporary;
-        show(View::Closed,!hide);
+        bool under=!hide&&covered();
+        if(under)suppressed=true;
+        show(View::Closed,!hide&&!under);
         if(hide){temporary=false;finish();}
         if(returnFocus&&IsWindow(target)&&IsWindowVisible(target)&&!IsIconic(target))SetForegroundWindow(target);
         else if(returnFocus&&GetForegroundWindow()==content) {
@@ -1000,7 +1025,7 @@ struct NotchWindow::Impl {
         if(id>=Activity&&id<Activity+maxActivities) {
             int index=id-Activity;if(index>=static_cast<int>(activities.size()))return;
             auto kind=activities[index].activity;
-            if(kind==NotchActivity::Stopwatch||kind==NotchActivity::Power)host.notchOpenActivity(kind);
+            if(kind==NotchActivity::Stopwatch||kind==NotchActivity::Power||isMedia(kind))host.notchOpenActivity(kind);
             else openFocus();
             return;
         }
@@ -1159,13 +1184,16 @@ struct NotchWindow::Impl {
     }
     // Draws each digit in a cell of equal width so the colon and edges stay still.
     void digits(HDC dc,const std::wstring& value,int center,int y,int h,HFONT font,COLORREF color,int left=-1) {
-        auto old=SelectObject(dc,font);SIZE zero{},colon{};
-        GetTextExtentPoint32W(dc,L"0",1,&zero);GetTextExtentPoint32W(dc,L":",1,&colon);SelectObject(dc,old);
-        int total=0;for(wchar_t c:value)total+=c==L':'?colon.cx:zero.cx;
-        int x=left>=0?px(left):px(center)-total/2;
+        auto old=SelectObject(dc,font);std::vector<int> cells;int total=0;
         for(wchar_t c:value) {
-            int w=c==L':'?colon.cx:zero.cx;RECT r{x,px(y),x+w,px(y+h)};
-            ui::label(dc,std::wstring(1,c),r,font,color,DT_CENTER|DT_NOCLIP);x+=w;
+            SIZE size{};wchar_t cell=c>=L'0'&&c<=L'9'?L'0':c;GetTextExtentPoint32W(dc,&cell,1,&size);
+            cells.push_back(size.cx);total+=size.cx;
+        }
+        SelectObject(dc,old);
+        int x=left>=0?px(left):px(center)-total/2;
+        for(std::size_t i=0;i<value.size();++i) {
+            int w=cells[i];RECT r{x,px(y),x+w,px(y+h)};
+            ui::label(dc,std::wstring(1,value[i]),r,font,color,DT_CENTER|DT_NOCLIP);x+=w;
         }
     }
     void clockIcon(HDC dc,float x,float y,float size,COLORREF c) {
@@ -1177,13 +1205,16 @@ struct NotchWindow::Impl {
     void drawActivity(HDC dc,const NotchView& value,int x,int w,int h,HFONT labelFont,HFONT valueFont) {
         int size=20;
         float ix=static_cast<float>(px(x)),iy=static_cast<float>(px((h-size)/2.)),s=static_cast<float>(px(size));
-        COLORREF tint=value.activity==NotchActivity::Due||value.activity==NotchActivity::Break||value.activity==NotchActivity::FocusPrompt?shell.amber:value.activity==NotchActivity::Power?shell.salmon:shell.seafoam;
+        COLORREF tint=value.activity==NotchActivity::Due||value.activity==NotchActivity::Break||value.activity==NotchActivity::FocusPrompt||value.activity==NotchActivity::MediaPaused?shell.amber:value.activity==NotchActivity::Power?shell.salmon:shell.seafoam;
         switch(value.activity) {
         case NotchActivity::Idle:ui::brandMark(dc,ix-px(1),iy-px(1),s+px(2),shell.highContrast?shell.mist:tint,shell.charcoal);break;
         case NotchActivity::Done:ringCheck(dc,x,(h-size)/2,size,tint);break;
         case NotchActivity::Stopwatch:ui::icon(dc,ui::Icon::Stopwatch,ix,iy,s,tint);break;
         case NotchActivity::Power:ui::icon(dc,ui::Icon::Power,ix,iy,s,tint);break;
         case NotchActivity::Prayer:ui::icon(dc,ui::Icon::Moon,ix,iy,s,tint);break;
+        case NotchActivity::Audio:ui::icon(dc,ui::Icon::Note,ix,iy,s,tint);break;
+        case NotchActivity::Video:ui::icon(dc,ui::Icon::Video,ix,iy,s,tint);break;
+        case NotchActivity::MediaPaused:ui::icon(dc,ui::Icon::Pause,ix,iy,s,tint);break;
         default:clockIcon(dc,ix,iy,s,tint);
         }
         int tx=x+size+10,lw=textWidth(value.label,labelFont);
@@ -1240,6 +1271,7 @@ struct NotchWindow::Impl {
             if(index<static_cast<int>(activities.size())) {
                 auto value=activities[index];
                 if(activities.size()>2)value.label=value.value.empty()?value.label:L"";
+                value=fitted(value,smallFont,strong,w-16);
                 int full=20+10+textWidth(value.label,smallFont)+(value.value.empty()?0:8+textWidth(value.value,strong));
                 drawActivity(dc,value,std::max(8,(w-full)/2),w-16,h,smallFont,strong);
             }
@@ -1276,7 +1308,7 @@ struct NotchWindow::Impl {
             for(int i=0;i<4;++i)g.FillEllipse(&dot,left+(i%2)*gap,top+(i/2)*gap,cell,cell);
             break;}
         case PageUp:case PageDown:soft(10);glyph(id==PageUp?ui::Icon::ChevronUp:ui::Icon::Chevron,16,disabled?(shell.highContrast?GetSysColor(COLOR_GRAYTEXT):shell.divider):shell.silver);break;
-        case Main:drawActivity(dc,compact,12,w-12,targetHeight,normal,strong);break;
+        case Main:drawActivity(dc,compactFitted(),12,w-12,targetHeight,normal,strong);break;
         case MiniAdd:
             if(view==View::Closed)ui::fill(dc,{0,px(11),std::max(1,px(1)),px(targetHeight-11)},shell.divider);
             ui::icon(dc,ui::Icon::Plus,static_cast<float>(px(13)),static_cast<float>(px((targetHeight-18)/2.)),static_cast<float>(px(18)),ui::blend(shell.seafoam,shell.mist,heat));break;
@@ -1392,6 +1424,7 @@ struct NotchWindow::Impl {
         case WM_TIMER:
             if(w==RowDone)finishRow();else if(w==Parse)parse();
             else if(w==Feedback){KillTimer(content,Feedback);tick();}
+            else if(w==MakeWay)stepAside();
             else if(w==Notice) {
                 KillTimer(content,Notice);
                 if(!duplicate&&!message.empty()&&view!=View::Closed){message.clear();messageIsError=false;resizeForView(true);}
@@ -1455,10 +1488,41 @@ struct NotchWindow::Impl {
         RECT r{};GetWindowRect(front,&r);MONITORINFO info{};info.cbSize=sizeof(info);
         return GetMonitorInfoW(monitor,&info)&&r.left<=info.rcMonitor.left&&r.top<=info.rcMonitor.top&&r.right>=info.rcMonitor.right&&r.bottom>=info.rcMonitor.bottom;
     }
+    struct Search { HMONITOR monitor; bool found; };
+    static BOOL CALLBACK findMaximized(HWND window,LPARAM data) {
+        auto& search=*reinterpret_cast<Search*>(data);
+        if(!IsZoomed(window)||!IsWindowVisible(window)||IsIconic(window)||MonitorFromWindow(window,MONITOR_DEFAULTTONULL)!=search.monitor)return TRUE;
+        if(GetWindowLongPtrW(window,GWL_EXSTYLE)&(WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT|WS_EX_NOACTIVATE))return TRUE; // overlays
+        // Windows keeps suspended apps and other virtual desktops "visible" but cloaked.
+        DWORD process=0,cloaked=0;GetWindowThreadProcessId(window,&process);DwmGetWindowAttribute(window,DWMWA_CLOAKED,&cloaked,sizeof(cloaked));
+        if(process==GetCurrentProcessId()||cloaked)return TRUE;
+        search.found=true;return FALSE;
+    }
+    // True when the closed notch would sit on tabs or buttons that someone may want to use.
+    bool covered() const {
+        if(!makesWay)return fullScreenApp();
+        Search search{monitor,false};EnumWindows(findMaximized,reinterpret_cast<LPARAM>(&search));
+        if(search.found)return true;
+        HWND front=GetForegroundWindow();DWORD process=0;
+        if(!front||front==GetShellWindow()||front==GetDesktopWindow()||IsIconic(front)||!IsWindowVisible(front))return false;
+        GetWindowThreadProcessId(front,&process);wchar_t name[64]{};GetClassNameW(front,name,64);
+        if(process==GetCurrentProcessId()||!std::wcscmp(name,L"WorkerW")||!std::wcscmp(name,L"Progman"))return false;
+        RECT frame{},shared{};
+        if(FAILED(DwmGetWindowAttribute(front,DWMWA_EXTENDED_FRAME_BOUNDS,&frame,sizeof(frame))))GetWindowRect(front,&frame);
+        int half=px(compactWidth())/2+px(capsule?0:11);
+        RECT notch{anchorX-half,anchorY,anchorX+half,anchorY+px(compactHeight())};
+        return IntersectRect(&shared,&frame,&notch)!=FALSE;
+    }
+    void stepAside() {
+        if(!content||!(on||temporary))return;
+        bool away=view==View::Closed&&covered();
+        if(away==suppressed)return;
+        suppressed=away;
+        if(away)apply();else {loadActivity();reposition();}
+    }
     void tick() {
         if(!content||!(on||temporary))return;
-        bool covered=view==View::Closed&&fullScreenApp();
-        if(covered!=suppressed){suppressed=covered;if(covered){apply();return;}reposition();}
+        stepAside();
         if(suppressed)return;
         auto before=compact;auto shownActivities=activities;bool urgent=powerUrgent;
         loadActivity();
@@ -1475,7 +1539,12 @@ struct NotchWindow::Impl {
             if(compact.activity!=before.activity)arrange();
             RECT r{px(20),px(50),px(368),px(195)+px(messageHeight())};InvalidateRect(content,&r,FALSE);drawBackdropIfIdle();
         } else if(urgent!=powerUrgent||(view!=View::Tool&&shownActivities.size()!=activities.size()))resizeForView(true);
-        else if(view==View::Tasks)for(int i=0;i<static_cast<int>(activities.size());++i)InvalidateRect(item(Activity+i),nullptr,FALSE);
+        else if(view==View::Tasks) {
+            bool renamed=false;
+            for(std::size_t i=0;i<activities.size()&&i<shownActivities.size();++i)renamed=renamed||activities[i].activity!=shownActivities[i].activity||activities[i].label!=shownActivities[i].label;
+            if(renamed)arrange();
+            else for(int i=0;i<static_cast<int>(activities.size());++i)InvalidateRect(item(Activity+i),nullptr,FALSE);
+        }
         if(powerUrgent&&view!=View::Closed)for(int top:{48,108}){RECT r{px(18),px(top),px(viewWidth()-18),px(top+28)};InvalidateRect(content,&r,FALSE);}
     }
     void drawBackdropIfIdle(){if(!animating())drawBackdrop();}
@@ -1503,10 +1572,13 @@ void NotchWindow::enable(bool on,HWND reference) {
     if(on) {
         self.anchor(reference);self.create();self.anchor(reference);
         self.on=true;self.load();self.loadActivity();
+        self.suppressed=self.view==View::Closed&&self.covered();
+        if(self.makesWay)SetTimer(self.content,MakeWay,250,nullptr);
         if(self.view==View::Closed)self.resize(self.compactWidth(),self.compactHeight(),false);
     } else {
         if(self.view!=View::Closed)self.collapse(false);
-        self.on=false;self.temporary=false;self.apply();
+        if(self.content)KillTimer(self.content,MakeWay);
+        self.on=false;self.temporary=false;self.suppressed=false;self.apply();
     }
 }
 bool NotchWindow::enabled() const {return impl_->on;}
@@ -1523,9 +1595,11 @@ void NotchWindow::capture(HWND reference) {
 }
 void NotchWindow::focusSetup(TaskId id,const std::wstring& title,HWND reference) {
     if(!impl_->on)enable(true,reference);
-    impl_->suppressed=false;impl_->setup(id,title);
+    impl_->appear();impl_->setup(id,title);
 }
-void NotchWindow::showFocus(){impl_->openFocus();}
+void NotchWindow::showFocus(){impl_->appear();impl_->openFocus();}
+void NotchWindow::makeWay(bool on){impl_->makesWay=on;}
+bool NotchWindow::outOfTheWay() const {return impl_->on&&impl_->suppressed;}
 void NotchWindow::showFeatures(HWND reference) {
     impl_->summon(reference);impl_->openFeatures();
 }
