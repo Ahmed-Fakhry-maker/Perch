@@ -60,6 +60,15 @@ GOOGLE CALENDAR (OPTIONAL)
 See GOOGLE_CALENDAR_SETUP.txt. Perch publishes scheduled tasks that have reminders.
 It does not import changes made in Google Calendar.
 
+WHAT'S PLAYING
+The notch shows the title and the minutes and seconds of the video or audio that is
+playing.
+
+REACHING WHAT'S UNDER THE NOTCH
+Put the pointer on the closed notch and press Ctrl. The notch turns see-through and
+your clicks go to the tab or button underneath. You can let go of Ctrl before you
+click. It turns solid again when the pointer leaves. Full-screen apps still hide it.
+
 STOPWATCH
 Space starts and pauses, L records a lap, R resets, Ctrl+E exports. It keeps running
 while the notch is closed. Exiting Perch ends it, so export results first.

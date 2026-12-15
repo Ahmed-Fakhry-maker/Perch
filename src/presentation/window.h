@@ -11,6 +11,7 @@ class SqliteRepository;
 struct AppOptions {
     bool installed=false;        // not portable and not a custom data folder: may start with Windows
     bool synchronizeClock=false; // tests never touch the network or the Windows clock
+    bool readMedia=false;        // tests never read what is playing on this computer
 };
 class MainWindow {
     struct Impl;

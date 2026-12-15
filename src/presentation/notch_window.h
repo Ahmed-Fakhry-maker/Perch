@@ -51,6 +51,7 @@ public:
     bool enabled() const;
     bool open() const;
     bool showing(HWND tool) const;
+    bool outOfTheWay() const; // on, but hidden by a full-screen app
     void refresh(); // tasks, counts or settings changed
     void tick();    // once a second, and after any activity change
     void capture(HWND reference); // opens quick entry, temporarily when the notch is off

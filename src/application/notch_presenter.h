@@ -6,8 +6,9 @@
 #include <utility>
 
 namespace dayapp {
-enum class NotchActivity { Idle, Prayer, Due, Stopwatch, Focus, Break, FocusPrompt, Done, Power };
-// Read-only facts. Titles never enter this structure, so the collapsed notch cannot show one.
+enum class NotchActivity { Idle, Prayer, Due, Stopwatch, Focus, Break, FocusPrompt, Done, Power, Audio, Video, MediaPaused };
+inline bool isMedia(NotchActivity a) { return a == NotchActivity::Audio || a == NotchActivity::Video || a == NotchActivity::MediaPaused; }
+// Read-only facts. Task titles never enter this structure, so the collapsed notch cannot show one.
 struct NotchSnapshot {
     int open = 0;
     bool showPrayer = false;
@@ -22,6 +23,9 @@ struct NotchSnapshot {
     double focusProgress = 0;
     bool power = false, powerRestart = false;
     std::int64_t powerSeconds = 0;
+    bool media = false, mediaPlaying = false, mediaVideo = false, mediaTimed = false;
+    std::wstring mediaTitle; // of the video or audio another app plays
+    std::int64_t mediaElapsedMs = 0, mediaDurationMs = 0;
 };
 struct NotchView {
     NotchActivity activity;
@@ -45,6 +49,14 @@ inline std::wstring powerText(const NotchSnapshot& s) {
     if (minutes < 60) return L"in " + std::to_wstring(minutes) + L" min";
     return minutes < 1440 ? L"in " + std::to_wstring(minutes / 60) + L" h" : L"in " + std::to_wstring(minutes / 1440) + L" d";
 }
+inline NotchActivity mediaActivity(const NotchSnapshot& s) {
+    return !s.mediaPlaying ? NotchActivity::MediaPaused : s.mediaVideo ? NotchActivity::Video : NotchActivity::Audio;
+}
+inline std::wstring mediaTime(const NotchSnapshot& s) {
+    if (!s.mediaTimed) return {};
+    auto text = minutesSeconds(static_cast<std::uint64_t>(s.mediaElapsedMs / 1000));
+    return s.mediaDurationMs ? text + L" / " + minutesSeconds(static_cast<std::uint64_t>(s.mediaDurationMs / 1000)) : text;
+}
 inline NotchView describeActivity(NotchActivity activity, const NotchSnapshot& s) {
     auto focusTime = minutesSeconds((s.focusRemainingMs + 999) / 1000);
     switch (activity) {
@@ -55,6 +67,7 @@ inline NotchView describeActivity(NotchActivity activity, const NotchSnapshot& s
     case NotchActivity::Break: return {activity, s.focusPaused ? L"Paused" : L"Break", focusTime, s.focusProgress};
     case NotchActivity::FocusPrompt: return {activity, s.focus == FocusPhase::BreakPrompt ? L"Take a break?" : L"Ready to focus?"};
     case NotchActivity::Stopwatch: return {activity, L"Stopwatch", minutesSeconds(s.stopwatchMs / 1000)};
+    case NotchActivity::Audio: case NotchActivity::Video: case NotchActivity::MediaPaused: return {activity, s.mediaTitle, mediaTime(s)};
     case NotchActivity::Prayer: return {activity, s.prayer};
     case NotchActivity::Idle: break;
     }
@@ -70,12 +83,20 @@ inline NotchView presentNotch(const NotchSnapshot& s) {
         if (s.focus == FocusPhase::Break) return NotchActivity::Break;
         if (s.focus != FocusPhase::Idle) return NotchActivity::FocusPrompt;
         if (s.stopwatch) return NotchActivity::Stopwatch;
+        if (s.media) return mediaActivity(s);
         if (s.power) return NotchActivity::Power;
         if (s.showPrayer && !s.prayer.empty()) return NotchActivity::Prayer;
         return NotchActivity::Idle;
     };
     return describeActivity(choose(), s);
 }
+// Pressing the key over the closed notch makes it see-through. It stays so after the key is released, until
+// the pointer leaves, so the click underneath can be a plain one.
+class SeeThrough {
+    bool on_ = false;
+public:
+    bool update(bool pointerOver, bool pressed) { return on_ = pointerOver && (on_ || pressed); }
+};
 // Announces each task and due time once, when it enters its final five minutes.
 class DuePreview {
     std::set<std::pair<TaskId, std::int64_t>> shown_;

@@ -111,6 +111,10 @@ Tools are child windows of the notch, created by `createTool` in `tool_panel.h`.
 
 `task_editor.cpp` edits a `TaskDraft` and knows nothing about storage. `MainWindow::editorAction` saves it as one change, so one Undo restores every field. A draft with unsaved changes stays in the hidden panel and is reopened by `notchResume`.
 
+`platform/media_session.cpp` reads the media controls Windows shares between apps. One worker starts with the first request and answers once a second while the closed or open notch can show it. `application/media_clock.h` counts the time between an app's reports and is covered by `tests/feature_tests.cpp`. Titles are only drawn, never stored.
+
+While the pointer is on the closed notch, a 40 ms timer checks it and Ctrl. Pressing Ctrl fades both notch windows and gives them `WS_EX_TRANSPARENT`, so clicks reach the app underneath until the pointer leaves. The timer stops then. `SeeThrough` in `notch_presenter.h` holds the rule. A full-screen app hides the notch, checked once a second, and `NotchWindow::outOfTheWay` tells `MainWindow` to use a card for a finished focus session and for the last minute before a scheduled shutdown.
+
 Menus, confirmations and file pickers opened from the notch count as part of the visit. Any other window coming to the front collapses it, unless the open tool is pinned.
 
 `exitPerchCommand` ends the process.
