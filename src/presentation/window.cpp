@@ -203,14 +203,14 @@ struct MainWindow::Impl : NotchHost {
             dueVisible=duePreview.update(nearestDue.id,nearestDue.dueAt,now,ticks);
             advanceFocus(ticks);warnPower();
         });
-        if(options.readMedia&&settings.notchMedia&&settings.notch&&!notch.outOfTheWay())media.request();
+        if(options.readMedia&&settings.notchMedia&&settings.notch)media.request();
         notch.tick();
     }
-    // The notch is the only warning before a forced shutdown. While a full-screen app hides it, a card says it.
+    // The notch is the only warning before a forced shutdown. While it is turned off, a card says it.
     void warnPower() {
         bool last=powerWindow.scheduled()&&powerWindow.due()-currentTime()<=60;
         if(!last){powerWarned=false;cards.close(L"power");return;}
-        if(powerWarned||!notch.outOfTheWay())return;
+        if(powerWarned||notch.enabled())return;
         Card card;card.key=L"power";card.heading=L"Power schedule";card.urgent=true;
         card.title=powerWindow.restart()?L"Restarting in less than a minute":L"Shutting down in less than a minute";
         card.body=L"Save your work now, or cancel it.";card.actions={L"Open Power schedule",L"OK"};
@@ -232,7 +232,7 @@ struct MainWindow::Impl : NotchHost {
     void announceFocus() {
         bool rest=focusTimer.phase()==FocusPhase::BreakPrompt;
         MessageBeep(MB_ICONINFORMATION);
-        if(notch.enabled()&&!notch.outOfTheWay())return; // The notch shows the choice without taking focus.
+        if(notch.enabled())return; // The notch shows the choice without taking focus.
         Card card;card.key=L"focus";card.heading=L"Focus";
         card.title=rest?L"Nice work. Time for a break?":L"Ready for the next session?";
         card.body=focusTimer.title();

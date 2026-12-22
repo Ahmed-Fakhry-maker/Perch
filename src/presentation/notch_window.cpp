@@ -112,7 +112,7 @@ struct NotchWindow::Impl {
     HBRUSH shellBrush=nullptr,entryBrush=nullptr;
     Shell shell;
     View view=View::Closed;
-    bool on=false,temporary=false,suppressed=false,capsule=false,refreshing=false,activating=false;
+    bool on=false,temporary=false,capsule=false,refreshing=false,activating=false;
     bool watching=false,seeThrough=false;
     SeeThrough peek;
     HMONITOR monitor=nullptr;
@@ -302,7 +302,7 @@ struct NotchWindow::Impl {
         if(!GetMonitorInfoW(monitor,&info))return 1000;
         return MulDiv(info.rcWork.bottom-anchorY,96,dpi)-8;
     }
-    bool shown() const {return (on||temporary)&&!suppressed;}
+    bool shown() const {return on||temporary;}
     void apply() {
         if(!content)return;
         if(!shown()){stopWatching();ShowWindow(content,SW_HIDE);ShowWindow(backdrop,SW_HIDE);appliedRegion={};return;}
@@ -732,10 +732,7 @@ struct NotchWindow::Impl {
     void summon(HWND reference) {
         if(!content){anchor(reference);create();anchor(reference);}
         if(!on&&view==View::Closed){temporary=true;width=160;height=42;}
-        appear();
     }
-    // Opening it on purpose brings it back over a full-screen app.
-    void appear() {suppressed=false;}
     void openFeatures() {
         if(!shown())return;
         load();loadActivity();message.clear();messageIsError=false;
@@ -876,9 +873,7 @@ struct NotchWindow::Impl {
         if(justCompleted)finishRow();
         HWND target=prior;prior=nullptr;
         bool hide=temporary;
-        bool under=!hide&&fullScreenApp();
-        if(under)suppressed=true;
-        show(View::Closed,!hide&&!under);
+        show(View::Closed,!hide);
         if(hide){temporary=false;finish();}
         if(returnFocus&&IsWindow(target)&&IsWindowVisible(target)&&!IsIconic(target))SetForegroundWindow(target);
         else if(returnFocus&&GetForegroundWindow()==content) {
@@ -1496,6 +1491,17 @@ struct NotchWindow::Impl {
         RECT r{};GetWindowRect(front,&r);MONITORINFO info{};info.cbSize=sizeof(info);
         return GetMonitorInfoW(monitor,&info)&&r.left<=info.rcMonitor.left&&r.top<=info.rcMonitor.top&&r.right>=info.rcMonitor.right&&r.bottom>=info.rcMonitor.bottom;
     }
+    // A full-screen app can be topmost too and cover the notch, so put the notch back above it.
+    void stayAbove() {
+        if(!IsWindowVisible(content)||!fullScreenApp())return;
+        // A game that owns the display draws over every window, and moving windows can disturb it.
+        QUERY_USER_NOTIFICATION_STATE state{};
+        if(SUCCEEDED(SHQueryUserNotificationState(&state))&&state==QUNS_RUNNING_D3D_FULL_SCREEN)return;
+        HWND front=GetForegroundWindow(),above=GetWindow(content,GW_HWNDPREV);
+        while(above&&above!=front)above=GetWindow(above,GW_HWNDPREV);
+        if(!above)return;
+        for(HWND part:{backdrop,content})SetWindowPos(part,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+    }
     // The closed notch stays on top, so Ctrl lets the pointer reach the tabs and buttons under it.
     bool pointerOver() const {
         POINT p{};
@@ -1533,12 +1539,7 @@ struct NotchWindow::Impl {
     }
     void tick() {
         if(!content||!(on||temporary))return;
-        bool away=view==View::Closed&&fullScreenApp();
-        if(away!=suppressed) {
-            suppressed=away;
-            if(away)apply();else {loadActivity();reposition();}
-        }
-        if(suppressed)return;
+        stayAbove();
         auto before=compact;auto shownActivities=activities;bool urgent=powerUrgent;
         loadActivity();
         if(compact.activity==NotchActivity::Done)SetTimer(content,Feedback,300,nullptr);
@@ -1587,11 +1588,10 @@ void NotchWindow::enable(bool on,HWND reference) {
     if(on) {
         self.anchor(reference);self.create();self.anchor(reference);
         self.on=true;self.load();self.loadActivity();
-        self.suppressed=self.view==View::Closed&&self.fullScreenApp();
         if(self.view==View::Closed)self.resize(self.compactWidth(),self.compactHeight(),false);
     } else {
         if(self.view!=View::Closed)self.collapse(false);
-        self.on=false;self.temporary=false;self.suppressed=false;self.apply();
+        self.on=false;self.temporary=false;self.apply();
     }
 }
 bool NotchWindow::enabled() const {return impl_->on;}
@@ -1608,10 +1608,9 @@ void NotchWindow::capture(HWND reference) {
 }
 void NotchWindow::focusSetup(TaskId id,const std::wstring& title,HWND reference) {
     if(!impl_->on)enable(true,reference);
-    impl_->appear();impl_->setup(id,title);
+    impl_->setup(id,title);
 }
-void NotchWindow::showFocus(){impl_->appear();impl_->openFocus();}
-bool NotchWindow::outOfTheWay() const {return impl_->on&&impl_->suppressed;}
+void NotchWindow::showFocus(){impl_->openFocus();}
 void NotchWindow::showFeatures(HWND reference) {
     impl_->summon(reference);impl_->openFeatures();
 }

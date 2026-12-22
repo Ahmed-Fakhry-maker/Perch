@@ -39,7 +39,7 @@ Collapsed, it never shows a task title. It shows one thing at a time, in this or
 
 **What's playing.** When a browser or player plays something, the notch shows its title with the minutes and seconds played and the total, such as `01:23 / 04:56`. In the open notch, click it to pause or play. This needs Windows 10 version 1809 and an app that uses the Windows media controls, as Chrome, Edge and Spotify do. Some apps give no time, so only the title appears. Turn it off with **What's playing in the notch**.
 
-**Out of your way.** The closed notch stays on screen, also over a maximized window. To reach a tab or button under it, put the pointer on the notch and press **Ctrl**. The notch turns see-through and your clicks go to what's underneath. You can let go of Ctrl before you click. It turns solid again when the pointer leaves. Full-screen apps still hide it.
+**Out of your way.** The closed notch stays on screen, also over maximized windows and full-screen apps. To reach a tab or button under it, put the pointer on the notch and press **Ctrl**. The notch turns see-through and your clicks go to what's underneath. You can let go of Ctrl before you click. It turns solid again when the pointer leaves. Some games take over the whole display and still cover it.
 
 ### All features
 

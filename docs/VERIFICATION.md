@@ -42,6 +42,8 @@ With disposable data on a separate Windows desktop, for the media display: a pla
 
 Since then the closed notch no longer hides for maximized windows. With disposable data and real pointer and key input: a Ctrl tap with the pointer on the notch made it see-through, a plain click then reached the window underneath, and the notch was solid and opened with a click after the pointer had left and returned. Not checked: an app running as administrator underneath.
 
+Full-screen apps no longer hide it either. With disposable data over a topmost full-screen test window: the notch was back on top within 2.5 seconds of being covered, a Ctrl tap let a click reach that window, the notch was solid again after the pointer left, and an opened notch collapsed on an outside click and stayed visible. Not checked: real video players and games, and the shutdown card while the notch is turned off.
+
 ## Measured
 
 Working set in 2.0 with the editor and features opened: 19 MB, 20 MB at its peak. The rest was measured on 1.1; later versions add no timers or background work. Rows about scrolling and resizing the old window no longer apply.
