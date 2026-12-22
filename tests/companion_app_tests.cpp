@@ -1,0 +1,224 @@
+// Opens the companion tools in the real notch with disposable data, the way a person would.
+// No network, no sound, and nothing that changes Windows: keeping awake is a stand-in here.
+#include "../src/platform/prayer_location.h"
+#include "../src/platform/task_time.h"
+#include "../src/platform/text_file.h"
+#include "../src/infrastructure/sqlite_repository.h"
+#include "../src/presentation/window.h"
+#include "../src/presentation/motion.h"
+#include <gdiplus.h>
+#include <iostream>
+
+using namespace dayapp;
+namespace {
+int checks = 0;
+void expect(bool ok, const char* message) { ++checks; if (!ok) throw std::runtime_error(message); }
+struct OfflineGateway : CalendarGateway {
+    CalendarConnection authorize(const CalendarConfig&, const CalendarConnection&) override { return {}; }
+    CalendarResult synchronize(const CalendarConfig&, const CalendarWork&, std::int64_t) override { return {}; }
+    void disconnect(const CalendarConfig&, const CalendarConnection&) override {}
+    void cancel() override {}
+    void reset() override {}
+    bool hasCredentials(const CalendarConfig&, const CalendarConnection&) override { return false; }
+};
+HWND find(const wchar_t* className) {
+    for (HWND w = GetTopWindow(nullptr); w; w = GetWindow(w, GW_HWNDNEXT)) {
+        if (GetWindowThreadProcessId(w, nullptr) != GetCurrentThreadId()) continue;
+        wchar_t name[100]{}; GetClassNameW(w, name, 100);
+        if (std::wstring(name) == className && IsWindowVisible(w)) return w;
+    }
+    return nullptr;
+}
+void pump(MainWindow& app, int milliseconds) {
+    auto end = GetTickCount64() + milliseconds;
+    while (GetTickCount64() < end || (milliseconds >= 300 && !ui::Motion::shared().idle() && GetTickCount64() < end + 5000)) {
+        MSG message{};
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+            // The notch closes when another app is used. Someone working meanwhile must not stop these tests.
+            if (message.message == WM_APP + 1 && message.hwnd == find(L"Perch.Notch")) continue;
+            if (!app.translate(message)) { TranslateMessage(&message); DispatchMessageW(&message); }
+        }
+        Sleep(5);
+    }
+}
+HWND panel(HWND notch, const wchar_t* className) {
+    HWND tool = FindWindowExW(notch, nullptr, className, nullptr); return tool && IsWindowVisible(tool) ? tool : nullptr;
+}
+void click(HWND parent, int id) { SendMessageW(parent, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), reinterpret_cast<LPARAM>(GetDlgItem(parent, id))); }
+// A real click, so a checkbox changes before its parent hears about it.
+void press(HWND parent, int id) { SendMessageW(GetDlgItem(parent, id), BM_CLICK, 0, 0); }
+bool hasText(HWND parent, const std::wstring& start) {
+    for (HWND child = GetWindow(parent, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
+        if (IsWindowVisible(child) && windowText(child).compare(0, start.size(), start) == 0) return true;
+    return false;
+}
+void choose(HWND parent, int id, int index) {
+    HWND combo = GetDlgItem(parent, id);
+    SendMessageW(combo, CB_SETCURSEL, index, 0);
+    SendMessageW(parent, WM_COMMAND, MAKEWPARAM(id, CBN_SELCHANGE), reinterpret_cast<LPARAM>(combo));
+}
+// Every visible control inside the content, and none on top of another.
+void checkFit(HWND content, const std::string& name) {
+    RECT client{}; GetClientRect(content, &client); std::vector<RECT> placed;
+    for (HWND child = GetWindow(content, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        if (!IsWindowVisible(child)) continue;
+        RECT r{}; GetWindowRect(child, &r); MapWindowPoints(nullptr, content, reinterpret_cast<POINT*>(&r), 2);
+        if (r.left < 0 || r.right > client.right) throw std::runtime_error(name + ": a control is cut off, id " + std::to_string(GetDlgCtrlID(child)));
+        for (auto& other : placed) { RECT overlap{}; if (IntersectRect(&overlap, &r, &other)) throw std::runtime_error(name + ": controls overlap, id " + std::to_string(GetDlgCtrlID(child))); }
+        placed.push_back(r); ++checks;
+    }
+}
+// With PERCH_SNAPSHOTS set to a folder, saves a picture of a window there, to look at by eye.
+void snapshot(HWND window, const wchar_t* name) {
+    wchar_t folder[MAX_PATH]{};
+    if (!window || !GetEnvironmentVariableW(L"PERCH_SNAPSHOTS", folder, MAX_PATH)) return;
+    UINT count = 0, size = 0; Gdiplus::GetImageEncodersSize(&count, &size);
+    std::vector<BYTE> buffer(size); auto encoders = reinterpret_cast<Gdiplus::ImageCodecInfo*>(buffer.data());
+    if (!size || Gdiplus::GetImageEncoders(count, size, encoders) != Gdiplus::Ok) return;
+    const CLSID* png = nullptr;
+    for (UINT i = 0; i < count; ++i) if (std::wstring(encoders[i].MimeType) == L"image/png") png = &encoders[i].Clsid;
+    RECT r{}; GetWindowRect(window, &r);
+    HDC screen = GetDC(nullptr), dc = CreateCompatibleDC(screen);
+    HBITMAP bitmap = CreateCompatibleBitmap(screen, r.right - r.left, r.bottom - r.top); auto old = SelectObject(dc, bitmap);
+    PrintWindow(window, dc, 2); // PW_RENDERFULLCONTENT: this window only, never what is behind it
+    SelectObject(dc, old);
+    if (png) { Gdiplus::Bitmap image(bitmap, nullptr); image.Save((std::wstring(folder) + L"\\" + name + L".png").c_str(), png); }
+    DeleteObject(bitmap); DeleteDC(dc); ReleaseDC(nullptr, screen);
+}
+std::wstring extra(const std::wstring& directory, const wchar_t* key) {
+    wchar_t value[2048]{}; GetPrivateProfileStringW(L"Extras", key, L"", value, 2048, (directory + L"\\settings.ini").c_str()); return value;
+}
+struct Notch {
+    MainWindow& app; HWND notch; HWND finder() const { return GetDlgItem(notch, 3030); }
+    HWND open(const wchar_t* feature, const wchar_t* className) {
+        click(notch, 3002); pump(app, 320); click(notch, 3026); pump(app, 320);
+        SetWindowTextW(finder(), feature); pump(app, 50);
+        auto first = windowText(GetDlgItem(notch, 3120));
+        expect(first.find(feature) == 0, ("first result for " + toUtf8(feature) + " is " + toUtf8(first)).c_str());
+        // Enter in the search box, as a person would. It also gives this thread the keyboard,
+        // so the focus check does not depend on which app Windows has in front.
+        SetFocus(finder()); PostMessageW(finder(), WM_KEYDOWN, VK_RETURN, 0); pump(app, 320);
+        HWND tool = className ? panel(notch, className) : nullptr;
+        if (className) {
+            expect(tool != nullptr, ("the tool opens: " + toUtf8(feature)).c_str());
+            auto focus = "the keyboard goes to " + toUtf8(feature) + ", not to the window of class " + [] {
+                wchar_t name[64]{}; if (GetFocus()) GetClassNameW(GetFocus(), name, 64); return toUtf8(name); }();
+            expect(tool == GetFocus() || IsChild(tool, GetFocus()), focus.c_str());
+            expect(IsWindowVisible(GetDlgItem(notch, 3031)) != FALSE, "and a way back");
+        }
+        return tool;
+    }
+    void back() { click(notch, 3031); pump(app, 320); }
+    void close() { click(notch, 3003); pump(app, 320); }
+};
+void prayerTools(Notch& n, const std::wstring& directory) {
+    HWND dhikr = n.open(L"Tasbih", L"Perch.Dhikr");
+    checkFit(dhikr, "tasbih");
+    snapshot(n.notch, L"tasbih");
+    for (int i = 0; i < 3; ++i) click(dhikr, 903);
+    click(dhikr, 904);
+    expect(windowText(GetDlgItem(dhikr, 903)).find(L", 2 of 33") != std::wstring::npos, "counts, and Undo takes one back");
+    click(dhikr, 920);
+    SYSTEMTIME now{}; GetLocalTime(&now);
+    auto today = civil::iso({now.wYear, now.wMonth, now.wDay});
+    expect(readTextFile(directory + L"\\prayer-log.txt").find(today + L" 10000") != std::wstring::npos, "Fajr is marked for today");
+    click(dhikr, 920);
+    expect(readTextFile(directory + L"\\prayer-log.txt").find(today) == std::wstring::npos, "and unmarked");
+    n.back();
+    expect(!panel(n.notch, L"Perch.Dhikr") && IsWindowVisible(n.finder()), "Back returns to all features");
+    HWND log = n.open(L"Prayer log", L"Perch.Dhikr");
+    expect(GetFocus() == GetDlgItem(log, 920), "the prayer log opens at today's prayers");
+    n.back();
+    auto before = prayer::loadPreference(directory + L"\\prayer.ini").ramadan;
+    n.open(L"Suhoor and iftar times", nullptr);
+    expect(prayer::loadPreference(directory + L"\\prayer.ini").ramadan != before, "Ramadan times turn on and off in one step");
+    n.open(L"Suhoor and iftar times", nullptr);
+    expect(prayer::loadPreference(directory + L"\\prayer.ini").ramadan == before, "and back");
+    n.close();
+}
+void timerTools(Notch& n, const std::wstring& directory) {
+    HWND timers = n.open(L"Timers", L"Perch.Timers");
+    checkFit(timers, "timers, none running");
+    SetDlgItemTextW(timers, 1002, L"soon");
+    click(timers, 1003);
+    expect(extra(directory, L"Timers").empty(), "a duration that cannot be read starts nothing");
+    SetDlgItemTextW(timers, 1001, L"Tea"); SetDlgItemTextW(timers, 1002, L"0:02");
+    click(timers, 1003); pump(n.app, 50);
+    expect(extra(directory, L"Timers").find(L"Tea|") != std::wstring::npos && IsWindowVisible(GetDlgItem(timers, 1030)), "a timer starts and is saved");
+    click(timers, 1012); pump(n.app, 50); // 5 min
+    checkFit(timers, "timers, two running");
+    snapshot(n.notch, L"timers");
+    click(timers, 1031);
+    expect(windowText(GetDlgItem(timers, 1031)) == L"Resume" && extra(directory, L"Timers").find(L" 1 5 min|") != std::wstring::npos, "the second timer pauses");
+    click(timers, 1041);
+    expect(hasText(timers, L"5 min, 6:00, paused"), "and takes another minute");
+    click(timers, 1051); pump(n.app, 50);
+    expect(!IsWindowVisible(GetDlgItem(timers, 1031)), "Stop removes it");
+    n.close();
+    snapshot(n.notch, L"closed-timer");
+    pump(n.app, 2600);
+    HWND card = find(L"Perch.Card");
+    snapshot(card, L"timer-card");
+    expect(card != nullptr && windowText(card).find(L"Tea is done") != std::wstring::npos, "a card says when a timer ends, with the notch closed");
+    expect(extra(directory, L"Timers").empty(), "and it is no longer saved");
+    click(card, 2101); pump(n.app, 50); // Again
+    expect(extra(directory, L"Timers").find(L"Tea|") != std::wstring::npos, "Again starts it once more");
+    timers = n.open(L"Timers", L"Perch.Timers");
+    click(timers, 1050); pump(n.app, 50);
+    expect(extra(directory, L"Timers").empty(), "and it can be stopped");
+    while (HWND left = find(L"Perch.Card")) click(left, 2100);
+
+    press(timers, 1060);
+    expect(extra(directory, L"Water").find(L"1 60 ") == 0, "water reminders turn on, every hour");
+    choose(timers, 1061, 0);
+    expect(extra(directory, L"Water").find(L"1 30 ") == 0, "every 30 minutes");
+    click(timers, 1065);
+    expect(hasText(timers, L"1 of 8 glasses today"), "a glass is counted");
+    press(timers, 1060);
+    expect(extra(directory, L"Water").find(L"0 ") == 0, "and they turn off");
+    press(timers, 1070);
+    expect(hasText(timers, L"Awake until"), "keeping awake starts (a stand-in in tests)");
+    checkFit(timers, "timers, awake");
+    SendMessageW(timers, WM_VSCROLL, SB_BOTTOM, 0); pump(n.app, 50);
+    snapshot(n.notch, L"timers-bottom");
+    press(timers, 1070);
+    expect(hasText(timers, L"Windows decides"), "and stops");
+    n.back();
+    n.open(L"Keep awake", nullptr);
+    n.open(L"Keep awake", nullptr);
+    n.open(L"Week number", nullptr);
+    n.close();
+}
+}
+int main() {
+    INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
+    Gdiplus::GdiplusStartupInput input; ULONG_PTR token = 0; Gdiplus::GdiplusStartup(&token, &input, nullptr);
+    wchar_t temporary[MAX_PATH]{}; GetTempPathW(MAX_PATH, temporary);
+    auto directory = std::wstring(temporary) + L"Perch.CompanionTests." + number(GetCurrentProcessId());
+    int result = 0;
+    try {
+        ensureDirectory(directory);
+        auto matches = prayer::findCities(L"Cairo"); expect(!matches.empty(), "test city exists");
+        prayer::Preference preference; preference.city = matches.front(); preference.kahf = false;
+        prayer::savePreference(directory + L"\\prayer.ini", preference);
+        // Keep every prayer acknowledged: these tests must not play the Adhan.
+        for (int i = 0; i < prayer::Count; ++i) prayer::savePrayerDelivery(directory + L"\\prayer.ini", i, currentTime() + 3 * 86400);
+        {
+            SqliteRepository repository(directory + L"\\tasks.db");
+            MainWindow application(repository, directory, std::unique_ptr<CalendarGateway>(new OfflineGateway));
+            HWND window = application.create(GetModuleHandleW(nullptr), true);
+            expect(IsWindow(window) != FALSE, "Perch starts");
+            pump(application, 50);
+            Notch n{application, find(L"Perch.Notch")};
+            expect(n.notch != nullptr, "the notch is there");
+            prayerTools(n, directory);
+            timerTools(n, directory);
+            expect(!IsWindowVisible(window), "no other window is ever shown");
+            DestroyWindow(window); pump(application, 50);
+        }
+        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake).\n";
+    } catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
+    for (auto name : {L"prayer.ini", L"settings.ini", L"prayer-log.txt", L"tasks.db", L"tasks.db-journal", L"tasks.db-wal", L"tasks.db-shm"}) DeleteFileW((directory + L"\\" + name).c_str());
+    RemoveDirectoryW(directory.c_str());
+    Gdiplus::GdiplusShutdown(token); return result;
+}

@@ -110,6 +110,7 @@ std::vector<Gdiplus::PointF> portion(const std::vector<Gdiplus::PointF>& points,
 struct NotchWindow::Impl {
     NotchHost& host;
     HWND backdrop=nullptr,content=nullptr,entry=nullptr,finder=nullptr,tooltip=nullptr,prior=nullptr;
+    HWND lastFocus=nullptr; // the control that had the keyboard when the notch was last left
     HWND minutes[3]{},minuteLabels[3]{};
     HFONT heading=nullptr,normal=nullptr,action=nullptr,smallFont=nullptr,strong=nullptr,timer=nullptr;
     HBRUSH shellBrush=nullptr,entryBrush=nullptr;
@@ -1570,9 +1571,19 @@ struct NotchWindow::Impl {
             return 0;
         case WM_MOUSEACTIVATE:if(GetForegroundWindow()!=content)prior=GetForegroundWindow();return MA_ACTIVATE;
         case WM_ACTIVATE:
-            if(LOWORD(w)==WA_INACTIVE&&!activating&&view!=View::Closed&&reinterpret_cast<HWND>(l)!=tooltip){
-                // An outside click leaves focus where the person clicked. The draft stays.
-                PostMessageW(content,WM_APP+1,0,0);
+            if(LOWORD(w)==WA_INACTIVE) {
+                HWND focus=GetFocus();if(focus&&IsChild(content,focus))lastFocus=focus;
+                if(!activating&&view!=View::Closed&&reinterpret_cast<HWND>(l)!=tooltip){
+                    // An outside click leaves focus where the person clicked. The draft stays.
+                    PostMessageW(content,WM_APP+1,0,0);
+                }
+            } else if(!HIWORD(w)&&view!=View::Closed) {
+                // Coming back, the keyboard stays in the control that had it, as in a dialog,
+                // rather than going to the notch itself.
+                auto usable=[&](HWND c){return c&&IsChild(content,c)&&IsWindowVisible(c)&&IsWindowEnabled(c);};
+                HWND focus=GetFocus();
+                if(usable(focus))return 0;
+                if(usable(lastFocus)){SetFocus(lastFocus);return 0;}
             }
             break;
         case WM_APP+1: {

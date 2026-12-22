@@ -9,6 +9,7 @@ struct Extras::Impl {
     Impl(ExtrasHost& host, const std::wstring& directory, PrayerWindow& prayers, ExtrasOptions options)
         : context{host, directory, options, prayers, ExtrasStore(directory), nullptr} {
         parts.push_back(makePrayerCompanion(context));
+        parts.push_back(makeTimersCompanion(context));
     }
     ~Impl() { if (context.messages) DestroyWindow(context.messages); }
     // Windows tells top-level windows about power, the clipboard and devices. This one is never shown.

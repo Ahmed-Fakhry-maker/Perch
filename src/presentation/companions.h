@@ -5,4 +5,5 @@
 namespace dayapp {
 // Each area of companion features, in the order its entries join the notch's feature list.
 std::unique_ptr<Companion> makePrayerCompanion(CompanionContext& context);  // 700: tasbih, prayer log, Ramadan
+std::unique_ptr<Companion> makeTimersCompanion(CompanionContext& context);  // 800: timers, water, keep awake, week number
 }
