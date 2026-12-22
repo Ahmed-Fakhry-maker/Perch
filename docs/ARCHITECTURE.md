@@ -91,7 +91,7 @@ The notch, the prayer panel and prayer reminders share the main clock's one-seco
 
 The weekly Surat Al-Kahf card uses the same timer and city day. It is due on Friday from 09:00 until Maghrib and stays due until answered with Done, including across a restart. `KahfReminder` and the last answered day, `KahfDelivered`, persist in prayer.ini.
 
-`platform/adhan_audio.h` plays `adhan.mp3` from the data folder when it exists, otherwise the embedded recording, through Windows MCI. The timetable offers Off, at prayer time, or 5, 10, 15 or 30 minutes before. A failed playback keeps the card. The embedded recording, by Sheikh Said Refi'ai of Cairo, is licensed CC BY-NC-ND 3.0: keep the file unaltered and Perch non-commercial, or replace it. Its credit is in `resources/THIRD_PARTY_NOTICES.txt`.
+`platform/adhan_audio.h` plays `adhan.mp3` from the data folder when it exists, otherwise the embedded recording, through Windows MCI. The timetable offers Off, at prayer time, or 5, 10, 15 or 30 minutes before. A failed playback keeps the card. The embedded recording, by Aaqib Azeez, is CC0: no credit is required. Its source is https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3
 
 The domain uses the [solar equations and conventions documented by PrayTimes](https://praytimes.org/docs/calculation), with a one-minute Dhuhr margin, sunset for Maghrib, rounding to the nearest minute and angle-based twilight limits. Umm al-Qura uses the existing Hijri calendar to select a 90- or 120-minute Isha interval at sunset. When the necessary solar events are absent, the UI reports the schedule as unavailable.
 

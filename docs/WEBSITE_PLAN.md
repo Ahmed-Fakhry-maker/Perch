@@ -28,7 +28,7 @@
 **Before publishing**
 
 - **The GitHub repository is already public.** Both older Adhan recordings were removed from its history on 14 December 2026. GitHub still serves them to anyone who has the exact address of an old commit, until GitHub Support clears its copies. Versions of Perch before the current recording no longer build from the history.
-- The recording now included in Perch may be shared, with credit, for non-commercial use only (CC BY-NC-ND 3.0). Perch must stay free while it uses that recording.
+- The Adhan now included in Perch, by Aaqib Azeez, is CC0 on Wikimedia Commons: no credit is required and commercial use is allowed. The recording before it (CC BY-NC-ND 3.0, credit required, non-commercial only) is still in the Git history.
 - The download button works only after a GitHub release contains `PerchSetup.exe`.
 - When the version changes, update it at the bottom of both pages. `tools/verify-website.py` fails until they match.
 
@@ -173,7 +173,7 @@ These are estimates.
 **Before publishing:**
 
 - [x] A GitHub repository for Perch. It must be public for public downloads.
-- [x] Permission to share the Adhan recording included in Perch, or a replacement.
+- [x] The Adhan recording replaced with a CC0 one, so no permission or credit is needed.
 - [x] The old recordings removed from the public Git history.
 - [ ] GitHub Support asked to clear its stored copies of the old commits.
 - [ ] Your Google sign-in, if you choose Firebase.

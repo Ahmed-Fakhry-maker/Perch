@@ -75,16 +75,3 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 SPDX-License-Identifier: Unicode-3.0
-
-Adhan audio
-===========
-"Masgid Sultan Hassan: Sheikh Said: Adhan Recitation", recited by
-Sheikh Said Refi'ai at the Sultan Hassan Mosque, Cairo, 1 February 2010.
-Recorded by Anna Kipervaser. Copyright Anna Kipervaser, On Look Films, LLC.
-From "Voices and Faces of the Adhan: Cairo", World Oral Literature Project.
-Source: https://www.repository.cam.ac.uk/handle/1810/237239
-License: Creative Commons Attribution-NonCommercial-NoDerivs 3.0 Unported
-(CC BY-NC-ND 3.0): https://creativecommons.org/licenses/by-nc-nd/3.0/
-The original MP3 is bundled unchanged. It may be shared with this credit, but
-not used commercially or altered. Provided without warranty. No endorsement
-is implied.
