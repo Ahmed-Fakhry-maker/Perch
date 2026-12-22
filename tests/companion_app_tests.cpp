@@ -338,6 +338,36 @@ void captureTools(Notch& n) {
     n.close();
 }
 }
+void weatherTools(Notch& n, const std::wstring& directory) {
+    HWND weather = n.open(L"Weather", L"Perch.Weather");
+    checkFit(weather, "weather, off");
+    expect(hasText(weather, L"Off. When on, Perch sends the location"), "the weather is off until turned on, and says what it sends");
+    expect(!IsWindowVisible(GetDlgItem(weather, 1510)), "and shows none");
+    press(weather, 1501);
+    expect(extra(directory, L"Weather") == L"1", "turned on and remembered");
+    pump(n.app, 500);
+    expect(hasText(weather, L"For Cairo, Egypt, from Open-Meteo."), "the weather is for the prayer city");
+    expect(windowText(GetDlgItem(weather, 1510)) == L"21\u00B0, Partly cloudy", "the weather now, from the stand-in answer");
+    expect(IsWindowVisible(GetDlgItem(weather, 1511)) && IsWindowVisible(GetDlgItem(weather, 1513)), "and three days");
+    press(weather, 1502);
+    expect(windowText(GetDlgItem(weather, 1510)) == L"71\u00B0, Partly cloudy" && extra(directory, L"WeatherFahrenheit") == L"1", "in Fahrenheit when asked");
+    press(weather, 1502);
+    checkFit(weather, "weather");
+    snapshot(n.notch, L"weather");
+    press(weather, 1503);
+    expect(extra(directory, L"WeatherInNotch") == L"1", "the temperature can show in the closed notch");
+    n.back();
+    n.open(L"Weather in the notch", nullptr);
+    expect(extra(directory, L"WeatherInNotch") == L"0", "and that turns off from the list");
+    n.open(L"Weather in the notch", nullptr);
+    expect(extra(directory, L"WeatherInNotch") == L"1", "and on again");
+    n.close(); pump(n.app, 1300);
+    snapshot(n.notch, L"closed-weather");
+    weather = n.open(L"Weather", L"Perch.Weather");
+    press(weather, 1501);
+    expect(extra(directory, L"Weather") == L"0" && !IsWindowVisible(GetDlgItem(weather, 1510)), "turned off, the forecast is gone");
+    n.close();
+}
 int main() {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
     Gdiplus::GdiplusStartupInput input; ULONG_PTR token = 0; Gdiplus::GdiplusStartup(&token, &input, nullptr);
@@ -368,10 +398,11 @@ int main() {
             clipboardTools(n, directory);
             downloadTools(n, directory);
             captureTools(n);
+            weatherTools(n, directory);
             expect(!IsWindowVisible(window), "no other window is ever shown");
             DestroyWindow(window); pump(application, 50);
         }
-        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads, capture).\n";
+        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads, capture, weather).\n";
     } catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
     for (auto name : {L"prayer.ini", L"settings.ini", L"prayer-log.txt", L"shelf.txt", L"tasks.db", L"tasks.db-journal", L"tasks.db-wal", L"tasks.db-shm"}) DeleteFileW((directory + L"\\" + name).c_str());
     RemoveDirectoryW(directory.c_str());

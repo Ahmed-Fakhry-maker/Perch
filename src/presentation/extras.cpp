@@ -16,6 +16,7 @@ struct Extras::Impl {
         parts.push_back(makeClipboardCompanion(context));
         parts.push_back(makeDownloadsCompanion(context));
         parts.push_back(makeCaptureCompanion(context));
+        parts.push_back(makeWeatherCompanion(context));
     }
     ~Impl() { if (context.messages) DestroyWindow(context.messages); }
     // Windows tells top-level windows about power, the clipboard and devices. This one is never shown.
