@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>keyboard</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M5.8 6 L18.2 6 C19.86 6 21.2 7.34 21.2 9 L21.2 15 C21.2 16.66 19.86 18 18.2 18 L5.8 18 C4.14 18 2.8 16.66 2.8 15 L2.8 9 C2.8 7.34 4.14 6 5.8 6 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M5.8 6 L18.2 6 C19.86 6 21.2 7.34 21.2 9 L21.2 15 C21.2 16.66 19.86 18 18.2 18 L5.8 18 C4.14 18 2.8 16.66 2.8 15 L2.8 9 C2.8 7.34 4.14 6 5.8 6 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M8.35 10.2 C8.35 10.84 7.84 11.35 7.2 11.35 C6.56 11.35 6.05 10.84 6.05 10.2 C6.05 9.56 6.56 9.05 7.2 9.05 C7.84 9.05 8.35 9.56 8.35 10.2 Z" fill="#80e5c5"/>
+    <path id="solid-2" data-name="solid" d="M11.55 10.2 C11.55 10.84 11.04 11.35 10.4 11.35 C9.76 11.35 9.25 10.84 9.25 10.2 C9.25 9.56 9.76 9.05 10.4 9.05 C11.04 9.05 11.55 9.56 11.55 10.2 Z" fill="#80e5c5"/>
+    <path id="solid-3" data-name="solid" d="M14.75 10.2 C14.75 10.84 14.24 11.35 13.6 11.35 C12.96 11.35 12.45 10.84 12.45 10.2 C12.45 9.56 12.96 9.05 13.6 9.05 C14.24 9.05 14.75 9.56 14.75 10.2 Z" fill="#80e5c5"/>
+    <path id="solid-4" data-name="solid" d="M17.95 10.2 C17.95 10.84 17.44 11.35 16.8 11.35 C16.16 11.35 15.65 10.84 15.65 10.2 C15.65 9.56 16.16 9.05 16.8 9.05 C17.44 9.05 17.95 9.56 17.95 10.2 Z" fill="#80e5c5"/>
+    <path id="line-2" data-name="line" d="M9 14.2 L15 14.2" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

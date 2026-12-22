@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>exit</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M13 4 L7 4 C5.34 4 4 5.34 4 7 L4 17 C4 18.66 5.34 20 7 20 L13 20 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M13 4 L7 4 C5.34 4 4 5.34 4 7 L4 17 C4 18.66 5.34 20 7 20 L13 20" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M10 12 L20.2 12 M16.2 8 L20.2 12 L16.2 16" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

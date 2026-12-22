@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>moon</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M20 14.2 C19.05 18.29 15.26 21.07 11.07 20.76 C6.89 20.44 3.56 17.11 3.24 12.93 C2.93 8.74 5.71 4.95 9.8 4 C8.78 6.9 9.51 10.13 11.69 12.31 C13.87 14.49 17.1 15.22 20 14.2 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M20 14.2 C19.05 18.29 15.26 21.07 11.07 20.76 C6.89 20.44 3.56 17.11 3.24 12.93 C2.93 8.74 5.71 4.95 9.8 4 C8.78 6.9 9.51 10.13 11.69 12.31 C13.87 14.49 17.1 15.22 20 14.2 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M17.8 2.6 C18.2 5 18.6 5.4 21 5.8 C18.6 6.2 18.2 6.6 17.8 9 C17.4 6.6 17 6.2 14.6 5.8 C17 5.4 17.4 5 17.8 2.6 Z" fill="#80e5c5"/>
+  </g>
+</svg>

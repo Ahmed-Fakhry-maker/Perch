@@ -139,7 +139,7 @@ inline void themeScroll(HWND window, const Palette& palette) {
     SetWindowTheme(window, palette.dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
 }
 void themeMenus(const Palette& palette);
-enum class Icon { Check, List, Star, Search, Plus, Trash, Pencil, Chevron, Info, Stopwatch, Calendar, Power, Moon, Close, ChevronUp, ArrowOut, Undo, Pause, Settings, Sync, Focus, Theme, Save, Table, Folder, Exit, Bell, Keyboard, Window, Back, Pin, Note, Video, Play, Previous, Next, Shelf };
+enum class Icon { Check, List, Star, Search, Plus, Trash, Pencil, Chevron, Info, Stopwatch, Calendar, Power, Moon, Close, ChevronUp, ArrowOut, Undo, Pause, Settings, Sync, Focus, Theme, Save, Table, Folder, Exit, Bell, Keyboard, Window, Back, Pin, Note, Video, Play, Previous, Next, Shelf, Grid };
 // True when the first letter belongs to a right-to-left script, such as Arabic.
 inline bool startsRightToLeft(const std::wstring& text) {
     for (wchar_t c : text) {
@@ -148,103 +148,7 @@ inline bool startsRightToLeft(const std::wstring& text) {
     }
     return false;
 }
-inline void icon(HDC dc, Icon kind, float x, float y, float size, COLORREF foreground, bool solid = false) {
-    using namespace Gdiplus;
-    Graphics graphics(dc); graphics.SetSmoothingMode(SmoothingModeAntiAlias);
-    Pen pen(color(foreground), std::max(1.4f, size / 12));
-    pen.SetStartCap(LineCapRound); pen.SetEndCap(LineCapRound); pen.SetLineJoin(LineJoinRound);
-    auto line = [&](float x1, float y1, float x2, float y2) { graphics.DrawLine(&pen, x+x1*size, y+y1*size, x+x2*size, y+y2*size); };
-    switch (kind) {
-    case Icon::Moon:
-        graphics.DrawBezier(&pen,x+size*.60f,y+size*.10f,x-size*.02f,y+size*.01f,
-            x-size*.05f,y+size*.89f,x+size*.51f,y+size*.90f);
-        graphics.DrawBezier(&pen,x+size*.51f,y+size*.90f,x+size*.70f,y+size*.90f,
-            x+size*.84f,y+size*.77f,x+size*.90f,y+size*.62f);
-        graphics.DrawBezier(&pen,x+size*.90f,y+size*.62f,x+size*.54f,y+size*.70f,
-            x+size*.37f,y+size*.33f,x+size*.60f,y+size*.10f);break;
-    case Icon::Power:
-        graphics.DrawArc(&pen,x+size*.15f,y+size*.15f,size*.7f,size*.7f,-55.f,290.f);
-        line(.5f,.06f,.5f,.48f);break;
-    case Icon::Calendar:
-        graphics.DrawRectangle(&pen,x+size*.13f,y+size*.21f,size*.74f,size*.66f);
-        line(.13f,.4f,.87f,.4f);line(.32f,.1f,.32f,.31f);line(.68f,.1f,.68f,.31f);
-        line(.3f,.56f,.42f,.56f);line(.58f,.56f,.7f,.56f);line(.3f,.72f,.42f,.72f);break;
-    case Icon::Stopwatch:
-        graphics.DrawEllipse(&pen,x+size*.17f,y+size*.23f,size*.66f,size*.66f);
-        line(.5f,.23f,.5f,.1f); line(.37f,.1f,.63f,.1f);
-        line(.5f,.56f,.5f,.36f); line(.5f,.56f,.65f,.65f); break;
-    case Icon::Close: line(.22f,.22f,.78f,.78f); line(.78f,.22f,.22f,.78f); break;
-    case Icon::ChevronUp: line(.18f,.65f,.5f,.35f); line(.5f,.35f,.82f,.65f); break;
-    case Icon::ArrowOut: line(.2f,.8f,.82f,.18f); line(.34f,.18f,.82f,.18f); line(.82f,.18f,.82f,.66f); break;
-    case Icon::Undo:
-        line(.08f,.4f,.34f,.14f); line(.08f,.4f,.34f,.66f); line(.08f,.4f,.6f,.4f);
-        graphics.DrawArc(&pen,x+size*.3f,y+size*.4f,size*.6f,size*.46f,-90.f,120.f); break;
-    case Icon::Sync:
-        graphics.DrawArc(&pen,x+size*.14f,y+size*.14f,size*.72f,size*.72f,200.f,130.f); graphics.DrawArc(&pen,x+size*.14f,y+size*.14f,size*.72f,size*.72f,20.f,130.f);
-        line(.82f,.1f,.82f,.34f); line(.82f,.34f,.58f,.34f); line(.18f,.9f,.18f,.66f); line(.18f,.66f,.42f,.66f); break;
-    case Icon::Pause: line(.32f,.2f,.32f,.8f); line(.68f,.2f,.68f,.8f); break;
-    case Icon::Settings:
-        for (int i = 0; i < 3; ++i) { float yy=.2f+i*.3f, knob=i==1?.66f:.34f; line(.1f,yy,.9f,yy);
-            SolidBrush brush(color(foreground)); graphics.FillEllipse(&brush,x+size*(knob-.12f),y+size*(yy-.12f),size*.24f,size*.24f); } break;
-    case Icon::Focus:
-        graphics.DrawEllipse(&pen,x+size*.1f,y+size*.1f,size*.8f,size*.8f); line(.5f,.28f,.5f,.52f); line(.5f,.52f,.66f,.61f); break;
-    case Icon::Theme: {
-        graphics.DrawEllipse(&pen,x+size*.12f,y+size*.12f,size*.76f,size*.76f);
-        SolidBrush brush(color(foreground)); graphics.FillPie(&brush,x+size*.12f,y+size*.12f,size*.76f,size*.76f,-90.f,180.f); break;
-    }
-    case Icon::Save: line(.5f,.12f,.5f,.6f); line(.28f,.4f,.5f,.62f); line(.5f,.62f,.72f,.4f); line(.14f,.64f,.14f,.86f); line(.14f,.86f,.86f,.86f); line(.86f,.86f,.86f,.64f); break;
-    case Icon::Table: graphics.DrawRectangle(&pen,x+size*.12f,y+size*.17f,size*.76f,size*.66f); line(.12f,.39f,.88f,.39f); line(.12f,.61f,.88f,.61f); line(.4f,.17f,.4f,.83f); break;
-    case Icon::Folder: line(.1f,.22f,.38f,.22f); line(.38f,.22f,.48f,.34f); line(.48f,.34f,.9f,.34f); line(.9f,.34f,.9f,.82f); line(.9f,.82f,.1f,.82f); line(.1f,.82f,.1f,.22f); break;
-    case Icon::Exit: line(.56f,.14f,.16f,.14f); line(.16f,.14f,.16f,.86f); line(.16f,.86f,.56f,.86f); line(.4f,.5f,.88f,.5f); line(.7f,.32f,.88f,.5f); line(.88f,.5f,.7f,.68f); break;
-    case Icon::Bell:
-        graphics.DrawArc(&pen,x+size*.24f,y+size*.12f,size*.52f,size*.6f,180.f,180.f); line(.24f,.42f,.24f,.6f); line(.76f,.42f,.76f,.6f);
-        line(.24f,.6f,.14f,.74f); line(.76f,.6f,.86f,.74f); line(.14f,.74f,.86f,.74f); line(.43f,.88f,.57f,.88f); break;
-    case Icon::Keyboard: graphics.DrawRectangle(&pen,x+size*.08f,y+size*.24f,size*.84f,size*.52f); line(.24f,.42f,.25f,.42f); line(.42f,.42f,.43f,.42f); line(.59f,.42f,.6f,.42f); line(.76f,.42f,.77f,.42f); line(.32f,.6f,.68f,.6f); break;
-    case Icon::Window: graphics.DrawRectangle(&pen,x+size*.1f,y+size*.16f,size*.8f,size*.68f); line(.1f,.36f,.9f,.36f); break;
-    case Icon::Back: line(.62f,.2f,.34f,.5f); line(.34f,.5f,.62f,.8f); break;
-    case Icon::Pin: line(.34f,.1f,.66f,.1f); line(.4f,.1f,.37f,.46f); line(.6f,.1f,.63f,.46f); line(.37f,.46f,.24f,.58f); line(.63f,.46f,.76f,.58f); line(.24f,.58f,.76f,.58f); line(.5f,.58f,.5f,.92f); break;
-    case Icon::Note: {
-        line(.38f,.76f,.38f,.2f); line(.38f,.2f,.84f,.12f); line(.84f,.12f,.84f,.66f);
-        SolidBrush brush(color(foreground)); graphics.FillEllipse(&brush,x+size*.12f,y+size*.65f,size*.28f,size*.23f); graphics.FillEllipse(&brush,x+size*.58f,y+size*.55f,size*.28f,size*.23f); break;
-    }
-    case Icon::Video: {
-        graphics.DrawRectangle(&pen,x+size*.07f,y+size*.17f,size*.86f,size*.66f);
-        PointF play[] = {PointF(x+size*.4f,y+size*.34f), PointF(x+size*.4f,y+size*.66f), PointF(x+size*.67f,y+size*.5f)};
-        SolidBrush brush(color(foreground)); graphics.FillPolygon(&brush,play,3); break;
-    }
-    case Icon::Play: {
-        PointF play[] = {PointF(x+size*.28f,y+size*.16f), PointF(x+size*.28f,y+size*.84f), PointF(x+size*.84f,y+size*.5f)};
-        SolidBrush brush(color(foreground)); graphics.FillPolygon(&brush,play,3); break;
-    }
-    case Icon::Previous: case Icon::Next: {
-        bool back = kind == Icon::Previous;
-        auto at = [&](float u) { return back ? 1 - u : u; };
-        PointF play[] = {PointF(x+size*at(.18f),y+size*.2f), PointF(x+size*at(.18f),y+size*.8f), PointF(x+size*at(.66f),y+size*.5f)};
-        SolidBrush brush(color(foreground)); graphics.FillPolygon(&brush,play,3);
-        line(at(.8f),.2f,at(.8f),.8f); break;
-    }
-    case Icon::Shelf:
-        line(.1f,.5f,.3f,.5f); line(.3f,.5f,.38f,.64f); line(.38f,.64f,.62f,.64f); line(.62f,.64f,.7f,.5f); line(.7f,.5f,.9f,.5f);
-        line(.1f,.5f,.1f,.84f); line(.1f,.84f,.9f,.84f); line(.9f,.84f,.9f,.5f);
-        line(.5f,.12f,.5f,.42f); line(.38f,.3f,.5f,.42f); line(.5f,.42f,.62f,.3f); break;
-    case Icon::Chevron: line(.25f,.38f,.5f,.63f); line(.5f,.63f,.75f,.38f); break;
-    case Icon::Info: graphics.DrawEllipse(&pen,x+size*.1f,y+size*.1f,size*.8f,size*.8f); line(.5f,.45f,.5f,.72f); line(.5f,.28f,.5f,.29f); break;
-    case Icon::Check: line(.18f,.51f,.42f,.74f); line(.42f,.74f,.84f,.24f); break;
-    case Icon::Plus: line(.5f,.18f,.5f,.82f); line(.18f,.5f,.82f,.5f); break;
-    case Icon::List:
-        for (int i = 0; i < 3; ++i) { float yy=.24f+i*.26f; line(.34f,yy,.86f,yy); line(.12f,yy,.16f,yy); } break;
-    case Icon::Star: {
-        PointF points[10];
-        for (int i=0; i<10; ++i) { double angle = -1.57079632679 + i * .6283185307; float r = i%2 ? .21f : .45f;
-            points[i] = PointF(x+size*(.5f+r*static_cast<float>(std::cos(angle))), y+size*(.5f+r*static_cast<float>(std::sin(angle)))); }
-        if (solid) { SolidBrush brush(color(foreground)); graphics.FillPolygon(&brush, points, 10); }
-        else graphics.DrawPolygon(&pen, points, 10);
-        break;
-    }
-    case Icon::Search: graphics.DrawEllipse(&pen,x+size*.12f,y+size*.1f,size*.56f,size*.56f); line(.61f,.61f,.87f,.87f); break;
-    case Icon::Trash: line(.2f,.28f,.8f,.28f); line(.35f,.12f,.65f,.12f); line(.28f,.3f,.34f,.86f); line(.72f,.3f,.66f,.86f); line(.34f,.86f,.66f,.86f); break;
-    case Icon::Pencil: line(.2f,.7f,.68f,.18f); line(.68f,.18f,.82f,.32f); line(.82f,.32f,.34f,.82f); line(.34f,.82f,.17f,.85f); line(.17f,.85f,.2f,.7f); break;
-    }
-}
+// Drawn from resources/icons, on a square of this size. Solid fills an outline, as in a chosen star.
+void icon(HDC dc, Icon kind, float x, float y, float size, COLORREF foreground, bool solid = false);
 
 } }
