@@ -11,4 +11,5 @@ std::unique_ptr<Companion> makeSoundCompanion(CompanionContext& context);   // 1
 std::unique_ptr<Companion> makeQuickCompanion(CompanionContext& context);   // 1100: brightness, Wi-Fi, Bluetooth
 std::unique_ptr<Companion> makeClipboardCompanion(CompanionContext& context); // 1200: clipboard history, in memory only
 std::unique_ptr<Companion> makeDownloadsCompanion(CompanionContext& context); // 1300: a card when a download finishes
+std::unique_ptr<Companion> makeCaptureCompanion(CompanionContext& context);   // 1400: snipping, and text read from the screen
 }

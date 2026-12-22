@@ -329,6 +329,14 @@ void downloadTools(Notch& n, const std::wstring& directory) {
     DeleteFileW((folder + L"\\report.pdf").c_str());
     RemoveDirectoryW(folder.c_str());
 }
+// Snipping opens Windows' own tool, so here each entry only says what it would do.
+void captureTools(Notch& n) {
+    n.open(L"Screenshot", nullptr);
+    n.open(L"Copy text from the screen", nullptr);
+    n.open(L"Copy text from a copied picture", nullptr);
+    expect(IsWindowVisible(n.notch) != FALSE, "the capture entries run without opening anything");
+    n.close();
+}
 }
 int main() {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
@@ -359,10 +367,11 @@ int main() {
             quickTools(n);
             clipboardTools(n, directory);
             downloadTools(n, directory);
+            captureTools(n);
             expect(!IsWindowVisible(window), "no other window is ever shown");
             DestroyWindow(window); pump(application, 50);
         }
-        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads).\n";
+        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads, capture).\n";
     } catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
     for (auto name : {L"prayer.ini", L"settings.ini", L"prayer-log.txt", L"shelf.txt", L"tasks.db", L"tasks.db-journal", L"tasks.db-wal", L"tasks.db-shm"}) DeleteFileW((directory + L"\\" + name).c_str());
     RemoveDirectoryW(directory.c_str());
