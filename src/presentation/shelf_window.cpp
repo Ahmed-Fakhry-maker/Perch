@@ -2,6 +2,7 @@
 #include "../domain/file_shelf.h"
 #include "theme.h"
 #include "tool_panel.h"
+#include "../platform/share.h"
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
@@ -18,7 +19,7 @@
 
 namespace dayapp {
 namespace {
-enum { Files = 1001, Open, Reveal, Remove, Clear, AddFiles };
+enum { Files = 1001, Open, Reveal, Remove, Clear, AddFiles, Share };
 // Network folders that are only unreachable for now stay on the shelf.
 bool missing(const std::wstring& path) {
     if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES) return false;
@@ -33,7 +34,7 @@ struct ItemList {
 
 struct ShelfWindow::Impl {
     HWND window = nullptr, intro = nullptr, list = nullptr, status = nullptr, hint = nullptr;
-    HWND openButton = nullptr, revealButton = nullptr, removeButton = nullptr, clearButton = nullptr, addButton = nullptr;
+    HWND openButton = nullptr, revealButton = nullptr, removeButton = nullptr, clearButton = nullptr, addButton = nullptr, shareButton = nullptr;
     HFONT normal = nullptr, smallFont = nullptr;
     HBRUSH canvas = nullptr;
     ui::Palette palette;
@@ -108,7 +109,7 @@ struct ShelfWindow::Impl {
         }
         auto button = [&](const wchar_t* text, int id) { return control(L"BUTTON", text, id, WS_TABSTOP | BS_OWNERDRAW); };
         openButton = button(L"Open", Open); revealButton = button(L"Show in folder", Reveal); removeButton = button(L"Remove", Remove);
-        addButton = button(L"Add files...", AddFiles); clearButton = button(L"Clear shelf", Clear);
+        addButton = button(L"Add files...", AddFiles); shareButton = button(L"Share", Share); clearButton = button(L"Clear shelf", Clear);
         status = control(L"STATIC", L"", 0);
         hint = control(L"STATIC", L"The shelf remembers where each file is and never copies or moves it. "
             L"Enter opens, Delete removes, Ctrl+A chooses every file.", 0);
@@ -127,7 +128,7 @@ struct ShelfWindow::Impl {
         int y = top + listHeight + 12, third = (content - 24) / 3;
         viewport.place(openButton, 24, y, third, 44); viewport.place(revealButton, 36 + third, y, third, 44); viewport.place(removeButton, 48 + 2 * third, y, third, 44);
         y += 54;
-        viewport.place(addButton, 24, y, (content - 12) / 2, 44); viewport.place(clearButton, 36 + (content - 12) / 2, y, (content - 12) / 2, 44);
+        viewport.place(addButton, 24, y, third, 44); viewport.place(shareButton, 36 + third, y, third, 44); viewport.place(clearButton, 48 + 2 * third, y, third, 44);
         y += 56;
         viewport.place(status, 24, y, content, 28);
         viewport.place(hint, 24, y + 36, content, hintHeight);
@@ -163,7 +164,7 @@ struct ShelfWindow::Impl {
     void update() {
         auto enable = [](HWND c, bool on) { if ((IsWindowEnabled(c) != FALSE) != on) EnableWindow(c, on); };
         bool any = ListView_GetSelectedCount(list) > 0;
-        for (HWND c : {openButton, revealButton, removeButton}) enable(c, any);
+        for (HWND c : {openButton, revealButton, removeButton, shareButton}) enable(c, any);
         enable(clearButton, !shelf.empty());
         std::wstring text = !problem.empty() ? problem : shelf.empty() ? L"Nothing on the shelf yet." :
             number(shelf.size()) + (shelf.size() == 1 ? L" file on the shelf." : L" files on the shelf.");
@@ -180,6 +181,12 @@ struct ShelfWindow::Impl {
             if (result <= 32) say(L"Windows could not open " + FileShelf::name(path) + L".");
         }
         if (files.size() != shelf.size()) { save(); fill(); }
+    }
+    // The Windows share window, as in File Explorer, for the chosen files.
+    void share() {
+        auto files = chosen();
+        for (const auto& path : files) if (missing(path)) { say(FileShelf::name(path) + L" is no longer there."); return; }
+        if (!files.empty() && !shareFiles(GetAncestor(window, GA_ROOT), files)) say(L"Windows has no way to share these files.");
     }
     void reveal() {
         auto files = chosen();
@@ -254,6 +261,7 @@ struct ShelfWindow::Impl {
         case Remove: remove(false); break;
         case Clear: remove(true); break;
         case AddFiles: addFromPicker(); break;
+        case Share: share(); break;
         }
     }
     void drawButton(const DRAWITEMSTRUCT& item) {

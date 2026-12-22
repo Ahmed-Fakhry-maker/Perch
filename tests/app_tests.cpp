@@ -103,6 +103,11 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
         expect(opened!=nullptr,"a tool opens inside the notch");
         expect(!IsWindowVisible(finder)&&IsWindowVisible(GetDlgItem(notch,3031)),"with a way back");checkFit(notch,"tool");
         expect(opened==GetFocus()||IsChild(opened,GetFocus()),"and the keyboard goes to it");
+        if(std::wstring(tool.second)==L"Perch.Shelf") {
+            HWND share=nullptr;
+            EnumChildWindows(opened,[](HWND c,LPARAM l)->BOOL{if(GetDlgCtrlID(c)==1007){*reinterpret_cast<HWND*>(l)=c;return FALSE;}return TRUE;},reinterpret_cast<LPARAM>(&share));
+            expect(share&&windowText(share)==L"Share"&&!IsWindowEnabled(share),"the shelf can share chosen files, once some are chosen");
+        }
         RECT inside{};GetClientRect(opened,&inside);SCROLLINFO bar{};bar.cbSize=sizeof(bar);bar.fMask=SIF_RANGE|SIF_PAGE;GetScrollInfo(opened,SB_VERT,&bar);
         int available=ui::monitorWorkArea(notch).bottom-ui::monitorWorkArea(notch).top;RECT outer{};GetWindowRect(notch,&outer);
         expect(static_cast<int>(bar.nPage)>bar.nMax||outer.bottom-outer.top>=available*8/10,"the notch fits around the whole tool");
