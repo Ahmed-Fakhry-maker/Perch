@@ -1,6 +1,7 @@
 #include "platform/windows_util.h"
 #include "platform/google_time.h"
 #include "platform/tray.h"
+#include "platform/taskbar.h"
 #include "infrastructure/sqlite_repository.h"
 #include "infrastructure/google_calendar_gateway.h"
 #include "presentation/window.h"
@@ -78,6 +79,8 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int) {
         try {return static_cast<int>(dayapp::runClockHelper());}
         catch(...) {return ERROR_GEN_FAILURE;}
     }
+    // The guard that puts the taskbar back if Perch stops while its dock hides the taskbar.
+    {unsigned long process=0;int state=0;if(dayapp::taskbarGuardArguments(GetCommandLineW(),process,state))return dayapp::runTaskbarGuard(process,state);}
     // Manifest provides DPI awareness; dynamic calls are unnecessary on older SDKs.
     INITCOMMONCONTROLSEX controls{sizeof(controls),ICC_LISTVIEW_CLASSES|ICC_STANDARD_CLASSES|ICC_DATE_CLASSES};InitCommonControlsEx(&controls);
     Gdiplus::GdiplusStartupInput startup;ULONG_PTR token=0;

@@ -14,5 +14,6 @@ std::unique_ptr<Companion> makeDownloadsCompanion(CompanionContext& context); //
 std::unique_ptr<Companion> makeCaptureCompanion(CompanionContext& context);   // 1400: snipping, and text read from the screen
 std::unique_ptr<Companion> makeWeatherCompanion(CompanionContext& context);  // 1500: weather for the prayer city (opt-in, online)
 std::unique_ptr<Companion> makeLyricsCompanion(CompanionContext& context);   // 1600: lyrics for the music that plays (opt-in, online)
+std::unique_ptr<Companion> makeDockCompanion(CompanionContext& context);     // 1800: the dock, and hiding the taskbar
 std::unique_ptr<Companion> makeBirdCompanion(CompanionContext& context);     // 1700: Perch's bird on the closed notch (last: it reacts to the others)
 }

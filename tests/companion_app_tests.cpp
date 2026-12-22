@@ -424,6 +424,38 @@ void birdTools(Notch& n, const std::wstring& directory) {
     expect(with > closedWidth(n.notch), "beside something else, the closed notch makes room for the bird, and takes it back"); // a minute may pass, never the bird's width
     n.open(L"Next prayer in the notch", nullptr); n.close(); pump(n.app, 1200);
 }
+HWND dockWindow() {
+    for (HWND w = FindWindowExW(nullptr, nullptr, L"Perch.Dock", nullptr); w; w = FindWindowExW(nullptr, w, L"Perch.Dock", nullptr))
+        if (GetWindowThreadProcessId(w, nullptr) == GetCurrentThreadId()) return w;
+    return nullptr;
+}
+void dockTools(Notch& n, const std::wstring& directory) {
+    HWND settings = n.open(L"Dock", L"Perch.DockSettings");
+    checkFit(settings, "dock, off");
+    expect(!dockWindow() && !IsWindowEnabled(GetDlgItem(settings, 1812)), "no dock until it is turned on, and the taskbar only hides with it");
+    press(settings, 1811);
+    pump(n.app, 700);
+    HWND dock = dockWindow();
+    expect(dock && IsWindowVisible(dock) && extra(directory, L"Dock") == L"1", "the dock shows, and that is remembered");
+    expect(windowText(dock) == L"Dock: Stand-in notes, Stand-in browser (2 windows)", "each program once, without helper windows and dialogs");
+    RECT place{}; GetWindowRect(dock, &place);
+    MONITORINFO screen{}; screen.cbSize = sizeof(screen); GetMonitorInfoW(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &screen);
+    long middle = (place.left + place.right) / 2 - (screen.rcWork.left + screen.rcWork.right) / 2;
+    expect(place.bottom <= screen.rcWork.bottom && place.bottom >= screen.rcWork.bottom - 40 && middle >= -2 && middle <= 2, "at the bottom of the screen, in the middle");
+    snapshot(dock, L"dock");
+    checkFit(settings, "dock");
+    press(settings, 1812);
+    expect(extra(directory, L"DockTaskbar") == L"1" && extra(directory, L"TaskbarRestore") == L"3" && hasText(settings, L"The taskbar is hidden."), "the taskbar hides, and what to put back is kept");
+    pump(n.app, 100); // so the picture shows the box ticked
+    snapshot(n.notch, L"dock-settings");
+    n.open(L"Hide the taskbar", nullptr);
+    expect(extra(directory, L"DockTaskbar") == L"0" && extra(directory, L"TaskbarRestore") == L"0", "the taskbar comes back from the list in one step");
+    n.open(L"Hide the taskbar", nullptr);
+    expect(extra(directory, L"TaskbarRestore") == L"3", "and hides again");
+    n.open(L"Show the dock", nullptr);
+    expect(!IsWindowVisible(dock) && extra(directory, L"Dock") == L"0" && extra(directory, L"TaskbarRestore") == L"0", "turning the dock off brings the taskbar back");
+    n.close();
+}
 int main() {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
     Gdiplus::GdiplusStartupInput input; ULONG_PTR token = 0; Gdiplus::GdiplusStartup(&token, &input, nullptr);
@@ -458,10 +490,11 @@ int main() {
             weatherTools(n, directory);
             lyricsTools(n, directory);
             birdTools(n, directory);
+            dockTools(n, directory);
             expect(!IsWindowVisible(window), "no other window is ever shown");
             DestroyWindow(window); pump(application, 50);
         }
-        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads, capture, weather, lyrics, bird).\n";
+        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads, capture, weather, lyrics, bird, dock).\n";
     } catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
     for (auto name : {L"prayer.ini", L"settings.ini", L"prayer-log.txt", L"shelf.txt", L"tasks.db", L"tasks.db-journal", L"tasks.db-wal", L"tasks.db-shm"}) DeleteFileW((directory + L"\\" + name).c_str());
     RemoveDirectoryW(directory.c_str());

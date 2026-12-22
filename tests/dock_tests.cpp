@@ -1,0 +1,97 @@
+// The dock's choices: which windows count, how programs are grouped and kept, when it steps aside,
+// and how the taskbar guard is started. Stand-in windows only; the real taskbar is never touched.
+#include "../src/domain/dock_model.h"
+#include "../src/platform/taskbar.h"
+#include "../src/platform/window_list.h"
+#include <iostream>
+
+using namespace dayapp;
+namespace {
+int checks = 0;
+void expect(bool ok, const char* message) { ++checks; if (!ok) throw std::runtime_error(message); }
+WindowFacts window(std::uintptr_t id, const wchar_t* title, const wchar_t* path) {
+    WindowFacts w; w.id = id; w.title = title; w.path = path; w.visible = true; return w;
+}
+std::wstring none(const std::wstring&) { return L""; }
+void rules() {
+    auto w = window(1, L"Plan", L"C:\\Apps\\notes.exe");
+    expect(onDock(w), "A visible, titled program window is on the dock");
+    auto hidden = w; hidden.visible = false;
+    auto cloaked = w; cloaked.cloaked = true;
+    auto untitled = w; untitled.title.clear();
+    auto tool = w; tool.toolWindow = true;
+    auto owned = w; owned.owned = true;
+    auto own = w; own.ownProcess = true;
+    expect(!onDock(hidden) && !onDock(cloaked) && !onDock(untitled) && !onDock(tool) && !onDock(owned) && !onDock(own), "Hidden, cloaked, untitled, tool, owned and Perch's own windows are not");
+    auto asks = tool; asks.appWindow = true;
+    auto ownedAsks = owned; ownedAsks.appWindow = true;
+    expect(onDock(asks) && onDock(ownedAsks), "unless the window asks to be on the taskbar");
+    expect(programName(L"C:\\Windows\\notepad.exe") == L"Notepad" && programName(L"D:/tools/my.app.exe") == L"My.app" && programName(L"x") == L"X", "Names from files");
+    expect(dockKey(L"C:/Apps/Notes.EXE") == dockKey(L"c:\\apps\\notes.exe"), "One program, however its path is written");
+}
+void grouping() {
+    DockModel dock;
+    std::vector<WindowFacts> open = {window(1, L"A", L"C:\\notes.exe"), window(2, L"B", L"C:\\web.exe"), window(3, L"C", L"C:\\NOTES.exe")};
+    dock.update(open, none);
+    expect(dock.items().size() == 2 && dock.items()[0].name == L"Notes" && dock.items()[0].windows.size() == 2 && dock.items()[1].windows.size() == 1, "Windows of one program share its place");
+    dock.pin(L"C:\\mail.exe"); dock.pin(L"C:\\WEB.exe"); dock.pin(L"c:/mail.exe");
+    expect(dock.pinned().size() == 2, "A program is kept once");
+    dock.update(open, [](const std::wstring& path) { return path == L"C:\\mail.exe" ? std::wstring(L"Mail") : std::wstring(); });
+    expect(dock.items().size() == 3 && dock.items()[0].name == L"Mail" && !dock.items()[0].running() && dock.items()[1].key == dockKey(L"C:\\web.exe") && dock.items()[1].running(),
+           "Kept programs come first, in the order kept, running or not");
+    expect(dock.items()[2].name == L"Notes" && dock.items()[2].pinned == false, "then the others");
+    std::vector<WindowFacts> later = {window(4, L"D", L"C:\\paint.exe"), window(2, L"B", L"C:\\web.exe"), window(1, L"A", L"C:\\notes.exe")};
+    dock.update(later, none);
+    expect(dock.items().size() == 4 && dock.items()[2].name == L"Notes" && dock.items()[3].name == L"Paint", "Open programs keep their places as windows change order");
+    dock.unpin(L"c:\\MAIL.EXE");
+    dock.update(later, none);
+    expect(dock.items().size() == 3 && dock.items()[0].key == dockKey(L"c:\\web.exe"), "A program no longer kept leaves when it is not open");
+    DockModel again; again.load(dock.saved());
+    expect(again.pinned() == dock.pinned() && again.saved() == L"C:\\WEB.exe", "Kept programs are saved and read back");
+    again.load(L"||C:\\a.exe||C:\\A.EXE|C:\\b.exe|");
+    expect(again.pinned().size() == 2, "Empty and repeated entries are skipped");
+    std::vector<WindowFacts> many;
+    for (int i = 0; i < 30; ++i) many.push_back(window(100 + i, L"W", (L"C:\\app" + std::to_wstring(i) + L".exe").c_str()));
+    DockModel full; full.update(many, none);
+    expect(full.items().size() == DockModel::most, "At most sixteen programs");
+}
+void stepping() {
+    Box dock{700, 1000, 1220, 1060};
+    expect(overlaps(Box{0, 0, 1920, 1040}, dock) && !overlaps(Box{0, 0, 1920, 1000}, dock) && !overlaps(Box{0, 0, 600, 1080}, dock), "A window steps on the dock only where they meet");
+    expect(covers(Box{0, 0, 1920, 1080}, Box{0, 0, 1920, 1080}) && covers(Box{-8, -8, 1928, 1088}, Box{0, 0, 1920, 1080}) && !covers(Box{0, 0, 1920, 1040}, Box{0, 0, 1920, 1080}), "Full screen");
+}
+void guard() {
+    unsigned long process = 0; int state = -1;
+    expect(taskbarGuardArguments(L"\"C:\\Perch\\Perch.exe\" --taskbar-guard 4242 3", process, state) && process == 4242 && state == 3, "The guard knows whom to wait for and what to put back");
+    expect(!taskbarGuardArguments(L"Perch.exe --taskbar-guard", process, state) && !taskbarGuardArguments(L"Perch.exe --taskbar-guard 0 3", process, state) &&
+           !taskbarGuardArguments(L"Perch.exe --taskbar-guard 12 -1", process, state) && !taskbarGuardArguments(L"Perch.exe --taskbar-guard 12 3 more", process, state) &&
+           !taskbarGuardArguments(L"Perch.exe --background", process, state), "and refuses anything else");
+    auto taskbar = makeTaskbarControl(false);
+    expect(taskbar->state() >= 0 && !taskbar->hidden() && taskbar->hide(taskbar->state()) && taskbar->hidden(), "The stand-in taskbar hides");
+    expect(taskbar->restore(2) && !taskbar->hidden(), "and comes back");
+}
+void standIn() {
+    auto list = makeWindowList(false);
+    expect(!list->real(), "Tests use made-up windows");
+    DockModel dock; dock.update(list->windows(), [&](const std::wstring& path) { return list->name(path); });
+    expect(dock.items().size() == 2 && dock.items()[0].name == L"Stand-in notes" && dock.items()[1].windows.size() == 2, "Two made-up programs, without their helper and dialog windows");
+    list->activate(3);
+    expect(list->foreground() == 3, "Switching");
+    list->minimize(3);
+    expect(list->foreground() == 0, "Minimizing");
+    list->close(3);
+    dock.update(list->windows(), [&](const std::wstring& path) { return list->name(path); });
+    expect(dock.items()[1].windows.size() == 1, "Closing");
+    expect(list->launch(L"C:\\Stand-in\\notes.exe") && list->windows().size() == 5, "Opening another window");
+}
+}
+int main() {
+    try {
+        rules(); grouping(); stepping(); guard(); standIn();
+        std::cout << "PASS: " << checks << " dock checks (window rules, kept programs, stepping aside, taskbar guard; stand-in windows and taskbar only).\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "FAIL after " << checks << ": " << error.what() << "\n";
+        return 1;
+    }
+}
