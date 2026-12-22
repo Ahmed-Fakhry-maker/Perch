@@ -269,6 +269,66 @@ void quickTools(Notch& n) {
     expect(SendMessageW(GetDlgItem(quick, 1301), TBM_GETPOS, 0, 0) == 60, "Dimmer screen takes the built-in display from 70% to 60%");
     n.close();
 }
+// The hidden window that hears about copies, of this test only.
+HWND companionWindow() {
+    for (HWND w = FindWindowExW(nullptr, nullptr, L"Perch.Companion", nullptr); w; w = FindWindowExW(nullptr, w, L"Perch.Companion", nullptr))
+        if (GetWindowThreadProcessId(w, nullptr) == GetCurrentThreadId()) return w;
+    return nullptr;
+}
+void clipboardTools(Notch& n, const std::wstring& directory) {
+    HWND clip = n.open(L"Clipboard history", L"Perch.Clipboard");
+    checkFit(clip, "clipboard history, off");
+    expect(hasText(clip, L"Turn this on"), "it keeps nothing until turned on");
+    HWND copies = companionWindow();
+    expect(copies != nullptr, "the companion window is there");
+    SendMessageW(copies, WM_CLIPBOARDUPDATE, 0, 0);
+    expect(hasText(clip, L"Turn this on"), "a copy while it is off is not kept");
+    press(clip, 1401);
+    expect(extra(directory, L"ClipboardHistory") == L"1", "turned on and remembered");
+    for (int i = 0; i < 4; ++i) SendMessageW(copies, WM_CLIPBOARDUPDATE, 0, 0); // one, two, a private one, one again
+    pump(n.app, 50);
+    expect(windowText(GetDlgItem(clip, 1410)).find(L"Stand-in copy one, Just now") == 0, "the newest copy is first");
+    expect(windowText(GetDlgItem(clip, 1411)).find(L"Stand-in copy two, over two lines") == 0, "on one line");
+    expect(!IsWindowVisible(GetDlgItem(clip, 1412)), "private text and repeats are not added");
+    checkFit(clip, "clipboard history");
+    snapshot(n.notch, L"clipboard");
+    click(clip, 1411);
+    expect(windowText(GetDlgItem(clip, 1410)).find(L"Stand-in copy two") == 0 && hasText(clip, L"Copied."), "copying an entry again brings it to the top");
+    click(clip, 1431);
+    expect(windowText(GetDlgItem(clip, 1431)) == L"Unpin", "pinned");
+    SetWindowTextW(GetDlgItem(clip, 1402), L"TWO lines");
+    expect(IsWindowVisible(GetDlgItem(clip, 1410)) && !IsWindowVisible(GetDlgItem(clip, 1411)), "search narrows the list");
+    SetWindowTextW(GetDlgItem(clip, 1402), L"");
+    click(clip, 1403);
+    expect(windowText(GetDlgItem(clip, 1410)).find(L"Stand-in copy one") == 0 && !IsWindowVisible(GetDlgItem(clip, 1411)), "clearing keeps pinned text");
+    press(clip, 1401);
+    expect(extra(directory, L"ClipboardHistory") == L"0" && hasText(clip, L"Turn this on"), "turning it off forgets everything");
+    n.close();
+}
+// The card that mentions text, among any others still showing.
+HWND cardWith(const std::wstring& text) {
+    for (HWND w = FindWindowExW(nullptr, nullptr, L"Perch.Card", nullptr); w; w = FindWindowExW(nullptr, w, L"Perch.Card", nullptr))
+        if (GetWindowThreadProcessId(w, nullptr) == GetCurrentThreadId() && IsWindowVisible(w) && windowText(w).find(text) != std::wstring::npos) return w;
+    return nullptr;
+}
+void downloadTools(Notch& n, const std::wstring& directory) {
+    auto folder = directory + L"\\Downloads";
+    CreateDirectoryW(folder.c_str(), nullptr);
+    n.open(L"Download notices", nullptr);
+    expect(extra(directory, L"DownloadNotices") == L"1", "download notices turn on");
+    writeTextFile(folder + L"\\report.pdf", L"stand-in download");
+    pump(n.app, 3800); // checked each second; a new file waits two seconds to settle
+    HWND card = cardWith(L"report.pdf");
+    snapshot(card, L"download-card");
+    expect(card != nullptr, "a card says when a download finishes");
+    click(card, 2102); pump(n.app, 320); // Keep on shelf
+    expect(readTextFile(directory + L"\\shelf.txt").find(L"report.pdf") != std::wstring::npos, "and puts it on the file shelf");
+    n.open(L"Download notices", nullptr);
+    expect(extra(directory, L"DownloadNotices") == L"0", "and off");
+    n.close();
+    DeleteFileW((folder + L"\\report.pdf").c_str());
+    RemoveDirectoryW(folder.c_str());
+}
 }
 int main() {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
@@ -297,12 +357,14 @@ int main() {
             systemTools(n, directory);
             soundTools(n, directory);
             quickTools(n);
+            clipboardTools(n, directory);
+            downloadTools(n, directory);
             expect(!IsWindowVisible(window), "no other window is ever shown");
             DestroyWindow(window); pump(application, 50);
         }
-        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless).\n";
+        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads).\n";
     } catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
-    for (auto name : {L"prayer.ini", L"settings.ini", L"prayer-log.txt", L"tasks.db", L"tasks.db-journal", L"tasks.db-wal", L"tasks.db-shm"}) DeleteFileW((directory + L"\\" + name).c_str());
+    for (auto name : {L"prayer.ini", L"settings.ini", L"prayer-log.txt", L"shelf.txt", L"tasks.db", L"tasks.db-journal", L"tasks.db-wal", L"tasks.db-shm"}) DeleteFileW((directory + L"\\" + name).c_str());
     RemoveDirectoryW(directory.c_str());
     Gdiplus::GdiplusShutdown(token); return result;
 }

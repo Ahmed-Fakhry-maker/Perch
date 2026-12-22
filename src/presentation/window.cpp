@@ -482,6 +482,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     void extrasNotice(const std::wstring& text,bool error) override {notice(text,error);}
     CardStack& extrasCards() override {return cards;}
     void extrasChanged() override {notch.refresh();}
+    void extrasShelve(const std::vector<std::wstring>& paths) override {notchShelve(paths);}
     void notchMedia(MediaCommand command) override {
         if(!options.readMedia)return;
         media.send(command);mediaClock.keep(GetTickCount64());

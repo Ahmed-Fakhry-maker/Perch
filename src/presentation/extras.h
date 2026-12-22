@@ -15,6 +15,7 @@ struct ExtrasHost {
     virtual void extrasNotice(const std::wstring& text, bool error) = 0; // in the notch while open, otherwise on a card
     virtual CardStack& extrasCards() = 0;
     virtual void extrasChanged() = 0;                                  // the notch has something new to show
+    virtual void extrasShelve(const std::vector<std::wstring>& paths) = 0; // puts files on the file shelf
 };
 struct ExtrasOptions {
     // Tests never change volume, brightness, radios or the taskbar, keep the PC awake, read the
