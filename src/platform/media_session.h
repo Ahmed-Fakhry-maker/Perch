@@ -12,7 +12,7 @@ public:
     MediaSession();
     ~MediaSession();
     void request();             // asks for a newer sample without waiting for it
-    void toggle();              // plays or pauses what the latest sample describes
+    void send(MediaCommand command); // to the app the latest sample describes
     MediaSample latest() const;
 };
 }

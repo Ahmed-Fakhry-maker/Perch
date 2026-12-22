@@ -8,6 +8,8 @@
 #include <shellapi.h>
 #include <windowsx.h>
 #include <imm.h>
+#include <ole2.h>
+#include <dwmapi.h>
 
 namespace dayapp {
 namespace {
@@ -17,12 +19,13 @@ enum class View { Closed, Tasks, Setup, Focus, Capture, Features, Tool };
 enum Id { Main=3001, MiniAdd, Close, ShowTasks, NewFocus, Entry, EntryAdd, More, Undo,
           When, Important, Remind, AssistA, AssistB, AssistC, Keep, Add, Existing, Anyway,
           Primary, Secondary, End, MinutesA, MinutesB, MinutesC, AllFeatures, ListPick, PageUp, PageDown, Find, Back, Pin, Details, Quit,
+          MediaInfo, MediaPrevious, MediaToggle, MediaNext,
           Check=3050, Title=3060, Star=3070, Activity=3080, Tile=3100, Result=3120 };
 enum Timer { Feedback=2, RowDone, Parse, Notice, Pointer };
 constexpr double seeThroughOpacity=.15;
 constexpr int maxRows=8,shortRows=3,maxActivities=3,entryWidth=352,openWidth=388,toolTop=52;
 constexpr int mediaTitleWidth=180;
-constexpr int tileColumns=4,maxTiles=12,tileWidth=82,tileHeight=74,maxResults=5,resultHeight=48;
+constexpr int tileColumns=4,maxTiles=16,tileWidth=82,tileHeight=74,maxResults=5,resultHeight=48;
 struct ListName { Filter filter; const wchar_t* name; const wchar_t* heading; };
 const ListName listNames[]={{Filter::All,L"All tasks",L"Perch"},{Filter::Today,L"Today & overdue",L"Today"},{Filter::Upcoming,L"Upcoming",L"Upcoming"},
     {Filter::Important,L"Important",L"Important"},{Filter::Completed,L"Completed",L"Completed"}};
@@ -148,6 +151,12 @@ struct NotchWindow::Impl {
     bool finding=false;
     TaskId justCompleted=0;
     std::vector<NotchView> activities;
+    // What another app plays, with its own row of controls in the open task view.
+    bool media=false,mediaPlaying=false,canPrevious=false,canNext=false;
+    NotchView mediaView;
+    // Files dragged over the notch.
+    bool dropHover=false;
+    IDropTarget* dropTarget=nullptr;
     std::wstring message;
     bool messageIsError=false;
     // Quick capture
@@ -165,6 +174,8 @@ struct NotchWindow::Impl {
     explicit Impl(NotchHost& owner):host(owner){shell.update();}
     ~Impl() {
         ui::Motion::shared().stop(this);releaseSurface();
+        for(HWND part:{content,backdrop})if(part&&dropTarget)RevokeDragDrop(part);
+        if(dropTarget)dropTarget->Release();
         if(content){SetWindowLongPtrW(content,GWLP_USERDATA,0);DestroyWindow(content);}
         if(backdrop){SetWindowLongPtrW(backdrop,GWLP_USERDATA,0);DestroyWindow(backdrop);}
         destroyFonts();
@@ -250,6 +261,7 @@ struct NotchWindow::Impl {
             SetWindowSubclass(minutes[i],entryProcedure,1,reinterpret_cast<DWORD_PTR>(this));
         }
         button(Back,L"Back");button(Pin,L"Keep open");button(Details,L"Details");button(Quit,L"Exit Perch");button(Primary,L"");button(Secondary,L"");button(More,L"Show more");button(PageUp,L"Previous tasks");button(PageDown,L"More tasks");button(End,L"End session");button(Undo,L"Undo");
+        button(MediaInfo,L"");button(MediaPrevious,L"Previous track");button(MediaToggle,L"Pause");button(MediaNext,L"Next track");
         tooltip=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,WS_POPUP|TTS_NOPREFIX|TTS_ALWAYSTIP,0,0,0,0,content,nullptr,nullptr,nullptr);
         SendMessageW(tooltip,TTM_SETMAXTIPWIDTH,0,360);
         for(int i=0;i<maxRows;++i) {
@@ -259,7 +271,8 @@ struct NotchWindow::Impl {
         }
         // Buttons that show only a symbol say their name on hover.
         const std::pair<int,const wchar_t*> symbols[]={{AllFeatures,L"All features (Ctrl+K)"},{NewFocus,L"Start a focus session"},{ShowTasks,L"Tasks"},{Quit,L"Exit Perch"},
-            {Main,L"Open tasks. Press Ctrl to reach what's underneath"},{MiniAdd,L"Add a task"},{Back,L"Back (Esc)"},{Pin,L"Keep open while you use other apps"},{EntryAdd,L"Add the task. With nothing typed, start a task with every detail"},{PageUp,L"Previous tasks"},{PageDown,L"More tasks"}};
+            {Main,L"Open tasks. Press Ctrl to reach what's underneath"},{MiniAdd,L"Add a task"},{Back,L"Back (Esc)"},{Pin,L"Keep open while you use other apps"},{EntryAdd,L"Add the task. With nothing typed, start a task with every detail"},{PageUp,L"Previous tasks"},{PageDown,L"More tasks"},
+            {MediaPrevious,L"Previous"},{MediaToggle,L"Play or pause"},{MediaNext,L"Next"}};
         for(auto& symbol:symbols) {
             TOOLINFOW tool{};tool.cbSize=sizeof(tool);tool.uFlags=TTF_IDISHWND|TTF_SUBCLASS;tool.hwnd=content;
             tool.uId=reinterpret_cast<UINT_PTR>(item(symbol.first));tool.lpszText=const_cast<wchar_t*>(symbol.second);
@@ -284,6 +297,65 @@ struct NotchWindow::Impl {
         SetLayeredWindowAttributes(content,0,255,LWA_ALPHA);
         dpi=ui::windowDpi(content);
         controls();
+        // Dropping needs OLE on this thread. Without it the notch works the same, minus the drop.
+        dropTarget=new DropTarget(*this);
+        for(HWND part:{backdrop,content})RegisterDragDrop(part,dropTarget);
+    }
+    // Files dragged from Explorer or another app. The notch keeps their paths on the shelf.
+    struct DropTarget : IDropTarget {
+        Impl& self;
+        LONG references=1;
+        bool files=false;
+        explicit DropTarget(Impl& owner):self(owner){}
+        virtual ~DropTarget()=default;
+        HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) override {
+            if(!out)return E_POINTER;
+            if(id==IID_IUnknown||id==IID_IDropTarget){*out=static_cast<IDropTarget*>(this);AddRef();return S_OK;}
+            *out=nullptr;return E_NOINTERFACE;
+        }
+        ULONG STDMETHODCALLTYPE AddRef() override {return static_cast<ULONG>(InterlockedIncrement(&references));}
+        ULONG STDMETHODCALLTYPE Release() override {LONG left=InterlockedDecrement(&references);if(!left)delete this;return static_cast<ULONG>(left);}
+        // Explorer leaves the file where it is when the target asks for a copy. The shelf copies nothing.
+        static DWORD effect(DWORD allowed) {return allowed&DROPEFFECT_COPY?DROPEFFECT_COPY:allowed&DROPEFFECT_LINK?DROPEFFECT_LINK:DROPEFFECT_NONE;}
+        static FORMATETC format() {FORMATETC f{};f.cfFormat=CF_HDROP;f.dwAspect=DVASPECT_CONTENT;f.lindex=-1;f.tymed=TYMED_HGLOBAL;return f;}
+        HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* data,DWORD,POINTL,DWORD* chosen) override {
+            auto wanted=format();files=data&&data->QueryGetData(&wanted)==S_OK;
+            *chosen=files?effect(*chosen):DROPEFFECT_NONE;
+            if(files)self.hover(true);
+            return S_OK;
+        }
+        HRESULT STDMETHODCALLTYPE DragOver(DWORD,POINTL,DWORD* chosen) override {*chosen=files?effect(*chosen):DROPEFFECT_NONE;return S_OK;}
+        HRESULT STDMETHODCALLTYPE DragLeave() override {if(files)self.hover(false);files=false;return S_OK;}
+        HRESULT STDMETHODCALLTYPE Drop(IDataObject* data,DWORD,POINTL,DWORD* chosen) override {
+            std::vector<std::wstring> paths;
+            auto wanted=format();STGMEDIUM medium{};
+            if(files&&data&&SUCCEEDED(data->GetData(&wanted,&medium))) {
+                auto drop=static_cast<HDROP>(medium.hGlobal);
+                UINT count=DragQueryFileW(drop,0xFFFFFFFF,nullptr,0);
+                for(UINT i=0;i<count&&i<200;++i) {
+                    UINT length=DragQueryFileW(drop,i,nullptr,0);
+                    std::wstring path(length+1,L'\0');
+                    if(length&&DragQueryFileW(drop,i,&path[0],length+1)){path.resize(length);paths.push_back(path);}
+                }
+                ReleaseStgMedium(&medium);
+            }
+            *chosen=paths.empty()?DROPEFFECT_NONE:effect(*chosen);
+            bool had=files;files=false;
+            if(had)self.hover(false);
+            if(!paths.empty())self.dropped(paths);
+            return S_OK;
+        }
+    };
+    void hover(bool on) {
+        try {
+            if(dropHover==on)return;
+            dropHover=on;
+            if(view==View::Closed){loadActivity();tickClosed();}
+        } catch(const std::exception& error){try {fail(error);}catch(...){}}
+    }
+    void dropped(const std::vector<std::wstring>& paths) {
+        try {host.notchShelve(paths);}
+        catch(const std::exception& error){try {fail(error);}catch(...){}}
     }
     // Position -----------------------------------------------------------------------------
     void anchor(HWND reference=nullptr) {
@@ -432,11 +504,15 @@ struct NotchWindow::Impl {
         value.label=room()<30?L"":shortened(value.label,labelFont,std::min(mediaTitleWidth,room()));
         return value;
     }
-    NotchView compactFitted() const {return fitted(compact,normal,strong,openWidth);}
+    // While something plays, the closed notch carries its buttons, so no click is needed to open it first.
+    bool compactControls() const {return media&&isMedia(compact.activity);}
+    static constexpr int mediaButton=34;
+    int controlsWidth() const {return compactControls()?3*mediaButton+4:0;}
+    NotchView compactFitted() const {return fitted(compact,normal,strong,openWidth-controlsWidth());}
     int compactWidth() const {
         auto compact=compactFitted();
         int text=textWidth(compact.label,normal)+(compact.value.empty()?0:textWidth(steadyDigits(compact.value),strong)+8);
-        return std::max(compact.activity==NotchActivity::Idle?160:200,16+20+10+text+14+50);
+        return std::max(compact.activity==NotchActivity::Idle?160:200,16+20+10+text+14+50)+controlsWidth();
     }
     int compactHeight() const {return compact.activity==NotchActivity::Idle?42:44;}
     struct Chips { int rows=0; std::vector<std::pair<int,RECT>> items; };
@@ -494,18 +570,21 @@ struct NotchWindow::Impl {
     }
     int messageHeight() const {return line().empty()?0:28;}
     int pageRows() const { // rows that fit on this screen
-        int limit=host.notchExpanded()?maxRows:shortRows,fixed=114+54+messageHeight()+(activities.empty()?0:44);
+        int limit=host.notchExpanded()?maxRows:shortRows,fixed=114+54+messageHeight()+stripHeight();
         while(limit>1&&fixed+limit*52>availableHeight())--limit;
         return limit;
     }
     int visibleRows() const {return std::min(pageRows(),static_cast<int>(rows.size()));}
+    // The timers under the entry, then what's playing.
+    int stripHeight() const {return (activities.empty()?0:44)+(media?44:0);}
+    int tileRows() const {return std::max<int>(1,(static_cast<int>(tiles().size())+tileColumns-1)/tileColumns);}
     int viewHeight() const {
         switch(view) {
-        case View::Tasks:return 114+messageHeight()+(activities.empty()?0:44)+std::max(1,visibleRows())*52+54;
+        case View::Tasks:return 114+messageHeight()+stripHeight()+std::max(1,visibleRows())*52+54;
         case View::Capture:{auto c=chips();return 262+44*std::max(0,c.rows)+messageHeight();}
         case View::Focus:case View::Setup:return 306+messageHeight();
         case View::Tool:return toolTop+messageHeight()+toolHeight+12;
-        case View::Features:return 120+messageHeight()+(maxTiles/tileColumns)*(tileHeight+8)+10;
+        case View::Features:return 120+messageHeight()+tileRows()*(tileHeight+8)+10;
         default:return compactHeight();
         }
     }
@@ -565,7 +644,14 @@ struct NotchWindow::Impl {
         bool entryView=view==View::Tasks||view==View::Capture;
         switch(view) {
         case View::Closed: {
-            put(Main,4,0,contentWidth-54,targetHeight-4);put(MiniAdd,contentWidth-48,0,44,targetHeight-4);
+            int right=contentWidth-54-controlsWidth();
+            put(Main,4,0,right,targetHeight-4);put(MiniAdd,contentWidth-48,0,44,targetHeight-4);
+            if(compactControls()) {
+                int x=4+right+2;
+                put(MediaPrevious,x,0,mediaButton,targetHeight-4);put(MediaToggle,x+mediaButton,0,mediaButton,targetHeight-4);put(MediaNext,x+2*mediaButton,0,mediaButton,targetHeight-4);
+                setText(MediaToggle,mediaPlaying?L"Pause":L"Play");
+                EnableWindow(item(MediaPrevious),canPrevious);EnableWindow(item(MediaNext),canNext);
+            }
             std::wstring name=compact.label;
             if(compact.activity==NotchActivity::Power)name+=L" scheduled";
             setText(Main,name+L", open");
@@ -604,8 +690,16 @@ struct NotchWindow::Impl {
                     int count=static_cast<int>(activities.size()),w=(entryWidth-8*(count-1))/count;
                     for(int i=0;i<count;++i) {
                         put(Activity+i,18+i*(w+8),y,w,36);
-                        setText(Activity+i,(activities[i].activity==NotchActivity::MediaPaused?L"Play ":isMedia(activities[i].activity)?L"Pause ":L"Open ")+activities[i].label);
+                        setText(Activity+i,L"Open "+activities[i].label);
                     }
+                    y+=44;
+                }
+                if(media) {
+                    int buttons=3*40;
+                    put(MediaInfo,18,y,entryWidth-buttons-4,36);setText(MediaInfo,(mediaPlaying?L"Playing: ":L"Paused: ")+mediaView.label);
+                    put(MediaPrevious,18+entryWidth-buttons,y,38,36);put(MediaToggle,18+entryWidth-buttons+40,y,38,36);put(MediaNext,18+entryWidth-buttons+80,y,38,36);
+                    setText(MediaToggle,mediaPlaying?L"Pause":L"Play");
+                    EnableWindow(item(MediaPrevious),canPrevious);EnableWindow(item(MediaNext),canNext);
                     y+=44;
                 }
                 int count=visibleRows();
@@ -830,8 +924,10 @@ struct NotchWindow::Impl {
         if(snapshot.focus!=FocusPhase::Idle)next.push_back(describeActivity(snapshot.focus==FocusPhase::Focus?NotchActivity::Focus:snapshot.focus==FocusPhase::Break?NotchActivity::Break:NotchActivity::FocusPrompt,snapshot));
         if(snapshot.stopwatch)next.push_back(describeActivity(NotchActivity::Stopwatch,snapshot));
         if(snapshot.power&&!powerUrgent)next.push_back(describeActivity(NotchActivity::Power,snapshot));
-        if(snapshot.media&&next.size()<maxActivities)next.push_back(describeActivity(mediaActivity(snapshot),snapshot));
         activities=std::move(next);
+        media=snapshot.media;mediaPlaying=snapshot.mediaPlaying;canPrevious=snapshot.mediaCanPrevious;canNext=snapshot.mediaCanNext;
+        mediaView=media?describeActivity(mediaActivity(snapshot),snapshot):NotchView();
+        if(dropHover&&view==View::Closed)compact=describeActivity(NotchActivity::Drop,snapshot);
     }
     void show(View next,bool animate=true) {
         view=next;
@@ -988,7 +1084,7 @@ struct NotchWindow::Impl {
         auto activity=compact.activity;
         switch(activity) {
         case NotchActivity::Focus:case NotchActivity::Break:case NotchActivity::FocusPrompt:openFocus();break;
-        case NotchActivity::Stopwatch:case NotchActivity::Power:case NotchActivity::Prayer:case NotchActivity::Due:host.notchOpenActivity(activity);break;
+        case NotchActivity::Stopwatch:case NotchActivity::Power:case NotchActivity::Prayer:case NotchActivity::Due:case NotchActivity::Shelved:host.notchOpenActivity(activity);break;
         default:openTasks(false);
         }
     }
@@ -1040,6 +1136,10 @@ struct NotchWindow::Impl {
         }
         switch(id) {
         case Main:openCompact();break;
+        case MediaInfo:case MediaToggle:case MediaPrevious:case MediaNext:
+            host.notchMedia(id==MediaPrevious?MediaCommand::Previous:id==MediaNext?MediaCommand::Next:MediaCommand::Toggle);
+            SetTimer(content,Feedback,450,nullptr); // the app answers in a moment; show it without waiting a second
+            break;
         case AllFeatures:openFeatures();break;
         case ListPick:listMenu();break;
         case PageUp:turnPage(-1);break;case PageDown:turnPage(1);break;
@@ -1146,7 +1246,7 @@ struct NotchWindow::Impl {
             if(finding&&!resultRows())text(dc,L"Nothing matches. Try another word.",20,offset+128,entryWidth-4,60,normal,shell.silver,DT_CENTER);
         }
         if(view==View::Tasks) {
-            int y=114+offset+(activities.empty()?0:44),count=visibleRows();
+            int y=114+offset+stripHeight(),count=visibleRows();
             if(!count) {
                 text(dc,!counts.all?L"Add your first task":filter==Filter::Completed?L"Nothing completed yet":filter==Filter::All?L"You're all caught up":L"Nothing here right now",20,y,entryWidth-4,52,normal,shell.silver,DT_CENTER);count=1;
             }
@@ -1216,6 +1316,7 @@ struct NotchWindow::Impl {
         case NotchActivity::Audio:ui::icon(dc,ui::Icon::Note,ix,iy,s,tint);break;
         case NotchActivity::Video:ui::icon(dc,ui::Icon::Video,ix,iy,s,tint);break;
         case NotchActivity::MediaPaused:ui::icon(dc,ui::Icon::Pause,ix,iy,s,tint);break;
+        case NotchActivity::Shelved:case NotchActivity::Drop:ui::icon(dc,ui::Icon::Shelf,ix,iy,s,tint);break;
         default:clockIcon(dc,ix,iy,s,tint);
         }
         int tx=x+size+10,lw=textWidth(value.label,labelFont);
@@ -1298,6 +1399,15 @@ struct NotchWindow::Impl {
                 if(tw)text(dc,tail,w-tw-10,0,tw,h,smallFont,shell.silver,DT_RIGHT);
             }
         } else switch(id) {
+        case MediaInfo: {
+            ui::rounded(dc,r,static_cast<float>(px(11)),ui::blend(shell.slate,shell.mist,.1*heat),shell.slate,shell.highContrast);
+            auto value=fitted(mediaView,smallFont,strong,w-16);
+            drawActivity(dc,value,10,w-18,h,smallFont,strong);break;}
+        case MediaPrevious:case MediaToggle:case MediaNext: {
+            soft(10);
+            auto kind=id==MediaPrevious?ui::Icon::Previous:id==MediaNext?ui::Icon::Next:mediaPlaying?ui::Icon::Pause:ui::Icon::Play;
+            COLORREF c=disabled?(shell.highContrast?GetSysColor(COLOR_GRAYTEXT):shell.divider):id==MediaToggle?shell.seafoam:shell.mist;
+            glyph(kind,id==MediaToggle?18:15,c);break;}
         case ListPick: {
             soft(10);int x=4,totalWidth=textWidth(listTotal(),action),nameWidth=std::min(textWidth(listHeading(),heading),w-totalWidth-34);
             text(dc,listHeading(),x,0,nameWidth+2,h,heading,shell.mist);x+=nameWidth+9;
@@ -1374,6 +1484,18 @@ struct NotchWindow::Impl {
         }
         if(message==WM_MOUSELEAVE){RemovePropW(hwnd,L"Perch.Hover");self->fades.set(hwnd,false);}
         if(message==WM_ERASEBKGND)return 1;
+        // In the closed notch the media buttons work without taking the keyboard from the app in use.
+        int id=GetDlgCtrlID(hwnd);
+        if(self->view==View::Closed&&id>=MediaPrevious&&id<=MediaNext) {
+            if(message==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+            if(message==WM_LBUTTONDOWN||message==WM_LBUTTONDBLCLK){SetCapture(hwnd);SendMessageW(hwnd,BM_SETSTATE,TRUE,0);return 0;}
+            if(message==WM_LBUTTONUP&&GetCapture()==hwnd) {
+                ReleaseCapture();SendMessageW(hwnd,BM_SETSTATE,FALSE,0);
+                POINT p{GET_X_LPARAM(l),GET_Y_LPARAM(l)};RECT r{};GetClientRect(hwnd,&r);
+                if(PtInRect(&r,p)&&IsWindowEnabled(hwnd))PostMessageW(self->content,WM_COMMAND,MAKEWPARAM(id,BN_CLICKED),reinterpret_cast<LPARAM>(hwnd));
+                return 0;
+            }
+        }
         if(message==WM_NCDESTROY){RemovePropW(hwnd,L"Perch.Hover");RemoveWindowSubclass(hwnd,buttonProcedure,1);}
         return DefSubclassProc(hwnd,message,w,l);
     }
@@ -1482,25 +1604,47 @@ struct NotchWindow::Impl {
         anchor();
         if(view==View::Closed)resize(compactWidth(),compactHeight(),false);else resizeForView(false);
     }
-    bool fullScreenApp() const {
-        HWND front=GetForegroundWindow();
-        if(!front||front==content||front==GetShellWindow()||front==GetDesktopWindow())return false;
-        wchar_t name[64]{};GetClassNameW(front,name,64);
-        if(!std::wcscmp(name,L"WorkerW")||!std::wcscmp(name,L"Progman")||MonitorFromWindow(front,MONITOR_DEFAULTTONULL)!=monitor)return false;
-        if(GetWindowLongPtrW(front,GWL_STYLE)&WS_CAPTION&&IsZoomed(front))return false;
-        RECT r{};GetWindowRect(front,&r);MONITORINFO info{};info.cbSize=sizeof(info);
-        return GetMonitorInfoW(monitor,&info)&&r.left<=info.rcMonitor.left&&r.top<=info.rcMonitor.top&&r.right>=info.rcMonitor.right&&r.bottom>=info.rcMonitor.bottom;
+    // Other always-on-top windows, full-screen apps among them, can cover the notch. It goes back above them,
+    // so it stays where the eye and the pointer expect it.
+    static bool transient(HWND window) {
+        wchar_t name[64]{};GetClassNameW(window,name,64);
+        // Menus, tooltips and the taskbar's own flyouts come and go by themselves. The taskbar is never covered.
+        for(const wchar_t* kind:{L"#32768",L"tooltips_class32",L"Shell_TrayWnd",L"Shell_SecondaryTrayWnd",L"Windows.UI.Core.CoreWindow",
+            L"NotifyIconOverflowWindow",L"TopLevelWindowForOverflowXamlIsland",L"XamlExplorerHostIslandWindow",L"ForegroundStaging",L"SysShadow"})
+            if(!std::wcscmp(name,kind))return true;
+        return false;
     }
-    // A full-screen app can be topmost too and cover the notch, so put the notch back above it.
     void stayAbove() {
-        if(!IsWindowVisible(content)||!fullScreenApp())return;
+        if(!IsWindowVisible(content))return;
         // A game that owns the display draws over every window, and moving windows can disturb it.
         QUERY_USER_NOTIFICATION_STATE state{};
         if(SUCCEEDED(SHQueryUserNotificationState(&state))&&state==QUNS_RUNNING_D3D_FULL_SCREEN)return;
-        HWND front=GetForegroundWindow(),above=GetWindow(content,GW_HWNDPREV);
-        while(above&&above!=front)above=GetWindow(above,GW_HWNDPREV);
-        if(!above)return;
-        for(HWND part:{backdrop,content})SetWindowPos(part,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+        RECT mine{},shape{};GetWindowRect(content,&mine);
+        if(GetWindowRect(backdrop,&shape))UnionRect(&mine,&mine,&shape);
+        for(HWND above=GetWindow(content,GW_HWNDPREV);above;above=GetWindow(above,GW_HWNDPREV)) {
+            WindowAbove w;w.visible=IsWindowVisible(above)!=FALSE&&!IsIconic(above);
+            DWORD process=0;GetWindowThreadProcessId(above,&process);w.ours=process==GetCurrentProcessId();
+            if(!w.visible||w.ours)continue;
+            DWORD cloaked=0;w.cloaked=SUCCEEDED(DwmGetWindowAttribute(above,14 /* DWMWA_CLOAKED */,&cloaked,sizeof(cloaked)))&&cloaked;
+            w.clickThrough=(GetWindowLongPtrW(above,GWL_EXSTYLE)&WS_EX_TRANSPARENT)!=0;
+            w.transient=transient(above);RECT r{};GetWindowRect(above,&r);w.bounds={r.left,r.top,r.right,r.bottom};
+            if(!coversNotch(w,{mine.left,mine.top,mine.right,mine.bottom}))continue;
+            for(HWND part:{backdrop,content})SetWindowPos(part,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+            return;
+        }
+    }
+    // While closed, the notch moves to the top of the screen where the app in use is.
+    void followScreen() {
+        if(view!=View::Closed||animating()||!host.notchFollowsScreen())return;
+        HWND front=GetForegroundWindow();
+        if(!front||front==content||front==backdrop||!IsWindowVisible(front)||IsIconic(front))return;
+        DWORD process=0;GetWindowThreadProcessId(front,&process);
+        if(process==GetCurrentProcessId()||transient(front))return;
+        wchar_t name[64]{};GetClassNameW(front,name,64);
+        if(!std::wcscmp(name,L"WorkerW")||!std::wcscmp(name,L"Progman"))return; // the desktop spans every screen
+        HMONITOR next=MonitorFromWindow(front,MONITOR_DEFAULTTONULL);
+        if(!next||next==monitor)return;
+        monitor=next;reposition();
     }
     // The closed notch stays on top, so Ctrl lets the pointer reach the tabs and buttons under it.
     bool pointerOver() const {
@@ -1539,23 +1683,26 @@ struct NotchWindow::Impl {
     }
     void tick() {
         if(!content||!(on||temporary))return;
-        stayAbove();
+        stayAbove();followScreen();
         auto before=compact;auto shownActivities=activities;bool urgent=powerUrgent;
+        bool hadMedia=media,wasPlaying=mediaPlaying,couldGoBack=canPrevious,couldSkip=canNext;auto shownMedia=mediaView;
         loadActivity();
         if(compact.activity==NotchActivity::Done)SetTimer(content,Feedback,300,nullptr);
         if(view==View::Closed) {
             if((animating()&&leaving)||compact==before)return;
             int w=compactWidth(),h=compactHeight();
             if(w!=targetWidth||h!=targetHeight)resize(w,h,true);
-            else if(compact.activity!=before.activity||compact.label!=before.label)arrange();
+            else if(compact.activity!=before.activity||compact.label!=before.label||couldGoBack!=canPrevious||couldSkip!=canNext||wasPlaying!=mediaPlaying)arrange();
             InvalidateRect(item(Main),nullptr,FALSE);
             if(currentProgress()>=0||before.progress>=0)drawBackdropIfIdle();
         } else if(view==View::Focus) {
             if(!host.notchFocus().active()){load();show(View::Tasks);return;}
             if(compact.activity!=before.activity)arrange();
             RECT r{px(20),px(50),px(368),px(195)+px(messageHeight())};InvalidateRect(content,&r,FALSE);drawBackdropIfIdle();
-        } else if(urgent!=powerUrgent||(view!=View::Tool&&shownActivities.size()!=activities.size()))resizeForView(true);
+        } else if(urgent!=powerUrgent||(view!=View::Tool&&shownActivities.size()!=activities.size())||(view==View::Tasks&&hadMedia!=media))resizeForView(true);
         else if(view==View::Tasks) {
+            if(media&&(wasPlaying!=mediaPlaying||couldGoBack!=canPrevious||couldSkip!=canNext||shownMedia.label!=mediaView.label))arrange();
+            else if(media)InvalidateRect(item(MediaInfo),nullptr,FALSE);
             bool renamed=false;
             for(std::size_t i=0;i<activities.size()&&i<shownActivities.size();++i)renamed=renamed||activities[i].activity!=shownActivities[i].activity||activities[i].label!=shownActivities[i].label;
             if(renamed)arrange();

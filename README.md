@@ -34,16 +34,21 @@ To run it without installing, extract `dist\Perch-Windows.zip` anywhere and open
 | Press **Ctrl** with the pointer on the closed notch | See through it and click what's underneath |
 | Right-click a task | Start focus, edit, complete, mark important or delete it |
 | Right-click elsewhere | New task, all features or hide the notch |
+| Drag files onto the notch | Keep them on the file shelf |
 
-Collapsed, it never shows a task title. It shows one thing at a time, in this order: the last minute before a scheduled shutdown, a task due within five minutes, a finished task, focus or break, a running stopwatch, the video or audio that is playing, a scheduled shutdown, then your open count or next prayer.
+Collapsed, it never shows a task title. It shows one thing at a time, in this order: the last minute before a scheduled shutdown, a task due within five minutes, a finished task, files just added to the shelf, focus or break, a running stopwatch, the video or audio that is playing, a scheduled shutdown, then your open count or next prayer.
 
-**What's playing.** When a browser or player plays something, the notch shows its title with the minutes and seconds played and the total, such as `01:23 / 04:56`. In the open notch, click it to pause or play. This needs Windows 10 version 1809 and an app that uses the Windows media controls, as Chrome, Edge and Spotify do. Some apps give no time, so only the title appears. Turn it off with **What's playing in the notch**.
+**What's playing.** When a browser or player plays something, the notch shows its title with the minutes and seconds played and the total, such as `01:23 / 04:56`. **Previous**, **Play/Pause** and **Next** appear right in the closed notch, beside the title, so you never have to open it. Clicking them leaves the keyboard with the app you are using. Previous and Next are dimmed when the app offers no other track, as with a single video. Paused from the notch, the buttons stay for ten minutes so you can play it again; paused elsewhere, they leave after 30 seconds. Something more urgent, such as focus or the stopwatch, takes the closed notch first; the open notch always has the same buttons. This needs Windows 10 version 1809 and an app that uses the Windows media controls, as Chrome, Edge and Spotify do. Some apps give no time, so only the title appears. Turn it off with **What's playing in the notch**.
 
 **Out of your way.** The closed notch stays on screen, also over maximized windows and full-screen apps. To reach a tab or button under it, put the pointer on the notch and press **Ctrl**. The notch turns see-through and your clicks go to what's underneath. You can let go of Ctrl before you click. It turns solid again when the pointer leaves. Some games take over the whole display and still cover it.
 
+The notch also stays above other always-on-top windows, such as a picture-in-picture video, but never above menus, tooltips or the taskbar. With several screens, the closed notch moves to the top of the screen you are working on. Turn that off with **Notch follows your screen**.
+
+**File shelf.** Drag files or folders from Explorer, a browser's downloads or another app onto the notch. It confirms **Added to the shelf**; click it to see them. Choose **Shelf** in all features any time. From there, drag files out into any app, or open them, show them in their folder or remove them. The shelf only remembers where each file is: it never copies or moves it, and forgets files that are deleted. It holds 40 files and is saved in `shelf.txt` in the data folder.
+
 ### All features
 
-The first screen has twelve tiles: today's tasks, focus, stopwatch, calendar, prayer times, power schedule, Google Calendar, new task, theme, backup, settings and help.
+The first screen has thirteen tiles: today's tasks, focus, stopwatch, file shelf, calendar, prayer times, power schedule, Google Calendar, new task, theme, backup, settings and help.
 
 ![All features in the notch](docs/images/features.png)
 

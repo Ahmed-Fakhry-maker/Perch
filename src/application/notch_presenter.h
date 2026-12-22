@@ -6,7 +6,7 @@
 #include <utility>
 
 namespace dayapp {
-enum class NotchActivity { Idle, Prayer, Due, Stopwatch, Focus, Break, FocusPrompt, Done, Power, Audio, Video, MediaPaused };
+enum class NotchActivity { Idle, Prayer, Due, Stopwatch, Focus, Break, FocusPrompt, Done, Power, Audio, Video, MediaPaused, Shelved, Drop };
 inline bool isMedia(NotchActivity a) { return a == NotchActivity::Audio || a == NotchActivity::Video || a == NotchActivity::MediaPaused; }
 // Read-only facts. Task titles never enter this structure, so the collapsed notch cannot show one.
 struct NotchSnapshot {
@@ -26,6 +26,8 @@ struct NotchSnapshot {
     bool media = false, mediaPlaying = false, mediaVideo = false, mediaTimed = false;
     std::wstring mediaTitle; // of the video or audio another app plays
     std::int64_t mediaElapsedMs = 0, mediaDurationMs = 0;
+    bool mediaCanPrevious = false, mediaCanNext = false;
+    int shelved = 0; // files just dropped on the notch, shown for a moment
 };
 struct NotchView {
     NotchActivity activity;
@@ -63,6 +65,8 @@ inline NotchView describeActivity(NotchActivity activity, const NotchSnapshot& s
     case NotchActivity::Power: return {activity, s.powerRestart ? L"Restart" : L"Shutdown", powerText(s)};
     case NotchActivity::Due: return {activity, L"Due in " + std::to_wstring(std::max<std::int64_t>(1, (s.dueSeconds + 59) / 60)) + L" min"};
     case NotchActivity::Done: return {activity, L"Done"};
+    case NotchActivity::Shelved: return {activity, s.shelved == 1 ? L"Added to the shelf" : std::to_wstring(s.shelved) + L" added to the shelf"};
+    case NotchActivity::Drop: return {activity, L"Drop to keep on the shelf"};
     case NotchActivity::Focus: return {activity, s.focusPaused ? L"Paused" : L"Focus", focusTime, s.focusProgress};
     case NotchActivity::Break: return {activity, s.focusPaused ? L"Paused" : L"Break", focusTime, s.focusProgress};
     case NotchActivity::FocusPrompt: return {activity, s.focus == FocusPhase::BreakPrompt ? L"Take a break?" : L"Ready to focus?"};
@@ -79,6 +83,7 @@ inline NotchView presentNotch(const NotchSnapshot& s) {
         if (s.power && s.powerSeconds <= 60) return NotchActivity::Power;
         if (s.duePreview) return NotchActivity::Due;
         if (s.doneFeedback) return NotchActivity::Done;
+        if (s.shelved > 0) return NotchActivity::Shelved;
         if (s.focus == FocusPhase::Focus) return NotchActivity::Focus;
         if (s.focus == FocusPhase::Break) return NotchActivity::Break;
         if (s.focus != FocusPhase::Idle) return NotchActivity::FocusPrompt;
@@ -89,6 +94,17 @@ inline NotchView presentNotch(const NotchSnapshot& s) {
         return NotchActivity::Idle;
     };
     return describeActivity(choose(), s);
+}
+// Another window that sits above the notch in the z-order. Windows that come and go by themselves,
+// such as menus and tooltips, or that cannot be clicked, never push the notch down.
+struct ScreenArea { long left = 0, top = 0, right = 0, bottom = 0; };
+struct WindowAbove {
+    bool visible = false, ours = false, cloaked = false, clickThrough = false, transient = false;
+    ScreenArea bounds;
+};
+inline bool coversNotch(const WindowAbove& w, const ScreenArea& notch) {
+    if (!w.visible || w.ours || w.cloaked || w.clickThrough || w.transient) return false;
+    return w.bounds.left < notch.right && notch.left < w.bounds.right && w.bounds.top < notch.bottom && notch.top < w.bounds.bottom;
 }
 // Pressing the key over the closed notch makes it see-through. It stays so after the key is released, until
 // the pointer leaves, so the click underneath can be a plain one.

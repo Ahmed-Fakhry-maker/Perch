@@ -62,13 +62,20 @@ It does not import changes made in Google Calendar.
 
 WHAT'S PLAYING
 The notch shows the title and the minutes and seconds of the video or audio that is
-playing.
+playing, with Previous, Play/Pause and Next buttons right beside it. No need to
+open the notch first.
+
+FILE SHELF
+Drag files onto the notch to keep them close. Click it, or choose Shelf in all
+features, to open them, show them in their folder or drag them into another app.
+The shelf remembers where each file is. It never copies or moves a file.
 
 REACHING WHAT'S UNDER THE NOTCH
 Put the pointer on the closed notch and press Ctrl. The notch turns see-through and
 your clicks go to the tab or button underneath. You can let go of Ctrl before you
 click. It turns solid again when the pointer leaves. The notch stays over
-full-screen apps too, except games that take over the whole display.
+full-screen apps and other always-on-top windows too, except games that take over
+the whole display. With several screens, it moves to the screen you are using.
 
 STOPWATCH
 Space starts and pauses, L records a lap, R resets, Ctrl+E exports. It keeps running
