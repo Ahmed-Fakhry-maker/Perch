@@ -1,4 +1,5 @@
 #include "notch_window.h"
+#include "bird.h"
 #include "theme.h"
 #include "motion.h"
 #include "tool_panel.h"
@@ -112,6 +113,8 @@ struct NotchWindow::Impl {
     HWND backdrop=nullptr,content=nullptr,entry=nullptr,finder=nullptr,tooltip=nullptr,prior=nullptr;
     HWND lastFocus=nullptr; // the control that had the keyboard when the notch was last left
     int privacy=0;          // NotchSnapshot::Privacy: who is using the microphone or camera
+    int bird=0; // BirdMood, at the left of the closed notch
+    bool markless=false; // drawing the closed notch with the bird in place of Perch's mark
     bool lyrics=false; // the closed notch shows the lyric being sung
     HWND minutes[3]{},minuteLabels[3]{};
     HFONT heading=nullptr,normal=nullptr,action=nullptr,smallFont=nullptr,strong=nullptr,timer=nullptr;
@@ -514,13 +517,14 @@ struct NotchWindow::Impl {
     bool compactControls() const {return media&&isMedia(compact.activity);}
     static constexpr int mediaButton=34;
     int controlsWidth() const {return compactControls()?3*mediaButton+4:0;}
-    NotchView compactFitted() const {return fitted(compact,normal,strong,openWidth-controlsWidth());}
+    int birdWidth() const {return bird&&compact.activity!=NotchActivity::Idle?30:0;} // when nothing else shows, the bird takes the place of Perch's mark
+    NotchView compactFitted() const {return fitted(compact,normal,strong,openWidth-controlsWidth()-birdWidth());}
     int compactWidth() const {
         auto compact=compactFitted();
         int value=compact.value.empty()?0:textWidth(steadyDigits(compact.value),strong)+8,label=textWidth(compact.label,normal);
         if(lyrics&&isMedia(compact.activity)&&!compact.label.empty())label=std::max(label,std::min(mediaTitleWidth,openWidth-controlsWidth()-30-value)); // lyric lines come and go; the width stays
         int text=label+value;
-        return std::max(compact.activity==NotchActivity::Idle?160:200,16+20+10+text+14+50)+controlsWidth();
+        return std::max(compact.activity==NotchActivity::Idle?160:200,16+20+10+text+14+50)+controlsWidth()+birdWidth();
     }
     int compactHeight() const {return compact.activity==NotchActivity::Idle?42:44;}
     struct Chips { int rows=0; std::vector<std::pair<int,RECT>> items; };
@@ -926,7 +930,7 @@ struct NotchWindow::Impl {
     void loadActivity() {
         auto snapshot=host.notchSnapshot();
         powerUrgent=snapshot.power&&snapshot.powerSeconds<=60;
-        compact=presentNotch(snapshot);privacy=snapshot.privacy;
+        compact=presentNotch(snapshot);privacy=snapshot.privacy;bird=snapshot.bird;
         lyrics=isMedia(compact.activity)&&!snapshot.mediaLine.empty();
         if(lyrics)compact.label=snapshot.mediaLine;
         std::vector<NotchView> next;
@@ -1332,7 +1336,7 @@ struct NotchWindow::Impl {
         COLORREF tint=value.activity==NotchActivity::Due||value.activity==NotchActivity::Break||value.activity==NotchActivity::FocusPrompt||value.activity==NotchActivity::MediaPaused?shell.amber:value.activity==NotchActivity::Power?shell.salmon:shell.seafoam;
         if(value.activity==NotchActivity::Extra)tint=value.tint==ExtraTint::Warning?shell.amber:value.tint==ExtraTint::Danger?shell.salmon:shell.seafoam;
         switch(value.activity) {
-        case NotchActivity::Idle:ui::brandMark(dc,ix-px(1),iy-px(1),s+px(2),shell.highContrast?shell.mist:tint,shell.charcoal);break;
+        case NotchActivity::Idle:if(!markless)ui::brandMark(dc,ix-px(1),iy-px(1),s+px(2),shell.highContrast?shell.mist:tint,shell.charcoal);break;
         case NotchActivity::Done:ringCheck(dc,x,(h-size)/2,size,tint);break;
         case NotchActivity::Stopwatch:ui::icon(dc,ui::Icon::Stopwatch,ix,iy,s,tint);break;
         case NotchActivity::Power:ui::icon(dc,ui::Icon::Power,ix,iy,s,tint);break;
@@ -1444,7 +1448,16 @@ struct NotchWindow::Impl {
             for(int i=0;i<4;++i)g.FillEllipse(&dot,left+(i%2)*gap,top+(i/2)*gap,cell,cell);
             break;}
         case PageUp:case PageDown:soft(10);glyph(id==PageUp?ui::Icon::ChevronUp:ui::Icon::Chevron,16,disabled?(shell.highContrast?GetSysColor(COLOR_GRAYTEXT):shell.divider):shell.silver);break;
-        case Main:drawActivity(dc,compactFitted(),12,w-12,targetHeight,normal,strong);if(privacy&&view==View::Closed)privacyDots(dc,w);break;
+        case Main: {
+            int left=12;
+            if(bird&&view==View::Closed) {
+                drawBird(dc,static_cast<float>(px(10)),static_cast<float>(px((targetHeight-24)/2.)),static_cast<float>(px(24)),static_cast<BirdMood>(bird),shell.seafoam,shell.ink,shell.seafoam);
+                left+=birdWidth();
+            }
+            markless=bird&&view==View::Closed&&compact.activity==NotchActivity::Idle;
+            drawActivity(dc,compactFitted(),left,w-left,targetHeight,normal,strong);markless=false;
+            if(privacy&&view==View::Closed)privacyDots(dc,w);break;
+        }
         case MiniAdd:
             if(view==View::Closed)ui::fill(dc,{0,px(11),std::max(1,px(1)),px(targetHeight-11)},shell.divider);
             ui::icon(dc,ui::Icon::Plus,static_cast<float>(px(13)),static_cast<float>(px((targetHeight-18)/2.)),static_cast<float>(px(18)),ui::blend(shell.seafoam,shell.mist,heat));break;
@@ -1719,12 +1732,12 @@ struct NotchWindow::Impl {
     void tick() {
         if(!content||!(on||temporary))return;
         stayAbove();followScreen();
-        auto before=compact;auto shownActivities=activities;bool urgent=powerUrgent;int hadPrivacy=privacy;
+        auto before=compact;auto shownActivities=activities;bool urgent=powerUrgent;int hadPrivacy=privacy,hadBird=bird;
         bool hadMedia=media,wasPlaying=mediaPlaying,couldGoBack=canPrevious,couldSkip=canNext;auto shownMedia=mediaView;
         loadActivity();
         if(compact.activity==NotchActivity::Done)SetTimer(content,Feedback,300,nullptr);
         if(view==View::Closed) {
-            if((animating()&&leaving)||(compact==before&&privacy==hadPrivacy))return;
+            if((animating()&&leaving)||(compact==before&&privacy==hadPrivacy&&bird==hadBird))return;
             int w=compactWidth(),h=compactHeight();
             if(w!=targetWidth||h!=targetHeight)resize(w,h,true);
             else if(compact.activity!=before.activity||compact.label!=before.label||couldGoBack!=canPrevious||couldSkip!=canNext||wasPlaying!=mediaPlaying)arrange();

@@ -46,6 +46,7 @@ struct NotchSnapshot {
     std::vector<NotchExtra> extras; // the first of each level wins
     enum Privacy { Microphone = 1, Camera = 2 };
     int privacy = 0; // apps using the microphone or camera now, shown as a small dot
+    int bird = 0;    // the mood of Perch's bird on the closed notch (BirdMood); 0 when it is off
 };
 struct NotchView {
     NotchActivity activity;

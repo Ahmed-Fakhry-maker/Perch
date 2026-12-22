@@ -399,6 +399,31 @@ void lyricsTools(Notch& n, const std::wstring& directory) {
     expect(extra(directory, L"Lyrics") == L"0" && !IsWindowVisible(GetDlgItem(lyrics, 1610)), "turned off, the lyrics are gone");
     n.close();
 }
+int closedWidth(HWND notch) { RECT box{}; return GetWindowRgnBox(notch, &box) == ERROR ? 0 : box.right - box.left; }
+void birdTools(Notch& n, const std::wstring& directory) {
+    pump(n.app, 1200);
+    int before = closedWidth(n.notch);
+    HWND bird = n.open(L"Perch bird", L"Perch.Bird");
+    checkFit(bird, "bird, off");
+    expect(hasText(bird, L"The bird from Perch's logo"), "it says what the bird is, and that it never says anything alone");
+    expect(!IsWindowEnabled(GetDlgItem(bird, 1702)), "sleeping is an option of the bird");
+    press(bird, 1701);
+    expect(extra(directory, L"Bird") == L"1" && IsWindowEnabled(GetDlgItem(bird, 1702)), "turned on and remembered");
+    checkFit(bird, "bird");
+    pump(n.app, 100); // so the picture shows the box ticked
+    snapshot(n.notch, L"bird");
+    n.close(); pump(n.app, 1500);
+    expect(before > 0 && closedWidth(n.notch) == before, "with nothing else going on, the bird takes the place of Perch's mark");
+    snapshot(n.notch, L"closed-bird");
+    n.open(L"Next prayer in the notch", nullptr); n.close(); pump(n.app, 1500);
+    int with = closedWidth(n.notch);
+    snapshot(n.notch, L"closed-bird-prayer");
+    n.open(L"Bird on the notch", nullptr);
+    expect(extra(directory, L"Bird") == L"0", "and it flies off from the list in one step");
+    n.close(); pump(n.app, 1500);
+    expect(with > closedWidth(n.notch), "beside something else, the closed notch makes room for the bird, and takes it back"); // a minute may pass, never the bird's width
+    n.open(L"Next prayer in the notch", nullptr); n.close(); pump(n.app, 1200);
+}
 int main() {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
     Gdiplus::GdiplusStartupInput input; ULONG_PTR token = 0; Gdiplus::GdiplusStartup(&token, &input, nullptr);
@@ -432,10 +457,11 @@ int main() {
             captureTools(n);
             weatherTools(n, directory);
             lyricsTools(n, directory);
+            birdTools(n, directory);
             expect(!IsWindowVisible(window), "no other window is ever shown");
             DestroyWindow(window); pump(application, 50);
         }
-        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads, capture, weather, lyrics).\n";
+        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads, capture, weather, lyrics, bird).\n";
     } catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
     for (auto name : {L"prayer.ini", L"settings.ini", L"prayer-log.txt", L"shelf.txt", L"tasks.db", L"tasks.db-journal", L"tasks.db-wal", L"tasks.db-shm"}) DeleteFileW((directory + L"\\" + name).c_str());
     RemoveDirectoryW(directory.c_str());
