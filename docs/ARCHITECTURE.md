@@ -91,7 +91,7 @@ The notch, the prayer panel and prayer reminders share the main clock's one-seco
 
 The weekly Surat Al-Kahf card uses the same timer and city day. It is due on Friday from 09:00 until Maghrib and stays due until answered with Done, including across a restart. `KahfReminder` and the last answered day, `KahfDelivered`, persist in prayer.ini.
 
-`platform/adhan_audio.h` plays `adhan.mp3` from the data folder when it exists, otherwise the embedded recording, through Windows MCI. The timetable offers Off, at prayer time, or 5, 10, 15 or 30 minutes before. A failed playback keeps the card. The embedded recording, by Sheikh Said Refi'ai of Cairo, is licensed CC BY-NC-ND 3.0: keep the file unaltered and Perch non-commercial, or replace it. Its credit is in `resources/THIRD_PARTY_NOTICES.txt`.
+`platform/adhan_audio.h` plays `adhan.mp3` from the data folder when it exists, otherwise the embedded recording, through Windows MCI. The timetable offers Off, at prayer time, or 5, 10, 15 or 30 minutes before. A failed playback keeps the card. The embedded recording, by Aaqib Azeez, is CC0: no credit is required. Its source is https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3
 
 The domain uses the [solar equations and conventions documented by PrayTimes](https://praytimes.org/docs/calculation), with a one-minute Dhuhr margin, sunset for Maghrib, rounding to the nearest minute and angle-based twilight limits. Umm al-Qura uses the existing Hijri calendar to select a 90- or 120-minute Isha interval at sunset. When the necessary solar events are absent, the UI reports the schedule as unavailable.
 
@@ -113,7 +113,7 @@ Tools are child windows of the notch, created by `createTool` in `tool_panel.h`.
 
 `platform/media_session.cpp` reads the media controls Windows shares between apps. One worker starts with the first request and answers once a second while the closed or open notch can show it. `application/media_clock.h` counts the time between an app's reports and is covered by `tests/feature_tests.cpp`. Titles are only drawn, never stored.
 
-While the pointer is on the closed notch, a 40 ms timer checks it and Ctrl. Pressing Ctrl fades both notch windows and gives them `WS_EX_TRANSPARENT`, so clicks reach the app underneath until the pointer leaves. The timer stops then. `SeeThrough` in `notch_presenter.h` holds the rule. A full-screen app hides the notch, checked once a second, and `NotchWindow::outOfTheWay` tells `MainWindow` to use a card for a finished focus session and for the last minute before a scheduled shutdown.
+While the pointer is on the closed notch, a 40 ms timer checks it and Ctrl. Pressing Ctrl fades both notch windows and gives them `WS_EX_TRANSPARENT`, so clicks reach the app underneath until the pointer leaves. The timer stops then. `SeeThrough` in `notch_presenter.h` holds the rule. Once a second `stayAbove` checks whether a full-screen app has covered the notch and raises it again, except over a game that owns the display. While the notch is turned off, `MainWindow` uses a card for a finished focus session and for the last minute before a scheduled shutdown.
 
 Menus, confirmations and file pickers opened from the notch count as part of the visit. Any other window coming to the front collapses it, unless the open tool is pinned.
 

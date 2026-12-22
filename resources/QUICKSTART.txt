@@ -67,7 +67,8 @@ playing.
 REACHING WHAT'S UNDER THE NOTCH
 Put the pointer on the closed notch and press Ctrl. The notch turns see-through and
 your clicks go to the tab or button underneath. You can let go of Ctrl before you
-click. It turns solid again when the pointer leaves. Full-screen apps still hide it.
+click. It turns solid again when the pointer leaves. The notch stays over
+full-screen apps too, except games that take over the whole display.
 
 STOPWATCH
 Space starts and pauses, L records a lap, R resets, Ctrl+E exports. It keeps running
