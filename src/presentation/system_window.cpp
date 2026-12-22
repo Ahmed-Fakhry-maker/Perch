@@ -36,6 +36,7 @@ int SystemWindow::arrange(int width) {
 void SystemWindow::opened() {
     setChecked(warn_, options_.batteryWarnings); setChecked(peeks_, options_.chargerPeeks); setChecked(inNotch_, options_.inNotch);
     say(readings_.battery.present ? L"" : L"This computer has no battery, so there is nothing to warn about.");
+    update(readings_); // the meters show at once, before the next reading
 }
 void SystemWindow::update(const Readings& readings) {
     readings_ = readings;
