@@ -376,6 +376,29 @@ void weatherTools(Notch& n, const std::wstring& directory) {
     expect(extra(directory, L"Weather") == L"0" && !IsWindowVisible(GetDlgItem(weather, 1510)), "turned off, the forecast is gone");
     n.close();
 }
+void lyricsTools(Notch& n, const std::wstring& directory) {
+    HWND lyrics = n.open(L"Lyrics", L"Perch.Lyrics");
+    checkFit(lyrics, "lyrics, off");
+    expect(hasText(lyrics, L"Off. When on, Perch sends the title, singer, album and length"), "lyrics are off until turned on, and it says what is sent");
+    press(lyrics, 1601);
+    expect(extra(directory, L"Lyrics") == L"1", "turned on and remembered");
+    pump(n.app, 1600);
+    expect(hasText(lyrics, L"Stand-in song \u2014 Stand-in singer"), "the song that plays");
+    expect(IsWindowVisible(GetDlgItem(lyrics, 1610)) != FALSE && windowText(GetDlgItem(lyrics, 1610)) == L"Stand-in line one", "timed lyrics, at the line being sung");
+    checkFit(lyrics, "lyrics");
+    snapshot(n.notch, L"lyrics");
+    pump(n.app, 1400);
+    expect(windowText(GetDlgItem(lyrics, 1610)) == L"Stand-in line two", "the lyrics follow the song");
+    n.close(); pump(n.app, 1200);
+    snapshot(n.notch, L"closed-lyrics");
+    lyrics = n.open(L"Lyrics", L"Perch.Lyrics");
+    press(lyrics, 1602);
+    expect(extra(directory, L"LyricsInNotch") == L"0", "the closed notch can show the title instead");
+    press(lyrics, 1602);
+    press(lyrics, 1601);
+    expect(extra(directory, L"Lyrics") == L"0" && !IsWindowVisible(GetDlgItem(lyrics, 1610)), "turned off, the lyrics are gone");
+    n.close();
+}
 int main() {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
     Gdiplus::GdiplusStartupInput input; ULONG_PTR token = 0; Gdiplus::GdiplusStartup(&token, &input, nullptr);
@@ -385,6 +408,7 @@ int main() {
     try {
         ensureDirectory(directory);
         SetEnvironmentVariableW(L"PERCH_STANDIN_MICROPHONE", L"1"); // the stand-in recorder, for the privacy dot
+        SetEnvironmentVariableW(L"PERCH_STANDIN_SONG", L"1");       // a stand-in song, while lyrics are on
         auto matches = prayer::findCities(L"Cairo"); expect(!matches.empty(), "test city exists");
         prayer::Preference preference; preference.city = matches.front(); preference.kahf = false;
         prayer::savePreference(directory + L"\\prayer.ini", preference);
@@ -407,10 +431,11 @@ int main() {
             downloadTools(n, directory);
             captureTools(n);
             weatherTools(n, directory);
+            lyricsTools(n, directory);
             expect(!IsWindowVisible(window), "no other window is ever shown");
             DestroyWindow(window); pump(application, 50);
         }
-        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads, capture, weather).\n";
+        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads, capture, weather, lyrics).\n";
     } catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
     for (auto name : {L"prayer.ini", L"settings.ini", L"prayer-log.txt", L"shelf.txt", L"tasks.db", L"tasks.db-journal", L"tasks.db-wal", L"tasks.db-shm"}) DeleteFileW((directory + L"\\" + name).c_str());
     RemoveDirectoryW(directory.c_str());

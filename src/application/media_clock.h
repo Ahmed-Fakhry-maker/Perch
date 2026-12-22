@@ -7,7 +7,7 @@ namespace dayapp {
 // What Windows last reported about the video or audio another app is playing.
 struct MediaSample {
     bool present = false, playing = false, video = false;
-    std::wstring title;
+    std::wstring title, artist, album;
     std::int64_t positionMs = 0, durationMs = 0; // a zero duration is unknown, such as a live stream
     std::int64_t updated = 0;                    // UTC milliseconds when the position was true; zero means the app gives no time
     double rate = 1;
@@ -47,6 +47,8 @@ public:
     bool canNext() const { return now_.canNext; }
     bool timed() const { return now_.updated != 0 && (now_.durationMs > 0 || now_.positionMs > 0); }
     const std::wstring& title() const { return now_.title; }
+    const std::wstring& artist() const { return now_.artist; }
+    const std::wstring& album() const { return now_.album; }
     std::int64_t durationMs() const { return now_.durationMs; }
     std::int64_t elapsedMs(std::uint64_t ticks) const { return static_cast<std::int64_t>(position(ticks)); }
 private:

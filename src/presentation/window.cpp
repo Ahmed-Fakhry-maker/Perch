@@ -263,7 +263,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             mediaClock.update(media.latest(),utcMilliseconds(),ticks);
             s.media=mediaClock.visible(ticks);
             if(s.media) {
-                s.mediaPlaying=mediaClock.playing();s.mediaVideo=mediaClock.video();s.mediaTitle=mediaClock.title();
+                s.mediaPlaying=mediaClock.playing();s.mediaVideo=mediaClock.video();s.mediaTitle=mediaClock.title();s.mediaArtist=mediaClock.artist();s.mediaAlbum=mediaClock.album();
                 s.mediaTimed=mediaClock.timed();s.mediaElapsedMs=mediaClock.elapsedMs(ticks);s.mediaDurationMs=mediaClock.durationMs();
                 s.mediaCanPrevious=mediaClock.canPrevious();s.mediaCanNext=mediaClock.canNext();
             }

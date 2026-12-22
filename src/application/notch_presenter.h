@@ -40,6 +40,8 @@ struct NotchSnapshot {
     std::wstring mediaTitle; // of the video or audio another app plays
     std::int64_t mediaElapsedMs = 0, mediaDurationMs = 0;
     bool mediaCanPrevious = false, mediaCanNext = false;
+    std::wstring mediaArtist, mediaAlbum;
+    std::wstring mediaLine; // the lyric being sung, which the closed notch shows instead of the title
     int shelved = 0; // files just dropped on the notch, shown for a moment
     std::vector<NotchExtra> extras; // the first of each level wins
     enum Privacy { Microphone = 1, Camera = 2 };

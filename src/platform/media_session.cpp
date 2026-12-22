@@ -62,9 +62,11 @@ struct MediaSession::Impl {
         ComPtr<IGlobalSystemMediaTransportControlsSessionMediaProperties> about;
         if(FAILED(session->TryGetMediaPropertiesAsync(&asking))||!asking||!wait(asking.Get())||FAILED(asking->GetResults(&about))||!about)return next;
         next.present=true;next.playing=playing(session);
-        HString title,artist;
+        HString title,artist,album;
         if(SUCCEEDED(about->get_Title(title.GetAddressOf())))next.title=title.GetRawBuffer(nullptr);
-        if(SUCCEEDED(about->get_Artist(artist.GetAddressOf()))&&artist.IsValid()&&next.title.empty())next.title=artist.GetRawBuffer(nullptr);
+        if(SUCCEEDED(about->get_Artist(artist.GetAddressOf()))&&artist.IsValid())next.artist=artist.GetRawBuffer(nullptr);
+        if(next.title.empty())next.title=next.artist;
+        if(SUCCEEDED(about->get_AlbumTitle(album.GetAddressOf()))&&album.IsValid())next.album=album.GetRawBuffer(nullptr);
         ComPtr<IReference<ABI::Windows::Media::MediaPlaybackType>> type;auto kind=ABI::Windows::Media::MediaPlaybackType_Unknown;
         if(SUCCEEDED(about->get_PlaybackType(&type))&&type)type->get_Value(&kind);
         next.video=kind==ABI::Windows::Media::MediaPlaybackType_Video;

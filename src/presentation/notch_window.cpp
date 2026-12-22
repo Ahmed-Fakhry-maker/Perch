@@ -112,6 +112,7 @@ struct NotchWindow::Impl {
     HWND backdrop=nullptr,content=nullptr,entry=nullptr,finder=nullptr,tooltip=nullptr,prior=nullptr;
     HWND lastFocus=nullptr; // the control that had the keyboard when the notch was last left
     int privacy=0;          // NotchSnapshot::Privacy: who is using the microphone or camera
+    bool lyrics=false; // the closed notch shows the lyric being sung
     HWND minutes[3]{},minuteLabels[3]{};
     HFONT heading=nullptr,normal=nullptr,action=nullptr,smallFont=nullptr,strong=nullptr,timer=nullptr;
     HBRUSH shellBrush=nullptr,entryBrush=nullptr;
@@ -516,7 +517,9 @@ struct NotchWindow::Impl {
     NotchView compactFitted() const {return fitted(compact,normal,strong,openWidth-controlsWidth());}
     int compactWidth() const {
         auto compact=compactFitted();
-        int text=textWidth(compact.label,normal)+(compact.value.empty()?0:textWidth(steadyDigits(compact.value),strong)+8);
+        int value=compact.value.empty()?0:textWidth(steadyDigits(compact.value),strong)+8,label=textWidth(compact.label,normal);
+        if(lyrics&&isMedia(compact.activity)&&!compact.label.empty())label=std::max(label,std::min(mediaTitleWidth,openWidth-controlsWidth()-30-value)); // lyric lines come and go; the width stays
+        int text=label+value;
         return std::max(compact.activity==NotchActivity::Idle?160:200,16+20+10+text+14+50)+controlsWidth();
     }
     int compactHeight() const {return compact.activity==NotchActivity::Idle?42:44;}
@@ -924,6 +927,8 @@ struct NotchWindow::Impl {
         auto snapshot=host.notchSnapshot();
         powerUrgent=snapshot.power&&snapshot.powerSeconds<=60;
         compact=presentNotch(snapshot);privacy=snapshot.privacy;
+        lyrics=isMedia(compact.activity)&&!snapshot.mediaLine.empty();
+        if(lyrics)compact.label=snapshot.mediaLine;
         std::vector<NotchView> next;
         if(powerUrgent)next.push_back(describeActivity(NotchActivity::Power,snapshot));
         if(snapshot.focus!=FocusPhase::Idle)next.push_back(describeActivity(snapshot.focus==FocusPhase::Focus?NotchActivity::Focus:snapshot.focus==FocusPhase::Break?NotchActivity::Break:NotchActivity::FocusPrompt,snapshot));
