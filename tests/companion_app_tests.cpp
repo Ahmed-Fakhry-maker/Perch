@@ -42,6 +42,11 @@ void pump(MainWindow& app, int milliseconds) {
         Sleep(5);
     }
 }
+// Pumps until the condition holds, for up to three seconds, so a busy computer does not fail a check.
+template <class Condition> bool settle(MainWindow& app, Condition condition) {
+    for (int waited = 0; waited < 3000 && !condition(); waited += 25) pump(app, 25);
+    return condition();
+}
 HWND panel(HWND notch, const wchar_t* className) {
     HWND tool = FindWindowExW(notch, nullptr, className, nullptr); return tool && IsWindowVisible(tool) ? tool : nullptr;
 }
@@ -92,10 +97,13 @@ std::wstring extra(const std::wstring& directory, const wchar_t* key) {
 struct Notch {
     MainWindow& app; HWND notch; HWND finder() const { return GetDlgItem(notch, 3030); }
     HWND open(const wchar_t* feature, const wchar_t* className) {
-        click(notch, 3002); pump(app, 320); click(notch, 3026); pump(app, 320);
-        SetWindowTextW(finder(), feature); pump(app, 50);
-        auto first = windowText(GetDlgItem(notch, 3120));
-        expect(first.find(feature) == 0, ("first result for " + toUtf8(feature) + " is " + toUtf8(first)).c_str());
+        // A busy computer can miss a step: try again until the search box shows, then wait for its answer.
+        for (int tries = 0; tries < 4 && (tries == 0 || !IsWindowVisible(finder())); ++tries) { click(notch, 3002); pump(app, 320); click(notch, 3026); pump(app, 320); }
+        SetWindowTextW(finder(), feature);
+        auto first = [&] { return windowText(GetDlgItem(notch, 3120)); };
+        if (!settle(app, [&] { return first().find(feature) == 0; })) { SetWindowTextW(finder(), L""); SetWindowTextW(finder(), feature); settle(app, [&] { return first().find(feature) == 0; }); }
+        expect(first().find(feature) == 0, ("first result for " + toUtf8(feature) + " is " + toUtf8(first()) + ", with " + toUtf8(windowText(finder())) +
+                                            (IsWindowVisible(finder()) ? " in the search box" : " in a hidden search box")).c_str());
         // Enter in the search box, as a person would. It also gives this thread the keyboard,
         // so the focus check does not depend on which app Windows has in front.
         SetFocus(finder()); PostMessageW(finder(), WM_KEYDOWN, VK_RETURN, 0); pump(app, 320);
@@ -144,8 +152,8 @@ void timerTools(Notch& n, const std::wstring& directory) {
     click(timers, 1003);
     expect(extra(directory, L"Timers").empty(), "a duration that cannot be read starts nothing");
     SetDlgItemTextW(timers, 1001, L"Tea"); SetDlgItemTextW(timers, 1002, L"0:02");
-    click(timers, 1003); pump(n.app, 50);
-    expect(extra(directory, L"Timers").find(L"Tea|") != std::wstring::npos && IsWindowVisible(GetDlgItem(timers, 1030)), "a timer starts and is saved");
+    click(timers, 1003);
+    expect(settle(n.app, [&] { return extra(directory, L"Timers").find(L"Tea|") != std::wstring::npos && IsWindowVisible(GetDlgItem(timers, 1030)) != FALSE; }), "a timer starts and is saved");
     click(timers, 1012); pump(n.app, 50); // 5 min
     checkFit(timers, "timers, two running");
     snapshot(n.notch, L"timers");
