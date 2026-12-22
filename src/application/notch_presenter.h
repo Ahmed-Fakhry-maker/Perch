@@ -4,9 +4,22 @@
 #include <set>
 #include <sstream>
 #include <utility>
+#include <vector>
 
 namespace dayapp {
-enum class NotchActivity { Idle, Prayer, Due, Stopwatch, Focus, Break, FocusPrompt, Done, Power, Audio, Video, MediaPaused, Shelved, Drop };
+enum class NotchActivity { Idle, Prayer, Due, Stopwatch, Focus, Break, FocusPrompt, Done, Power, Audio, Video, MediaPaused, Shelved, Drop, Extra };
+// Something a feature outside this list shows in the notch. Urgent ones follow a due task, running ones
+// sit beside the stopwatch, and quiet ones appear only when nothing else is happening.
+enum class ExtraLevel { Quiet, Running, Urgent };
+enum class ExtraTint { Accent, Warning, Danger };
+struct NotchExtra {
+    int id = 0;   // the feature that answers a click
+    int icon = 0; // ui::Icon
+    ExtraLevel level = ExtraLevel::Quiet;
+    ExtraTint tint = ExtraTint::Accent;
+    std::wstring label, value; // value is the changing part, such as a time
+    double progress = -1;
+};
 inline bool isMedia(NotchActivity a) { return a == NotchActivity::Audio || a == NotchActivity::Video || a == NotchActivity::MediaPaused; }
 // Read-only facts. Task titles never enter this structure, so the collapsed notch cannot show one.
 struct NotchSnapshot {
@@ -28,15 +41,25 @@ struct NotchSnapshot {
     std::int64_t mediaElapsedMs = 0, mediaDurationMs = 0;
     bool mediaCanPrevious = false, mediaCanNext = false;
     int shelved = 0; // files just dropped on the notch, shown for a moment
+    std::vector<NotchExtra> extras; // the first of each level wins
 };
 struct NotchView {
     NotchActivity activity;
     std::wstring label, value; // value is the changing part, drawn with stable digits
     double progress;
+    int extra = 0, icon = 0; // for NotchActivity::Extra
+    ExtraTint tint = ExtraTint::Accent;
     NotchView(NotchActivity a = NotchActivity::Idle, std::wstring l = {}, std::wstring v = {}, double p = -1)
         : activity(a), label(std::move(l)), value(std::move(v)), progress(p) {}
-    bool operator==(const NotchView& o) const { return activity == o.activity && label == o.label && value == o.value && progress == o.progress; }
+    explicit NotchView(const NotchExtra& e) : NotchView(NotchActivity::Extra, e.label, e.value, e.progress) { extra = e.id; icon = e.icon; tint = e.tint; }
+    bool operator==(const NotchView& o) const {
+        return activity == o.activity && label == o.label && value == o.value && progress == o.progress && extra == o.extra && icon == o.icon && tint == o.tint;
+    }
 };
+inline const NotchExtra* firstExtra(const NotchSnapshot& s, ExtraLevel level) {
+    for (const auto& e : s.extras) if (e.level == level && e.id) return &e;
+    return nullptr;
+}
 inline std::wstring minutesSeconds(std::uint64_t seconds) {
     std::wostringstream text;
     text << std::setfill(L'0');
@@ -73,27 +96,33 @@ inline NotchView describeActivity(NotchActivity activity, const NotchSnapshot& s
     case NotchActivity::Stopwatch: return {activity, L"Stopwatch", minutesSeconds(s.stopwatchMs / 1000)};
     case NotchActivity::Audio: case NotchActivity::Video: case NotchActivity::MediaPaused: return {activity, s.mediaTitle, mediaTime(s)};
     case NotchActivity::Prayer: return {activity, s.prayer};
+    case NotchActivity::Extra: for (auto level : {ExtraLevel::Urgent, ExtraLevel::Running, ExtraLevel::Quiet}) if (auto e = firstExtra(s, level)) return NotchView(*e); break;
     case NotchActivity::Idle: break;
     }
     return {NotchActivity::Idle, s.open ? std::to_wstring(s.open) + L" open" : L"All done"};
 }
 // When activities overlap the most urgent one wins; the rest stay in the expanded view.
 inline NotchView presentNotch(const NotchSnapshot& s) {
+    const NotchExtra* extra = nullptr;
     auto choose = [&] {
         if (s.power && s.powerSeconds <= 60) return NotchActivity::Power;
         if (s.duePreview) return NotchActivity::Due;
         if (s.doneFeedback) return NotchActivity::Done;
+        if ((extra = firstExtra(s, ExtraLevel::Urgent)) != nullptr) return NotchActivity::Extra;
         if (s.shelved > 0) return NotchActivity::Shelved;
         if (s.focus == FocusPhase::Focus) return NotchActivity::Focus;
         if (s.focus == FocusPhase::Break) return NotchActivity::Break;
         if (s.focus != FocusPhase::Idle) return NotchActivity::FocusPrompt;
         if (s.stopwatch) return NotchActivity::Stopwatch;
+        if ((extra = firstExtra(s, ExtraLevel::Running)) != nullptr) return NotchActivity::Extra;
         if (s.media) return mediaActivity(s);
         if (s.power) return NotchActivity::Power;
         if (s.showPrayer && !s.prayer.empty()) return NotchActivity::Prayer;
+        if ((extra = firstExtra(s, ExtraLevel::Quiet)) != nullptr) return NotchActivity::Extra;
         return NotchActivity::Idle;
     };
-    return describeActivity(choose(), s);
+    auto activity = choose();
+    return extra ? NotchView(*extra) : describeActivity(activity, s);
 }
 // Another window that sits above the notch in the z-order. Windows that come and go by themselves,
 // such as menus and tooltips, or that cannot be clicked, never push the notch down.

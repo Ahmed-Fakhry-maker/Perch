@@ -18,7 +18,7 @@
 namespace dayapp {
 namespace {
 enum { SearchCity=1001, Results, Method, School, Apply, Cancel, Forget, Change, Banner,
-       Reminder=1050, Preview, Kahf, FirstRow=1100 };
+       Reminder=1050, Preview, Kahf, Ramadan, RamadanStart, FirstRow=1100 };
 const int reminderMinutes[]={0,prayer::atPrayerTime,5,10,15,30};
 constexpr int reminderCount=6;
 const wchar_t* reminderNames[]={L"Off",L"At prayer time",L"5 minutes before",L"10 minutes before",L"15 minutes before",L"30 minutes before"};
@@ -26,7 +26,12 @@ const wchar_t* adhan=L"Adhan";
 const wchar_t* names[]={L"Fajr",L"Dhuhr",L"Asr",L"Maghrib",L"Isha"};
 const wchar_t* periods[]={L"Dawn",L"Noon",L"Afternoon",L"Sunset",L"Night"};
 const wchar_t* methods[]={L"Automatic by city",L"Muslim World League",L"Egyptian General Authority of Survey",
-                          L"North America (ISNA)",L"University of Islamic Sciences, Karachi",L"Umm al-Qura, Makkah"};
+                          L"North America (ISNA)",L"University of Islamic Sciences, Karachi",L"Umm al-Qura, Makkah",
+                          L"Diyanet, Turkey",L"Kuwait",L"Qatar",L"Institute of Geophysics, Tehran"};
+static_assert(sizeof(methods)/sizeof(*methods)==prayer::MethodCount,"Every method needs a name");
+// Where Ramadan is begun by a local sighting, it can start later than in Makkah.
+const int startAdjustments[]={0,-1,-2,1};
+const wchar_t* startNames[]={L"Ramadan starts as in Makkah",L"Ramadan starts a day later",L"Ramadan starts two days later",L"Ramadan starts a day earlier"};
 int localDay(const SYSTEMTIME& t){return civil::gregorianDay({t.wYear,t.wMonth,t.wDay});}
 std::wstring hhmm(const SYSTEMTIME& t) {
     std::wostringstream s;
@@ -62,7 +67,7 @@ struct PrayerWindow::Impl {
     HWND results=nullptr,empty=nullptr,methodLabel=nullptr,method=nullptr,schoolLabel=nullptr,school=nullptr;
     HWND apply=nullptr,cancel=nullptr,forget=nullptr,status=nullptr;
     HWND change=nullptr,city=nullptr,date=nullptr,banner=nullptr,rows[prayer::Count]{},note=nullptr;
-    HWND reminderLabel=nullptr,reminder=nullptr,preview=nullptr,kahf=nullptr;
+    HWND reminderLabel=nullptr,reminder=nullptr,preview=nullptr,kahf=nullptr,ramadan=nullptr,ramadanStart=nullptr;
     HFONT normal=nullptr,title=nullptr,bold=nullptr,smallFont=nullptr;
     HBRUSH canvas=nullptr,surface=nullptr;
     ui::Palette palette;
@@ -103,11 +108,19 @@ struct PrayerWindow::Impl {
                 }
             }
             auto next=times.today.available?times.next(now):prayer::Next{};
+            auto fast=choice.ramadan?prayer::nextFastingMoment(times,day,now,choice.hijriAdjustment):prayer::FastingMoment{};
             highlight=-1;
-            if(next.index>=0) {
+            if(next.index>=0&&times.today.utc[next.index]==next.utc)highlight=next.index;
+            if(fast) {
+                auto t=zone.local(fast.utc);
+                int fastDay=localDay(t);
+                nextTitle=L"Ramadan "+number(ummalqura::fromDay(fastDay+choice.hijriAdjustment).day)+(fastDay>day?L"   \u00b7   Tomorrow":L"");
+                nextValue=(fast.iftar?L"Iftar at ":L"Suhoor ends at ")+hhmm(t);
+                countdown=remaining(fast.utc-now);
+                setSummary((fast.iftar?L"Iftar ":L"Suhoor ends ")+hhmm(t));
+            } else if(next.index>=0) {
                 auto t=zone.local(next.utc);
                 bool tomorrow=localDay(t)>day;
-                if(times.today.utc[next.index]==next.utc)highlight=next.index;
                 nextTitle=tomorrow?L"Next prayer   \u00b7   Tomorrow":L"Next prayer";
                 nextValue=std::wstring(names[next.index])+L" at "+hhmm(t);
                 countdown=remaining(next.utc-now);
@@ -161,7 +174,7 @@ struct PrayerWindow::Impl {
             ShowWindow(c,editing?SW_SHOWNA:SW_HIDE);
         ShowWindow(forget,editing&&choice.city.id?SW_SHOWNA:SW_HIDE);
         ShowWindow(empty,SW_HIDE);
-        for(HWND c:{city,date,change,banner,note,reminderLabel,reminder,preview,kahf})ShowWindow(c,editing?SW_HIDE:SW_SHOWNA);
+        for(HWND c:{city,date,change,banner,note,reminderLabel,reminder,preview,kahf,ramadan,ramadanStart})ShowWindow(c,editing?SW_HIDE:SW_SHOWNA);
         for(HWND c:rows)ShowWindow(c,editing?SW_HIDE:SW_SHOWNA);
         layout();
     }
@@ -183,9 +196,19 @@ struct PrayerWindow::Impl {
         if(minutes)selected.lastReminder=minutes;else if(choice.reminderMinutes)selected.lastReminder=choice.reminderMinutes;
         prayer::savePreference(file,selected);choice=selected;showReminder();
     }
+    void showRamadan() {
+        SendMessageW(ramadan,BM_SETCHECK,choice.ramadan?BST_CHECKED:BST_UNCHECKED,0);
+        for(int i=0;i<4;++i)if(startAdjustments[i]==choice.hijriAdjustment)SendMessageW(ramadanStart,CB_SETCURSEL,i,0);
+        EnableWindow(ramadanStart,choice.ramadan);
+    }
+    void setRamadan(bool on,int adjustment) {
+        auto selected=choice;selected.ramadan=on;selected.hijriAdjustment=adjustment;
+        try {prayer::savePreference(file,selected);}catch(...) {showRamadan();throw;}
+        choice=selected;showRamadan();tick();
+    }
     void display() {
         mode(false);
-        showReminder();
+        showReminder();showRamadan();
         SendMessageW(kahf,BM_SETCHECK,choice.kahf?BST_CHECKED:BST_UNCHECKED,0);
         tick();
         SetFocus(change);
@@ -216,6 +239,7 @@ struct PrayerWindow::Impl {
         prayer::saveKahfDelivery(file,friday);
     }
     void command(int id) {
+        if(id==Ramadan){setRamadan(SendMessageW(ramadan,BM_GETCHECK,0,0)==BST_CHECKED,choice.hijriAdjustment);return;}
         if(id==Kahf) {
             auto selected=choice;selected.kahf=SendMessageW(kahf,BM_GETCHECK,0,0)==BST_CHECKED;
             try {prayer::savePreference(file,selected);choice=selected;}
@@ -248,6 +272,7 @@ struct PrayerWindow::Impl {
         selected.lastReminder=choice.lastReminder;
         selected.reminders=choice.reminders;
         selected.kahf=choice.kahf;selected.kahfDay=choice.kahfDay;
+        selected.ramadan=choice.ramadan;selected.hijriAdjustment=choice.hijriAdjustment;
         prayer::CityClock selectedZone;
         selectedZone.select(selected.city.zone);
         prayer::savePreference(file,selected);
@@ -314,6 +339,10 @@ struct PrayerWindow::Impl {
         preview=button(L"Preview Adhan",Preview);
         kahf=control(L"BUTTON",L"Remind me to read Surat Al-Kahf every Friday at 09:00",Kahf,WS_TABSTOP|BS_AUTOCHECKBOX|BS_MULTILINE);
         SetWindowTheme(kahf,L"",L""); // a themed checkbox ignores the text color, so dark mode would hide it
+        ramadan=control(L"BUTTON",L"Show suhoor and iftar times during Ramadan",Ramadan,WS_TABSTOP|BS_AUTOCHECKBOX|BS_MULTILINE);
+        SetWindowTheme(ramadan,L"",L"");
+        ramadanStart=control(L"COMBOBOX",L"",RamadanStart,WS_TABSTOP|CBS_DROPDOWNLIST);
+        for(auto text:startNames)SendMessageW(ramadanStart,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(text));
         theme();fonts();viewport.attach(window,[this]{layout();});
     }
     void layout() {
@@ -324,7 +353,7 @@ struct PrayerWindow::Impl {
         int textWidth=width-162,cityHeight=ui::wrappedTextHeight(city,dpi,textWidth,24),dateHeight=ui::wrappedTextHeight(date,dpi,textWidth,23);
         int bannerTop=std::max(58,22+cityHeight+dateHeight),rowsTop=bannerTop+97;
         int noteHeight=ui::wrappedTextHeight(note,dpi,width,49);
-        int h=viewport.begin(window,dpi,editing?(narrow?714:594):rowsTop+noteHeight+148+prayer::Count*46);
+        int h=viewport.begin(window,dpi,editing?(narrow?714:594):rowsTop+noteHeight+248+prayer::Count*46);
         auto place=[&](HWND c,int left,int y,int size,int height) {
             viewport.place(c,x+left,y,size,height);
         };
@@ -348,12 +377,13 @@ struct PrayerWindow::Impl {
             place(change,width-150,8,150,37);
             place(city,0,6,textWidth,cityHeight);place(date,0,9+cityHeight,textWidth,dateHeight);
             place(banner,0,bannerTop,width,84);
-            int step=std::min(66,(h-rowsTop-noteHeight-148)/prayer::Count);
+            int step=std::min(66,(h-rowsTop-noteHeight-248)/prayer::Count);
             for(int i=0;i<prayer::Count;++i)place(rows[i],0,rowsTop+i*step,width,step-4);
             place(note,0,rowsTop+10+prayer::Count*step,width,noteHeight);
-            place(reminderLabel,0,h-130,width,22);
-            place(reminder,0,h-104,width-162,150);place(preview,width-150,h-106,150,36);
-            place(kahf,0,h-56,width,40);
+            place(reminderLabel,0,h-230,width,22);
+            place(reminder,0,h-204,width-162,150);place(preview,width-150,h-206,150,36);
+            place(kahf,0,h-156,width,40);
+            place(ramadan,0,h-108,width,40);place(ramadanStart,0,h-62,width,150);
         }
         // Owner-drawn statics retain their old pixels on a shrink unless invalidated.
         RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
@@ -410,6 +440,10 @@ struct PrayerWindow::Impl {
                     try {setReminder(reminderMinutes[index]);}catch(...) {showReminder();throw;}
                 }
             }
+            else if(LOWORD(w)==RamadanStart&&HIWORD(w)==CBN_SELCHANGE) {
+                int index=static_cast<int>(SendMessageW(ramadanStart,CB_GETCURSEL,0,0));
+                if(index>=0&&index<4)setRamadan(choice.ramadan,startAdjustments[index]);
+            }
             else if(LOWORD(w)==SearchCity&&HIWORD(w)==EN_CHANGE)filter();
             else if(LOWORD(w)==Results&&HIWORD(w)==LBN_DBLCLK)command(Apply);
             else if(HIWORD(w)==BN_CLICKED)command(LOWORD(w));
@@ -417,7 +451,7 @@ struct PrayerWindow::Impl {
         case WM_DRAWITEM:draw(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
         case WM_CTLCOLORSTATIC:{
             auto c=reinterpret_cast<HWND>(l);auto dc=reinterpret_cast<HDC>(w);
-            SetTextColor(dc,c==status?palette.danger:c==city||c==kahf?palette.text:palette.muted);
+            SetTextColor(dc,c==status?palette.danger:c==city||c==kahf||c==ramadan?palette.text:palette.muted);
             SetBkColor(dc,palette.canvas);return reinterpret_cast<LRESULT>(canvas);}
         case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:{
             auto dc=reinterpret_cast<HDC>(w);SetTextColor(dc,palette.text);SetBkColor(dc,palette.surface);
@@ -464,6 +498,8 @@ void PrayerWindow::acknowledge(const PrayerAlert& alert){impl_->acknowledge(aler
 const std::wstring& PrayerWindow::summary()const{return impl_->summary;}
 bool PrayerWindow::remindersEnabled()const{return impl_->choice.city.id&&(impl_->choice.reminderMinutes!=0||impl_->choice.kahf);}
 bool PrayerWindow::remindersConfigured()const{return impl_->choice.city.id&&impl_->problem.empty()&&!impl_->countdown.empty();}
+bool PrayerWindow::ramadanOn()const{return impl_->choice.ramadan;}
+void PrayerWindow::turnRamadan(bool on){impl_->setRamadan(on,impl_->choice.hijriAdjustment);}
 HWND PrayerWindow::show(HWND parent) {
     if(!IsWindow(impl_->window))ui::createTool(parent,L"Perch.PrayerTimes",L"Prayer times",Impl::procedure,impl_.get());
     if(!impl_->shown) {

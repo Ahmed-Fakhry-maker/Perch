@@ -11,6 +11,7 @@
 #include "message_dialog.h"
 #include "card_stack.h"
 #include "notch_window.h"
+#include "extras.h"
 #include "../infrastructure/sqlite_repository.h"
 #include "../platform/app_settings.h"
 #include "../platform/tray.h"
@@ -42,7 +43,7 @@ std::wstring addedDate(const Task& task) {
 
 // The window that keeps Perch running. It is never shown: the notch is the whole interface,
 // and this window receives the tray, hotkey, timer, power and session messages behind it.
-struct MainWindow::Impl : NotchHost {
+struct MainWindow::Impl : NotchHost, ExtrasHost {
     SqliteRepository& repository;
     TaskService service;
     CalendarSyncService calendarSync;
@@ -80,10 +81,12 @@ struct MainWindow::Impl : NotchHost {
     std::int64_t dayEnd = 0;
     std::wstring status;
     bool failed = false;
+    Extras extras;
     Impl(SqliteRepository& tasks, std::wstring directory, std::unique_ptr<CalendarGateway> gateway, AppOptions appOptions)
         : repository(tasks), service(tasks), calendarSync(tasks,std::move(gateway)), calendarWindow(calendarSync), options(appOptions),
           googleClock(appOptions.synchronizeClock), localCalendar(googleClock), prayers(googleClock,directory), settings(directory),
-          calendarRepository(tasks), dataDirectory(std::move(directory)) { appearance()=settings.appearance; themeMenusNow(); shelf.load(dataDirectory); }
+          calendarRepository(tasks), dataDirectory(std::move(directory)),
+          extras(*this,dataDirectory,prayers,ExtrasOptions{appOptions.controlSystem,appOptions.network}) { appearance()=settings.appearance; themeMenusNow(); shelf.load(dataDirectory); }
     static void themeMenusNow() {Palette palette;palette.update();themeMenus(palette);}
     // Reads what the closed notch needs, then lets the open view follow.
     void refresh() {
@@ -207,6 +210,7 @@ struct MainWindow::Impl : NotchHost {
             advanceFocus(ticks);warnPower();
         });
         if(options.readMedia&&settings.notchMedia&&settings.notch)media.request();
+        guard([&]{extras.tick();});
         notch.tick();
     }
     // The notch is the only warning before a forced shutdown. While it is turned off, a card says it.
@@ -265,6 +269,7 @@ struct MainWindow::Impl : NotchHost {
             }
         }
         if(ticks<shelvedUntil)s.shelved=shelvedCount;
+        extras.snapshot(s);
         return s;
     }
     static std::int64_t utcMilliseconds() {
@@ -289,7 +294,7 @@ struct MainWindow::Impl : NotchHost {
         auto onOff=[](bool on){return std::wstring(on?L"On":L"Off");};
         static const wchar_t* looks[]={L"Same as Windows",L"Light",L"Dark"};
         const std::wstring current=L"Current";
-        return {
+        std::vector<NotchFeature> list={
             entry(ListBase+1,Icon::List,L"Today & overdue",L"today due tasks list اليوم",dayapp::number(counts.today),L"Today"),
             entry(FeatureFocus,Icon::Focus,L"Focus session",L"pomodoro timer break concentrate تركيز مؤقت",focusTimer.active()?L"Running":L"",L"Focus"),
             entry(OpenStopwatch,Icon::Stopwatch,L"Stopwatch",L"timer laps time ساعة ايقاف",stopwatch.running()?L"Running":L"",L"Stopwatch"),
@@ -323,6 +328,8 @@ struct MainWindow::Impl : NotchHost {
             entry(ToggleStartup,Icon::Window,L"Start with Windows",L"startup sign in boot login تشغيل",options.installed?onOff(startup.enabled(currentExecutable())):L"Not for portable copies",L""),
             entry(ToggleNotch,Icon::Close,settings.notch?L"Hide the notch":L"Keep the notch visible",L"show notch turn off اخفاء"),
             entry(ExitWindow,Icon::Exit,L"Exit Perch",L"quit close stop خروج")};
+        extras.features(list);
+        return list;
     }
     void notchRun(int id,POINT menuAt) override {
         status.clear();running=true;
@@ -342,7 +349,7 @@ struct MainWindow::Impl : NotchHost {
             case ComposeTask:notchCompose(NewTask());break;
             case About:aboutDialog();break;
             case OpenStopwatch:case OpenCalendar:case OpenPower:case OpenLocalCalendar:case OpenPrayer:case OpenShelf:openTool(id);break;
-            default:settingsCommand(id);
+            default:if(!extras.run(id,menuAt))settingsCommand(id);
             }
         } catch(const std::exception& error) {report(error);}
         running=false;
@@ -468,6 +475,13 @@ struct MainWindow::Impl : NotchHost {
         default:break;
         }
     }
+    void notchOpenExtra(int id) override {guard([&]{extras.open(id);});}
+    // Companion features ------------------------------------------------------------------
+    HWND extrasParent() override {return notch.prepare(window);}
+    void extrasShow(HWND tool,HWND focus,int width,bool keepOpen) override {notch.showTool(tool,focus,width,keepOpen);}
+    void extrasNotice(const std::wstring& text,bool error) override {notice(text,error);}
+    CardStack& extrasCards() override {return cards;}
+    void extrasChanged() override {notch.refresh();}
     void notchMedia(MediaCommand command) override {
         if(!options.readMedia)return;
         media.send(command);mediaClock.keep(GetTickCount64());
@@ -530,12 +544,12 @@ struct MainWindow::Impl : NotchHost {
         }
         // A tool sees its own keys first. Whatever it leaves moves the focus around the whole notch.
         if(editor.translate(message)||prayers.translate(message)||localCalendar.translate(message)||powerWindow.translate(message)||
-           calendarWindow.translate(message)||stopwatch.translate(message)||shelf.translate(message))return true;
+           calendarWindow.translate(message)||stopwatch.translate(message)||shelf.translate(message)||extras.translate(message))return true;
         return notch.translate(message);
     }
     // Tray, settings and data --------------------------------------------------------------
     void started() {
-        refresh();prayers.restore();
+        refresh();prayers.restore();extras.start();
         bool reachable=tray.add(window);
         if(settings.shortcut&&!registerShortcut(settings.shortcut))
             notice(std::wstring(captureShortcuts()[settings.shortcut].name)+L" is used by another app. Choose another in Settings & data.",true);
@@ -693,6 +707,7 @@ struct MainWindow::Impl : NotchHost {
         if(focusTimer.active())active+=L"Your focus session will end.\n";
         if(stopwatch.running())active+=L"The stopwatch will stop and its laps will be lost.\n";
         if(editor.handle()&&editor.unsaved())active+=L"The task you are editing has not been saved.\n";
+        active+=extras.running();
         if(!active.empty()&&!ui::confirmMessage(dialogOwner(),L"Exit Perch",L"Exit and stop what's running?",active+L"\nTask and Adhan reminders pause until you open Perch again.",L"Exit Perch"))return;
         exitNow();
     }
@@ -729,6 +744,7 @@ struct MainWindow::Impl : NotchHost {
         case WM_QUERYENDSESSION:return TRUE;
         case WM_ENDSESSION:if(w)exitNow();return 0;
         case WM_DESTROY:
+            extras.stop();
             notch.enable(false,nullptr);cards.clear();prayers.stopAdhan();registerShortcut(0);tray.remove();
             for(UINT_PTR timer:{UINT_PTR(2),UINT_PTR(4),UINT_PTR(CalendarSyncService::timerId)})KillTimer(window,timer);
             PostQuitMessage(0);return 0;

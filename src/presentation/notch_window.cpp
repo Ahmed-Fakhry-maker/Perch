@@ -25,7 +25,7 @@ enum Timer { Feedback=2, RowDone, Parse, Notice, Pointer };
 constexpr double seeThroughOpacity=.15;
 constexpr int maxRows=8,shortRows=3,maxActivities=3,entryWidth=352,openWidth=388,toolTop=52;
 constexpr int mediaTitleWidth=180;
-constexpr int tileColumns=4,maxTiles=16,tileWidth=82,tileHeight=74,maxResults=5,resultHeight=48;
+constexpr int tileColumns=4,maxTiles=20,tileWidth=82,tileHeight=74,maxResults=5,resultHeight=48;
 struct ListName { Filter filter; const wchar_t* name; const wchar_t* heading; };
 const ListName listNames[]={{Filter::All,L"All tasks",L"Perch"},{Filter::Today,L"Today & overdue",L"Today"},{Filter::Upcoming,L"Upcoming",L"Upcoming"},
     {Filter::Important,L"Important",L"Important"},{Filter::Completed,L"Completed",L"Completed"}};
@@ -412,7 +412,9 @@ struct NotchWindow::Impl {
             if(progress>=0&&!animating()) {
                 float thickness=static_cast<float>(dpi)/96*2;
                 auto points=track(static_cast<float>(w),static_cast<float>(h),s,r,thickness*1.25f,capsule);
-                Pen rail(ui::color(shell.divider),thickness),bright(ui::color(compact.activity==NotchActivity::Break?shell.amber:shell.seafoam),thickness);
+                COLORREF lit=compact.activity==NotchActivity::Break||(compact.activity==NotchActivity::Extra&&compact.tint==ExtraTint::Warning)?shell.amber:
+                    compact.activity==NotchActivity::Extra&&compact.tint==ExtraTint::Danger?shell.salmon:shell.seafoam;
+                Pen rail(ui::color(shell.divider),thickness),bright(ui::color(lit),thickness);
                 for(Pen* pen:{&rail,&bright}){pen->SetStartCap(LineCapRound);pen->SetEndCap(LineCapRound);pen->SetLineJoin(LineJoinRound);}
                 if(view!=View::Closed&&points.size()>1)graphics.DrawLines(&rail,points.data(),static_cast<INT>(points.size()));
                 auto done=portion(points,progress);
@@ -424,6 +426,7 @@ struct NotchWindow::Impl {
         if(!IsWindowVisible(backdrop))ShowWindow(backdrop,SW_SHOWNOACTIVATE);
     }
     double currentProgress() const {
+        if(view==View::Closed&&compact.activity==NotchActivity::Extra)return compact.progress;
         return (view==View::Closed||view==View::Focus)&&(compact.activity==NotchActivity::Focus||compact.activity==NotchActivity::Break)?compact.progress:-1;
     }
     bool animating() const {return animationLength>0;}
@@ -924,6 +927,8 @@ struct NotchWindow::Impl {
         if(snapshot.focus!=FocusPhase::Idle)next.push_back(describeActivity(snapshot.focus==FocusPhase::Focus?NotchActivity::Focus:snapshot.focus==FocusPhase::Break?NotchActivity::Break:NotchActivity::FocusPrompt,snapshot));
         if(snapshot.stopwatch)next.push_back(describeActivity(NotchActivity::Stopwatch,snapshot));
         if(snapshot.power&&!powerUrgent)next.push_back(describeActivity(NotchActivity::Power,snapshot));
+        for(const auto& extra:snapshot.extras)
+            if(extra.id&&extra.level!=ExtraLevel::Quiet&&next.size()<static_cast<std::size_t>(maxActivities))next.push_back(NotchView(extra));
         activities=std::move(next);
         media=snapshot.media;mediaPlaying=snapshot.mediaPlaying;canPrevious=snapshot.mediaCanPrevious;canNext=snapshot.mediaCanNext;
         mediaView=media?describeActivity(mediaActivity(snapshot),snapshot):NotchView();
@@ -1085,6 +1090,7 @@ struct NotchWindow::Impl {
         switch(activity) {
         case NotchActivity::Focus:case NotchActivity::Break:case NotchActivity::FocusPrompt:openFocus();break;
         case NotchActivity::Stopwatch:case NotchActivity::Power:case NotchActivity::Prayer:case NotchActivity::Due:case NotchActivity::Shelved:host.notchOpenActivity(activity);break;
+        case NotchActivity::Extra:host.notchOpenExtra(compact.extra);break;
         default:openTasks(false);
         }
     }
@@ -1123,6 +1129,7 @@ struct NotchWindow::Impl {
             int index=id-Activity;if(index>=static_cast<int>(activities.size()))return;
             auto kind=activities[index].activity;
             if(kind==NotchActivity::Stopwatch||kind==NotchActivity::Power||isMedia(kind))host.notchOpenActivity(kind);
+            else if(kind==NotchActivity::Extra)host.notchOpenExtra(activities[index].extra);
             else openFocus();
             return;
         }
@@ -1307,6 +1314,7 @@ struct NotchWindow::Impl {
         int size=20;
         float ix=static_cast<float>(px(x)),iy=static_cast<float>(px((h-size)/2.)),s=static_cast<float>(px(size));
         COLORREF tint=value.activity==NotchActivity::Due||value.activity==NotchActivity::Break||value.activity==NotchActivity::FocusPrompt||value.activity==NotchActivity::MediaPaused?shell.amber:value.activity==NotchActivity::Power?shell.salmon:shell.seafoam;
+        if(value.activity==NotchActivity::Extra)tint=value.tint==ExtraTint::Warning?shell.amber:value.tint==ExtraTint::Danger?shell.salmon:shell.seafoam;
         switch(value.activity) {
         case NotchActivity::Idle:ui::brandMark(dc,ix-px(1),iy-px(1),s+px(2),shell.highContrast?shell.mist:tint,shell.charcoal);break;
         case NotchActivity::Done:ringCheck(dc,x,(h-size)/2,size,tint);break;
@@ -1317,6 +1325,7 @@ struct NotchWindow::Impl {
         case NotchActivity::Video:ui::icon(dc,ui::Icon::Video,ix,iy,s,tint);break;
         case NotchActivity::MediaPaused:ui::icon(dc,ui::Icon::Pause,ix,iy,s,tint);break;
         case NotchActivity::Shelved:case NotchActivity::Drop:ui::icon(dc,ui::Icon::Shelf,ix,iy,s,tint);break;
+        case NotchActivity::Extra:ui::icon(dc,static_cast<ui::Icon>(value.icon),ix,iy,s,tint);break;
         default:clockIcon(dc,ix,iy,s,tint);
         }
         int tx=x+size+10,lw=textWidth(value.label,labelFont);

@@ -1,0 +1,41 @@
+#pragma once
+#include "../application/notch_features.h"
+#include "../application/notch_presenter.h"
+#include "../platform/windows_util.h"
+#include <memory>
+
+namespace dayapp {
+class CardStack;
+class PrayerWindow;
+// What the companion features need from the window that keeps Perch running.
+struct ExtrasHost {
+    virtual ~ExtrasHost() = default;
+    virtual HWND extrasParent() = 0;                                   // gets the notch ready for a tool
+    virtual void extrasShow(HWND tool, HWND focus, int width, bool keepOpen) = 0;
+    virtual void extrasNotice(const std::wstring& text, bool error) = 0; // in the notch while open, otherwise on a card
+    virtual CardStack& extrasCards() = 0;
+    virtual void extrasChanged() = 0;                                  // the notch has something new to show
+};
+struct ExtrasOptions {
+    bool controlSystem = false; // tests never change volume, brightness, radios or the taskbar, keep the PC awake or read the clipboard
+    bool network = false;       // tests never ask for the weather, lyrics or updates
+};
+// The companion features: tasbih and the prayer log, timers, system controls, captures and the dock.
+// Each is one entry in the notch's feature list, so it is found the same way as everything else.
+class Extras {
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+public:
+    Extras(ExtrasHost& host, const std::wstring& directory, PrayerWindow& prayers, ExtrasOptions options);
+    ~Extras();
+    void start();                                        // once the main window exists
+    void features(std::vector<NotchFeature>& list) const; // adds its entries to the notch's list
+    bool run(int id, POINT menuAt);                      // false when the id is not one of its features
+    void open(int id);                                   // a click on what it shows in the notch
+    void tick();                                         // every second
+    void snapshot(NotchSnapshot& snapshot);              // what the closed notch may show
+    bool translate(MSG& message);
+    std::wstring running() const;                        // what exiting would stop, one line each
+    void stop();                                         // before exit: gives back everything it changed
+};
+}

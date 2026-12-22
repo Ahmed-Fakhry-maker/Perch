@@ -33,6 +33,7 @@ public:
     virtual bool notchExpanded()=0;                   // the long task list
     virtual void notchExpand(bool on)=0;
     virtual void notchOpenActivity(NotchActivity activity)=0;
+    virtual void notchOpenExtra(int id){(void)id;}       // a click on what a feature shows in the notch
     virtual FocusTimer& notchFocus()=0;
     virtual FocusDurations notchDurations()=0;
     virtual FocusDay notchFocusToday()=0;

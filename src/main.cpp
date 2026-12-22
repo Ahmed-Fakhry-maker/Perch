@@ -121,6 +121,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int) {
             if(options.explicitDirectory)again+=L" --data-dir \""+directory+L"\"";
             if(again.size()<RESTART_MAX_CMD_LINE)RegisterApplicationRestart(again.c_str(),0);
             dayapp::AppOptions app;
+            app.controlSystem=true;app.network=true;
             app.installed=!options.explicitDirectory&&!options.portable;
             app.synchronizeClock=true;
             app.readMedia=true;

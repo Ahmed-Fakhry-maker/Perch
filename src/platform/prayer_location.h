@@ -20,6 +20,8 @@ struct Preference {
     bool kahf=true;
     int kahfDay=0; // Last Friday answered, as a civil day number.
     int lastReminder=15; // The timing to return to when reminders are turned on again.
+    bool ramadan=true;   // suhoor and iftar times replace the next prayer during Ramadan
+    int hijriAdjustment=0; // days, for a Ramadan begun by local sighting
     Settings settings() const {
         return {city.latitude,city.longitude,method==Automatic?methodFor(city.country):method,hanafi};
     }

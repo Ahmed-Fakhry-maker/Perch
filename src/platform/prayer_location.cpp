@@ -81,6 +81,9 @@ Preference loadPreference(const std::wstring& file) {
     choice.lastReminder=choice.reminderMinutes?choice.reminderMinutes:last?last:15;
     choice.kahf=GetPrivateProfileIntW(L"Prayer",L"KahfReminder",1,file.c_str())!=0;
     choice.kahfDay=static_cast<int>(GetPrivateProfileIntW(L"Prayer",L"KahfDelivered",0,file.c_str()));
+    choice.ramadan=GetPrivateProfileIntW(L"Prayer",L"RamadanTimes",1,file.c_str())!=0;
+    int adjustment=static_cast<int>(GetPrivateProfileIntW(L"Prayer",L"HijriAdjustment",0,file.c_str()));
+    choice.hijriAdjustment=std::abs(adjustment)<=maximumAdjustment?adjustment:0;
     for(int i=0;i<Count;++i) {
         wchar_t delivery[64]{};
         auto key=L"Delivered"+number(i);
@@ -96,6 +99,8 @@ void savePreference(const std::wstring& file,const Preference& choice) {
     if(!WritePrivateProfileStringW(L"Prayer",L"ReminderMinutes",number(choice.reminderMinutes).c_str(),file.c_str())||
        !WritePrivateProfileStringW(L"Prayer",L"LastReminderMinutes",number(choice.reminderMinutes?choice.reminderMinutes:choice.lastReminder).c_str(),file.c_str())||
        !WritePrivateProfileStringW(L"Prayer",L"KahfReminder",choice.kahf?L"1":L"0",file.c_str())||
+       !WritePrivateProfileStringW(L"Prayer",L"RamadanTimes",choice.ramadan?L"1":L"0",file.c_str())||
+       !WritePrivateProfileStringW(L"Prayer",L"HijriAdjustment",number(choice.hijriAdjustment).c_str(),file.c_str())||
        !WritePrivateProfileStringW(L"Prayer",L"Location",choice.city.id?value.c_str():nullptr,file.c_str()))
         throw std::runtime_error("Could not save the location. Check that your data folder is writable.");
 }

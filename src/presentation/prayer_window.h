@@ -37,5 +37,8 @@ public:
     const std::wstring& summary() const;
     bool remindersEnabled() const;
     bool remindersConfigured() const; // a city is set and its times are available
+    // Suhoor and iftar times in place of the next prayer, during Ramadan.
+    bool ramadanOn() const;
+    void turnRamadan(bool on);
 };
 }
