@@ -1,6 +1,7 @@
 #pragma once
 #include "../application/notch_presenter.h"
 #include "../application/notch_features.h"
+#include "../application/media_clock.h"
 #include "../platform/windows_util.h"
 #include <memory>
 #include <vector>
@@ -37,6 +38,9 @@ public:
     virtual FocusDay notchFocusToday()=0;
     virtual void notchStartFocus(TaskId id,const std::wstring& title,const FocusDurations& durations)=0;
     virtual void notchFocusChanged()=0;
+    virtual void notchMedia(MediaCommand command)=0;  // to the app that plays
+    virtual void notchShelve(const std::vector<std::wstring>& paths)=0; // files dropped on the notch
+    virtual bool notchFollowsScreen()=0;              // moves to the screen in use while closed
     virtual void notchHide()=0;
     virtual void notchExit()=0;                       // asks first when something is running or unsaved
 };

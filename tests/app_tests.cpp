@@ -78,10 +78,10 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
     auto key=[&](HWND target,WPARAM code){PostMessageW(target,WM_KEYDOWN,code,0);pump(application,60);};
     open();HWND finder=GetDlgItem(notch,3030);
     expect(IsWindowVisible(finder)!=FALSE,"one click reaches all features");checkFit(notch,"features");
-    for(int i=0;i<12;++i)expect(IsWindowVisible(GetDlgItem(notch,3100+i))&&!windowText(GetDlgItem(notch,3100+i)).empty(),"every tile is shown and named");
-    const wchar_t* names[]={L"Today & overdue",L"Focus session",L"Stopwatch",L"Calendar",L"Prayer times",L"Power schedule",L"Google Calendar",L"New task",L"Theme",
+    for(int i=0;i<13;++i)expect(IsWindowVisible(GetDlgItem(notch,3100+i))&&!windowText(GetDlgItem(notch,3100+i)).empty(),"every tile is shown and named");
+    const wchar_t* names[]={L"Today & overdue",L"Focus session",L"Stopwatch",L"File shelf",L"Calendar",L"Prayer times",L"Power schedule",L"Google Calendar",L"New task",L"Theme",
         L"Back up tasks",L"Settings & data",L"About & shortcuts",L"Quick capture",L"All tasks",L"Upcoming tasks",L"Important tasks",L"Completed tasks",L"Undo last change",L"Import tasks",
-        L"Export to a spreadsheet",L"Open data folder",L"Dark theme",L"Light theme",L"Match Windows theme",L"Quick capture shortcut",L"Prayer time reminders",L"Next prayer in the notch",L"What's playing in the notch",L"Start with Windows",L"Hide the notch",L"Exit Perch"};
+        L"Export to a spreadsheet",L"Open data folder",L"Dark theme",L"Light theme",L"Match Windows theme",L"Quick capture shortcut",L"Prayer time reminders",L"Next prayer in the notch",L"What's playing in the notch",L"Notch follows your screen",L"Start with Windows",L"Hide the notch",L"Exit Perch"};
     for(auto name:names) {
         SetWindowTextW(finder,name);
         auto message="first result for \""+toUtf8(name)+"\" is \""+toUtf8(windowText(GetDlgItem(notch,3120)))+"\"";
@@ -96,7 +96,7 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
     click(notch,3003);pump(application,320);
 
     const std::pair<const wchar_t*,const wchar_t*> tools[]={{L"Stopwatch",L"Perch.Stopwatch"},{L"Calendar",L"Perch.LocalCalendar"},{L"Prayer times",L"Perch.PrayerTimes"},
-        {L"Power schedule",L"Perch.PowerSchedule"},{L"Google Calendar",L"Perch.Calendar"}};
+        {L"Power schedule",L"Perch.PowerSchedule"},{L"Google Calendar",L"Perch.Calendar"},{L"File shelf",L"Perch.Shelf"}};
     for(auto& tool:tools) {
         open();SetWindowTextW(finder,tool.first);SetFocus(finder);key(finder,VK_RETURN);pump(application,320);
         HWND opened=panel(notch,tool.second);

@@ -4,6 +4,7 @@
 #include "local_calendar_window.h"
 #include "prayer_window.h"
 #include "power_window.h"
+#include "shelf_window.h"
 #include "task_editor.h"
 #include "theme.h"
 #include "tool_panel.h"
@@ -23,9 +24,9 @@
 namespace dayapp {
 namespace {
 using namespace ui;
-enum Feature { About = 104, OpenStopwatch = 303, OpenCalendar, OpenPower, OpenLocalCalendar, OpenPrayer, ComposeTask,
+enum Feature { About = 104, OpenStopwatch = 303, OpenCalendar, OpenPower, OpenLocalCalendar, OpenPrayer, ComposeTask, OpenShelf,
                ToggleNotch = 501, ToggleNotchPrayer, ToggleStartup, BackupCommand, ImportCommand, ExportCommand, OpenDataFolder, QuickCapture,
-               OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ShowFeatures, ToggleAdhan, ToggleNotchMedia,
+               OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ShowFeatures, ToggleAdhan, ToggleNotchMedia, ToggleNotchFollow,
                ShortcutBase = 520, AppearanceBase = 540, ListBase = 560 };
 const int captureHotkey = 1;
 const Filter taskListFilters[] = {Filter::All, Filter::Today, Filter::Upcoming, Filter::Important, Filter::Completed};
@@ -58,6 +59,7 @@ struct MainWindow::Impl : NotchHost {
     TaskEditor editor{[this](EditorAction action){editorAction(action);}};
     StopwatchWindow stopwatch;
     PowerWindow powerWindow;
+    ShelfWindow shelf;
     FocusTimer focusTimer;
     DuePreview duePreview;
     MediaSession media;
@@ -65,7 +67,8 @@ struct MainWindow::Impl : NotchHost {
     bool dueVisible=false,hotkeyRegistered=false,startHidden=false,running=false;
     bool pickingDate=false; // the calendar was opened from the editor and returns to it
     Task nearestDue;
-    std::uint64_t doneUntil=0,kahfLater=0;
+    std::uint64_t doneUntil=0,kahfLater=0,shelvedUntil=0;
+    int shelvedCount=0;
     FocusDay focusToday;
     std::wstring focusDate,pendingCreditDate;
     int pendingCreditMinutes=0;
@@ -80,7 +83,7 @@ struct MainWindow::Impl : NotchHost {
     Impl(SqliteRepository& tasks, std::wstring directory, std::unique_ptr<CalendarGateway> gateway, AppOptions appOptions)
         : repository(tasks), service(tasks), calendarSync(tasks,std::move(gateway)), calendarWindow(calendarSync), options(appOptions),
           googleClock(appOptions.synchronizeClock), localCalendar(googleClock), prayers(googleClock,directory), settings(directory),
-          calendarRepository(tasks), dataDirectory(std::move(directory)) { appearance()=settings.appearance; themeMenusNow(); }
+          calendarRepository(tasks), dataDirectory(std::move(directory)) { appearance()=settings.appearance; themeMenusNow(); shelf.load(dataDirectory); }
     static void themeMenusNow() {Palette palette;palette.update();themeMenus(palette);}
     // Reads what the closed notch needs, then lets the open view follow.
     void refresh() {
@@ -258,8 +261,10 @@ struct MainWindow::Impl : NotchHost {
             if(s.media) {
                 s.mediaPlaying=mediaClock.playing();s.mediaVideo=mediaClock.video();s.mediaTitle=mediaClock.title();
                 s.mediaTimed=mediaClock.timed();s.mediaElapsedMs=mediaClock.elapsedMs(ticks);s.mediaDurationMs=mediaClock.durationMs();
+                s.mediaCanPrevious=mediaClock.canPrevious();s.mediaCanNext=mediaClock.canNext();
             }
         }
+        if(ticks<shelvedUntil)s.shelved=shelvedCount;
         return s;
     }
     static std::int64_t utcMilliseconds() {
@@ -288,6 +293,7 @@ struct MainWindow::Impl : NotchHost {
             entry(ListBase+1,Icon::List,L"Today & overdue",L"today due tasks list اليوم",dayapp::number(counts.today),L"Today"),
             entry(FeatureFocus,Icon::Focus,L"Focus session",L"pomodoro timer break concentrate تركيز مؤقت",focusTimer.active()?L"Running":L"",L"Focus"),
             entry(OpenStopwatch,Icon::Stopwatch,L"Stopwatch",L"timer laps time ساعة ايقاف",stopwatch.running()?L"Running":L"",L"Stopwatch"),
+            entry(OpenShelf,Icon::Shelf,L"File shelf",L"files drop drag keep tray documents later ملفات رف",shelf.count()?dayapp::number(shelf.count())+(shelf.count()==1?L" file":L" files"):L"",L"Shelf"),
             entry(OpenLocalCalendar,Icon::Calendar,L"Calendar",L"hijri gregorian month date clock تقويم هجري ميلادي تاريخ",L"",L"Calendar"),
             entry(OpenPrayer,Icon::Moon,L"Prayer times",L"adhan azan city salah kahf friday الكهف الجمعة صلاة الصلاة اذان مواقيت",prayers.summary(),L"Prayer"),
             entry(OpenPower,Icon::Power,L"Power schedule",L"shut down shutdown restart computer off اغلاق ايقاف الجهاز",powerWindow.scheduled()?L"Scheduled":L"",L"Power"),
@@ -313,6 +319,7 @@ struct MainWindow::Impl : NotchHost {
             entry(ToggleAdhan,Icon::Bell,L"Prayer time reminders",L"adhan azan turn off on disable mute silence deactivate تذكير الصلاة اذان ايقاف",onOff(prayers.adhanOn()),L""),
             entry(ToggleNotchPrayer,Icon::Moon,L"Next prayer in the notch",L"show times صلاة",onOff(settings.notchPrayer),L""),
             entry(ToggleNotchMedia,Icon::Video,L"What's playing in the notch",L"media video audio music song time now playing فيديو صوت موسيقى",onOff(settings.notchMedia),L""),
+            entry(ToggleNotchFollow,Icon::Window,L"Notch follows your screen",L"monitor display multiple screens move second شاشة",onOff(settings.notchFollow),L""),
             entry(ToggleStartup,Icon::Window,L"Start with Windows",L"startup sign in boot login تشغيل",options.installed?onOff(startup.enabled(currentExecutable())):L"Not for portable copies",L""),
             entry(ToggleNotch,Icon::Close,settings.notch?L"Hide the notch":L"Keep the notch visible",L"show notch turn off اخفاء"),
             entry(ExitWindow,Icon::Exit,L"Exit Perch",L"quit close stop خروج")};
@@ -334,7 +341,7 @@ struct MainWindow::Impl : NotchHost {
             case ToggleStartup:if(options.installed)settingsCommand(id);break;
             case ComposeTask:notchCompose(NewTask());break;
             case About:aboutDialog();break;
-            case OpenStopwatch:case OpenCalendar:case OpenPower:case OpenLocalCalendar:case OpenPrayer:openTool(id);break;
+            case OpenStopwatch:case OpenCalendar:case OpenPower:case OpenLocalCalendar:case OpenPrayer:case OpenShelf:openTool(id);break;
             default:settingsCommand(id);
             }
         } catch(const std::exception& error) {report(error);}
@@ -377,6 +384,7 @@ struct MainWindow::Impl : NotchHost {
         case OpenStopwatch:focus=stopwatch.show(parent);notch.showTool(stopwatch.handle(),focus,500);break;
         case OpenPrayer:focus=prayers.show(parent);notch.showTool(prayers.handle(),focus,540);break;
         case OpenPower:focus=powerWindow.show(parent);notch.showTool(powerWindow.handle(),focus,560);break;
+        case OpenShelf:focus=shelf.show(parent);notch.showTool(shelf.handle(),focus,520);break;
         // Signing in happens in the browser, so this one stays while another app is used.
         case OpenCalendar:focus=calendarWindow.show(parent);notch.showTool(calendarWindow.handle(),focus,560,true);break;
         case OpenLocalCalendar:showCalendar(false);break;
@@ -454,11 +462,24 @@ struct MainWindow::Impl : NotchHost {
         case NotchActivity::Stopwatch:openTool(OpenStopwatch);break;
         case NotchActivity::Power:openTool(OpenPower);break;
         case NotchActivity::Prayer:openTool(OpenPrayer);break;
-        case NotchActivity::Audio:case NotchActivity::Video:case NotchActivity::MediaPaused:media.toggle();break;
+        case NotchActivity::Audio:case NotchActivity::Video:case NotchActivity::MediaPaused:notchMedia(MediaCommand::Toggle);break;
+        case NotchActivity::Shelved:openTool(OpenShelf);break;
         case NotchActivity::Due:if(nearestDue.id)notchOpenTask(nearestDue.id);break;
         default:break;
         }
     }
+    void notchMedia(MediaCommand command) override {
+        if(!options.readMedia)return;
+        media.send(command);mediaClock.keep(GetTickCount64());
+    }
+    // Dropped while the notch is closed, the files are confirmed in the notch. Open, the shelf shows them.
+    void notchShelve(const std::vector<std::wstring>& paths) override {
+        int kept=shelf.add(paths);
+        if(!kept){notice(L"Only files and folders can go on the shelf.",true);return;}
+        if(notch.open()){openTool(OpenShelf);return;}
+        shelvedCount=kept;shelvedUntil=GetTickCount64()+2500;notch.tick();
+    }
+    bool notchFollowsScreen() override {return settings.notchFollow;}
     bool notchExpanded() override {return settings.longList;}
     void notchExpand(bool on) override {settings.longList=on;guard([&]{settings.save();});}
     FocusTimer& notchFocus() override {return focusTimer;}
@@ -509,7 +530,7 @@ struct MainWindow::Impl : NotchHost {
         }
         // A tool sees its own keys first. Whatever it leaves moves the focus around the whole notch.
         if(editor.translate(message)||prayers.translate(message)||localCalendar.translate(message)||powerWindow.translate(message)||
-           calendarWindow.translate(message)||stopwatch.translate(message))return true;
+           calendarWindow.translate(message)||stopwatch.translate(message)||shelf.translate(message))return true;
         return notch.translate(message);
     }
     // Tray, settings and data --------------------------------------------------------------
@@ -617,6 +638,7 @@ struct MainWindow::Impl : NotchHost {
         item(ToggleAdhan,L"Prayer time reminders",prayers.adhanOn());
         item(ToggleNotchPrayer,L"Show next prayer in the notch",settings.notchPrayer);
         item(ToggleNotchMedia,L"Show what's playing in the notch",settings.notchMedia);
+        item(ToggleNotchFollow,L"Move the notch to the screen in use",settings.notchFollow);
         for(int i=0;i<captureShortcutCount;++i)AppendMenuW(shortcuts,MF_STRING|(settings.shortcut==i?MF_CHECKED:0),ShortcutBase+i,captureShortcuts()[i].name);
         AppendMenuW(menu,MF_POPUP|MF_STRING,reinterpret_cast<UINT_PTR>(shortcuts),L"Quick capture shortcut");
         static const wchar_t* looksNames[]={L"Same as Windows",L"Light",L"Dark"};
@@ -647,6 +669,9 @@ struct MainWindow::Impl : NotchHost {
             if(settings.notchPrayer&&!prayers.remindersConfigured()){openTool(OpenPrayer);notice(L"Set your city to show the next prayer.");}
             break;
         case ToggleNotchMedia:settings.notchMedia=!settings.notchMedia;settings.save();notch.refresh();break;
+        case ToggleNotchFollow:
+            settings.notchFollow=!settings.notchFollow;settings.save();
+            notice(settings.notchFollow?L"The notch moves to the screen you are using.":L"The notch stays on this screen.");break;
         case AppearanceBase:case AppearanceBase+1:case AppearanceBase+2:
             settings.appearance=choice-AppearanceBase;settings.save();applyAppearance();break;
         case ToggleStartup:{

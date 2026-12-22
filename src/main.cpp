@@ -8,6 +8,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <gdiplus.h>
+#include <ole2.h>
 #include <memory>
 
 namespace {
@@ -81,6 +82,8 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int) {
     INITCOMMONCONTROLSEX controls{sizeof(controls),ICC_LISTVIEW_CLASSES|ICC_STANDARD_CLASSES|ICC_DATE_CLASSES};InitCommonControlsEx(&controls);
     Gdiplus::GdiplusStartupInput startup;ULONG_PTR token=0;
     if(Gdiplus::GdiplusStartup(&token,&startup,nullptr)!=Gdiplus::Ok){MessageBoxW(nullptr,L"Could not start Windows graphics.",L"Perch",MB_OK|MB_ICONERROR);return 1;}
+    // Drag and drop with Explorer, for the file shelf. Perch still runs if this is unavailable.
+    HRESULT ole=OleInitialize(nullptr);
     int result=0;
     try {
         auto options=startupOptions();
@@ -109,6 +112,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int) {
         else {
             std::wstring database=directory+L"\\tasks.db";
             if(dayapp::SqliteRepository::damaged(database)&&!recoverTasks(directory,database)) {
+                if(SUCCEEDED(ole))OleUninitialize();
                 Gdiplus::GdiplusShutdown(token);return 1;
             }
             dayapp::SqliteRepository repository(database,true);
@@ -134,5 +138,6 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int) {
     } catch(const std::exception& error){
         dayapp::ui::showMessage(nullptr,L"Perch could not start",L"Could not open your tasks",dayapp::fromUtf8(error.what()),true);result=1;
     }
+    if(SUCCEEDED(ole))OleUninitialize();
     Gdiplus::GdiplusShutdown(token);return result;
 }

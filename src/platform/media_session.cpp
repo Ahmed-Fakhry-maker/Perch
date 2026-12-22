@@ -32,7 +32,7 @@ struct MediaSession::Impl {
     Event wake{FALSE},stop{TRUE}; // stop stays set, so every later wait ends at once
     mutable std::mutex guard;
     MediaSample sample;
-    bool toggling=false;
+    int pending=-1; // a MediaCommand waiting for the worker
     std::thread worker;
 
     // False when the app did not answer in time or Perch is closing.
@@ -71,6 +71,11 @@ struct MediaSession::Impl {
         if(next.title.empty())next.title=next.video?L"Video":L"Audio";
         ComPtr<IGlobalSystemMediaTransportControlsSessionPlaybackInfo> info;ComPtr<IReference<double>> rate;
         if(SUCCEEDED(session->GetPlaybackInfo(&info))&&info&&SUCCEEDED(info->get_PlaybackRate(&rate))&&rate&&(FAILED(rate->get_Value(&next.rate))||next.rate<=0))next.rate=1;
+        ComPtr<IGlobalSystemMediaTransportControlsSessionPlaybackControls> controls;boolean previous=false,following=false;
+        if(info&&SUCCEEDED(info->get_Controls(&controls))&&controls) {
+            controls->get_IsPreviousEnabled(&previous);controls->get_IsNextEnabled(&following);
+            next.canPrevious=previous!=0;next.canNext=following!=0;
+        }
         ComPtr<IGlobalSystemMediaTransportControlsSessionTimelineProperties> line;
         if(SUCCEEDED(session->GetTimelineProperties(&line))&&line) {
             TimeSpan start{},end{},position{};DateTime updated{};
@@ -93,11 +98,16 @@ struct MediaSession::Impl {
                 SUCCEEDED(factory->RequestAsync(&asking))&&asking&&wait(asking.Get())&&SUCCEEDED(asking->GetResults(&manager))&&manager;
             HANDLE events[]={stop.handle,wake.handle};
             while(ready&&WaitForMultipleObjects(2,events,FALSE,INFINITE)==WAIT_OBJECT_0+1) {
-                auto session=choose(manager.Get());bool change=false;
-                {std::lock_guard<std::mutex> lock(guard);std::swap(change,toggling);}
-                if(change&&session) {
-                    ComPtr<IAsyncOperation<bool>> toggled;
-                    if(SUCCEEDED(session->TryTogglePlayPauseAsync(&toggled))&&toggled&&wait(toggled.Get()))WaitForSingleObject(stop.handle,250); // the app needs a moment to report it
+                auto session=choose(manager.Get());int command=-1;
+                {std::lock_guard<std::mutex> lock(guard);std::swap(command,pending);}
+                if(command>=0&&session) {
+                    ComPtr<IAsyncOperation<bool>> sent;HRESULT asked=E_FAIL;
+                    switch(static_cast<MediaCommand>(command)) {
+                    case MediaCommand::Toggle:asked=session->TryTogglePlayPauseAsync(&sent);break;
+                    case MediaCommand::Previous:asked=session->TrySkipPreviousAsync(&sent);break;
+                    case MediaCommand::Next:asked=session->TrySkipNextAsync(&sent);break;
+                    }
+                    if(SUCCEEDED(asked)&&sent&&wait(sent.Get()))WaitForSingleObject(stop.handle,250); // the app needs a moment to report it
                 }
                 publish(session?read(session.Get()):MediaSample());
             }
@@ -114,6 +124,6 @@ void MediaSession::request() {
     if(!impl_->worker.joinable())impl_->worker=std::thread([this]{impl_->run();});
     SetEvent(impl_->wake.handle);
 }
-void MediaSession::toggle() {{std::lock_guard<std::mutex> lock(impl_->guard);impl_->toggling=true;}request();}
+void MediaSession::send(MediaCommand command) {{std::lock_guard<std::mutex> lock(impl_->guard);impl_->pending=static_cast<int>(command);}request();}
 MediaSample MediaSession::latest() const {std::lock_guard<std::mutex> lock(impl_->guard);return impl_->sample;}
 }
