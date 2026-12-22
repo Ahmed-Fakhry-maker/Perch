@@ -49,7 +49,6 @@ ar.StillOpen=ما زال Perch مفتوحًا. اختر Exit Perch من أيقو
 [Files]
 Source: "{#Program}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}resources\QUICKSTART.txt"; DestDir: "{app}"; DestName: "README.txt"; Flags: ignoreversion
-Source: "{#Root}docs\GOOGLE_CALENDAR_SETUP.md"; DestDir: "{app}"; DestName: "GOOGLE_CALENDAR_SETUP.txt"; Flags: ignoreversion
 Source: "{#Root}resources\THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

@@ -48,7 +48,7 @@ The notch also stays above other always-on-top windows, such as a picture-in-pic
 
 ### All features
 
-The first screen has thirteen tiles: today's tasks, focus, stopwatch, file shelf, calendar, prayer times, power schedule, Google Calendar, new task, theme, backup, settings and help.
+The first screen has twelve tiles: today's tasks, focus, stopwatch, file shelf, calendar, prayer times, power schedule, new task, theme, backup, settings and help.
 
 ![All features in the notch](docs/images/features.png)
 
@@ -108,7 +108,6 @@ These shortcuts work while the notch is open:
 - **Calendar.** Gregorian and Umm al-Qura Hijri months side by side, with a Google-synchronized clock.
 - **Prayer times.** Offline times for your city, with an Adhan at prayer time or 5 to 30 minutes before. **Prayer time reminders** in Settings or the tray menu turns them off and on. To use your own recording, save it as `adhan.mp3` in the data folder.
 - **Surat Al-Kahf every Friday.** A card at 09:00 in your city stays until you choose Done, or until Maghrib. Turn it off in Prayer times.
-- **Google Calendar.** Optional one-way publishing. See the [setup guide](docs/GOOGLE_CALENDAR_SETUP.md).
 - **Stopwatch** with laps and CSV export.
 - **Power schedule** for one shutdown or restart. It closes apps by force, so save your work first.
 
@@ -122,7 +121,7 @@ Everything stays in `%LOCALAPPDATA%\Perch`, or in `data` beside a portable copy.
 
 Once a day, Perch saves a copy in the `backups` folder there and keeps the last seven. If the task file is ever damaged, Perch offers to restore the newest good copy and keeps the damaged file beside it.
 
-The network is used for two things: Google time for the clock, and Google Calendar if you connect it. When Google time is available and the Windows clock is off by two seconds or more, Perch corrects it if Windows allows that. Changes over five minutes must be confirmed over HTTPS first.
+The network is used for one thing: Google time for the clock. When Google time is available and the Windows clock is off by two seconds or more, Perch corrects it if Windows allows that. Changes over five minutes must be confirmed over HTTPS first.
 
 ## Build
 

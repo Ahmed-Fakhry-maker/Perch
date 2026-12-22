@@ -116,7 +116,7 @@ void bindSearch(Statement& statement, const Query& query) {
 const char* fields = "id,title,completed,starred,created_at,updated_at,due_at,reminder_minutes,reminder_delivered_at,snooze_until,repeat_rule";
 const char* pendingReminders = " FROM tasks WHERE completed=0 AND due_at>0 AND reminder_minutes>=0 AND reminder_delivered_at=0";
 const std::string reminderAt = "max(1,snooze_until,due_at-reminder_minutes*60)";
-const long long currentSchema = 4;
+const long long currentSchema = 5;
 // The schema version is a big-endian integer at offset 60 of the SQLite header.
 unsigned storedSchema(const std::wstring& path) {
     std::ifstream file(path.c_str(), std::ios::binary);
@@ -273,23 +273,8 @@ struct SqliteRepository::Impl {
                     execute("COMMIT");
                 } catch (...) { execute("ROLLBACK"); throw; }
             }
-            if (schema < 3) {
-                execute("BEGIN IMMEDIATE");
-                try {
-                    execute("CREATE TABLE calendar_metadata(id INTEGER PRIMARY KEY CHECK(id=1),database_id TEXT NOT NULL,client_id TEXT NOT NULL DEFAULT '',client_secret TEXT NOT NULL DEFAULT '',active_subject TEXT NOT NULL DEFAULT '')");
-                    execute("INSERT INTO calendar_metadata(id,database_id) VALUES(1,lower(hex(randomblob(16))))");
-                    execute("CREATE TABLE calendar_connections(subject TEXT PRIMARY KEY,email TEXT NOT NULL,calendar_id TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 0,blocked INTEGER NOT NULL DEFAULT 0,seed_cursor INTEGER NOT NULL DEFAULT 0,seed_complete INTEGER NOT NULL DEFAULT 0,error TEXT NOT NULL DEFAULT '')");
-                    execute("CREATE TABLE calendar_sync(subject TEXT NOT NULL,task_id INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1,ack_revision INTEGER NOT NULL DEFAULT 0,event_id TEXT NOT NULL DEFAULT '',etag TEXT NOT NULL DEFAULT '',remote_known INTEGER NOT NULL DEFAULT 0,attempts INTEGER NOT NULL DEFAULT 0,retry_at INTEGER NOT NULL DEFAULT 0,paused INTEGER NOT NULL DEFAULT 0,status TEXT NOT NULL DEFAULT 'Pending',PRIMARY KEY(subject,task_id))");
-                    execute("CREATE INDEX calendar_ready ON calendar_sync(subject,paused,retry_at) WHERE revision>ack_revision");
-                    // SQLite triggers run inside the task statement's transaction, including Undo.
-                    const std::string enqueue = "INSERT OR IGNORE INTO calendar_sync(subject,task_id) SELECT subject,NEW.id FROM calendar_connections WHERE enabled=1 AND NEW.completed=0 AND NEW.due_at>0 AND NEW.reminder_minutes>=0;";
-                    execute("CREATE TRIGGER calendar_task_add AFTER INSERT ON tasks BEGIN UPDATE calendar_sync SET revision=revision+1,attempts=0,retry_at=0,paused=0,status='Pending' WHERE task_id=NEW.id;" + enqueue + "END");
-                    execute("CREATE TRIGGER calendar_task_edit AFTER UPDATE ON tasks WHEN OLD.title!=NEW.title OR OLD.completed!=NEW.completed OR OLD.due_at!=NEW.due_at OR OLD.reminder_minutes!=NEW.reminder_minutes BEGIN UPDATE calendar_sync SET revision=revision+1,attempts=0,retry_at=0,paused=0,status='Pending' WHERE task_id=NEW.id;" + enqueue + "END");
-                    execute("CREATE TRIGGER calendar_task_remove AFTER DELETE ON tasks BEGIN UPDATE calendar_sync SET revision=revision+1,attempts=0,retry_at=0,paused=0,status='Pending' WHERE task_id=OLD.id;END");
-                    execute("PRAGMA user_version=3");
-                    execute("COMMIT");
-                } catch (...) { execute("ROLLBACK"); throw; }
-            }
+            // Version 3 added Google Calendar publishing tables, which version 5 removes.
+            if (schema < 3) execute("PRAGMA user_version=3");
             if (schema < 4) {
                 execute("BEGIN IMMEDIATE");
                 try {
@@ -298,6 +283,15 @@ struct SqliteRepository::Impl {
                     execute("CREATE INDEX tasks_due ON tasks(due_at,id) WHERE completed=0 AND due_at>0");
                     execute("CREATE TABLE focus_days(day TEXT PRIMARY KEY,sessions INTEGER NOT NULL DEFAULT 0,minutes INTEGER NOT NULL DEFAULT 0)");
                     execute("PRAGMA user_version=4");
+                    execute("COMMIT");
+                } catch (...) { execute("ROLLBACK"); throw; }
+            }
+            if (schema < 5) {
+                execute("BEGIN IMMEDIATE");
+                try {
+                    for (const char* name : {"calendar_task_add", "calendar_task_edit", "calendar_task_remove"}) execute(std::string("DROP TRIGGER IF EXISTS ") + name);
+                    for (const char* name : {"calendar_sync", "calendar_connections", "calendar_metadata"}) execute(std::string("DROP TABLE IF EXISTS ") + name);
+                    execute("PRAGMA user_version=5");
                     execute("COMMIT");
                 } catch (...) { execute("ROLLBACK"); throw; }
             }
@@ -529,156 +523,5 @@ std::string SqliteRepository::exportCsv() {
         csv += (task.reminderMinutes >= 0 ? std::to_string(task.reminderMinutes) : "") + "," + repeats[task.repeat] + "," + utf8(formattedTaskTime(task.createdAt)) + "\r\n";
     }
     return csv;
-}
-CalendarConfig SqliteRepository::calendarConfig() {
-    Statement s(impl_->api,impl_->db,"SELECT database_id,client_id,client_secret,active_subject FROM calendar_metadata WHERE id=1");
-    if(s.next()!=ROW) throw std::runtime_error("Calendar metadata is missing.");
-    return {s.text(0),s.text(1),s.text(2),s.text(3)};
-}
-void SqliteRepository::setCalendarClient(const std::wstring& id,const std::wstring& secret) {
-    if(id.empty() || id.size()>512 || secret.size()>1024) throw std::invalid_argument("Choose a valid Google Desktop OAuth client file.");
-    auto config=calendarConfig();
-    if(!config.clientId.empty() && config.clientId!=id) {
-        Statement count(impl_->api,impl_->db,"SELECT count(*) FROM calendar_connections");count.next();
-        if(count.integer(0)) throw std::runtime_error("This database is already linked to another OAuth client. Keep the original client to retain access to its calendars.");
-    }
-    Statement s(impl_->api,impl_->db,"UPDATE calendar_metadata SET client_id=?1,client_secret=?2 WHERE id=1");
-    s.text(1,id);s.text(2,secret);s.next();
-}
-CalendarConnection SqliteRepository::calendarConnection() {
-    Statement s(impl_->api,impl_->db,"SELECT subject,email,calendar_id,enabled,blocked,seed_cursor,seed_complete,error FROM calendar_connections WHERE subject=(SELECT active_subject FROM calendar_metadata WHERE id=1)");
-    CalendarConnection c;
-    if(s.next()==ROW) {
-        c.subject=s.text(0);c.email=s.text(1);c.calendarId=s.text(2);c.enabled=s.integer(3)!=0;
-        c.blocked=s.integer(4)!=0;c.seedCursor=s.integer(5);c.seedComplete=s.integer(6)!=0;c.error=s.text(7);
-    }
-    return c;
-}
-void SqliteRepository::connectCalendar(const CalendarConnection& c) {
-    if(c.subject.empty() || c.calendarId.empty()) throw std::invalid_argument("Google did not return a valid calendar connection.");
-    impl_->execute("BEGIN IMMEDIATE");
-    try {
-        impl_->execute("UPDATE calendar_connections SET enabled=0");
-        Statement create(impl_->api,impl_->db,"INSERT OR IGNORE INTO calendar_connections(subject,email,calendar_id) VALUES(?1,?2,?3)");
-        create.text(1,c.subject);create.text(2,c.email);create.text(3,c.calendarId);create.next();
-        Statement existing(impl_->api,impl_->db,"SELECT calendar_id FROM calendar_connections WHERE subject=?1");
-        existing.text(1,c.subject);existing.next();
-        if(existing.text(0)!=c.calendarId) throw std::runtime_error("This account's saved Perch calendar changed. Restore the original calendar before reconnecting.");
-        Statement update(impl_->api,impl_->db,"UPDATE calendar_connections SET email=?2,blocked=0,error='' WHERE subject=?1");
-        update.text(1,c.subject);update.text(2,c.email);update.next();
-        Statement active(impl_->api,impl_->db,"UPDATE calendar_metadata SET active_subject=?1 WHERE id=1");active.text(1,c.subject);active.next();
-        impl_->execute("COMMIT");
-    } catch(...) {impl_->execute("ROLLBACK");throw;}
-}
-void SqliteRepository::enableCalendar(bool enabled) {
-    Statement s(impl_->api,impl_->db,"UPDATE calendar_connections SET enabled=?1,seed_cursor=CASE WHEN ?1=1 THEN 0 ELSE seed_cursor END,seed_complete=CASE WHEN ?1=1 THEN 0 ELSE seed_complete END WHERE subject=(SELECT active_subject FROM calendar_metadata WHERE id=1)");
-    s.integer(1,enabled);s.next();
-}
-bool SqliteRepository::seedCalendar(int limit) {
-    if(limit<1 || limit>128) throw std::invalid_argument("Invalid calendar seed batch size.");
-    auto c=calendarConnection();
-    if(!c.enabled || c.seedComplete) return true;
-    impl_->execute("BEGIN IMMEDIATE");
-    try {
-        std::vector<TaskId> ids;
-        {
-            Statement scan(impl_->api,impl_->db,"SELECT id FROM tasks WHERE id>?1 ORDER BY id LIMIT ?2");
-            scan.integer(1,c.seedCursor);scan.integer(2,limit);
-            while(scan.next()==ROW) ids.push_back(scan.integer(0));
-        }
-        for(TaskId id:ids) {
-            Statement s(impl_->api,impl_->db,"INSERT OR IGNORE INTO calendar_sync(subject,task_id) SELECT ?1,id FROM tasks WHERE id=?2 AND completed=0 AND due_at>0 AND reminder_minutes>=0");
-            s.text(1,c.subject);s.integer(2,id);s.next();
-        }
-        bool done=static_cast<int>(ids.size())<limit;
-        Statement update(impl_->api,impl_->db,"UPDATE calendar_connections SET seed_cursor=?2,seed_complete=?3 WHERE subject=?1");
-        update.text(1,c.subject);update.integer(2,ids.empty()?c.seedCursor:ids.back());update.integer(3,done);update.next();
-        impl_->execute("COMMIT");return done;
-    } catch(...) {impl_->execute("ROLLBACK");throw;}
-}
-bool SqliteRepository::nextCalendarWork(std::int64_t now,CalendarWork& work) {
-    auto c=calendarConnection();
-    if(!c.enabled || c.blocked) return false;
-    {
-        // A transient connection failure backs off the whole account. Trying
-        // every other queued task while offline would create a retry storm.
-        Statement cooldown(impl_->api,impl_->db,"SELECT max(retry_at) FROM calendar_sync WHERE subject=?1 AND revision>ack_revision AND paused=0");
-        cooldown.text(1,c.subject);cooldown.next();if(cooldown.integer(0)>now)return false;
-    }
-    auto config=calendarConfig();
-    for(int skipped=0;skipped<16;++skipped) {
-        CalendarWork next; next.subject=c.subject;next.calendarId=c.calendarId;next.databaseId=config.databaseId;
-        {
-            Statement s(impl_->api,impl_->db,"SELECT task_id,revision,event_id,etag,remote_known,attempts FROM calendar_sync WHERE subject=?1 AND revision>ack_revision AND paused=0 AND retry_at<=?2 ORDER BY retry_at,task_id LIMIT 1");
-            s.text(1,c.subject);s.integer(2,now);
-            if(s.next()!=ROW) return false;
-            next.task.id=s.integer(0);next.revision=s.integer(1);next.eventId=s.text(2);next.etag=s.text(3);next.remoteKnown=s.integer(4)!=0;next.attempts=static_cast<int>(s.integer(5));
-        }
-        {
-            Statement s(impl_->api,impl_->db,std::string("SELECT ")+fields+" FROM tasks WHERE id=?1");s.integer(1,next.task.id);
-            if(s.next()==ROW) {next.task=s.task();next.taskExists=true;}
-        }
-        auto action=calendarAction(next,now);
-        if(action==CalendarAction::Skip) {
-            Statement s(impl_->api,impl_->db,"UPDATE calendar_sync SET ack_revision=revision,status=?3,attempts=0,retry_at=0 WHERE subject=?1 AND task_id=?2");
-            s.text(1,c.subject);s.integer(2,next.task.id);s.text(3,calendarSkipReason(next,now));s.next();continue;
-        }
-        if(action==CalendarAction::Publish && next.eventId.empty()) {
-            Statement allocate(impl_->api,impl_->db,"UPDATE calendar_sync SET event_id=lower(hex(randomblob(16))),remote_known=0 WHERE subject=?1 AND task_id=?2");
-            allocate.text(1,c.subject);allocate.integer(2,next.task.id);allocate.next();
-            Statement read(impl_->api,impl_->db,"SELECT event_id FROM calendar_sync WHERE subject=?1 AND task_id=?2");
-            read.text(1,c.subject);read.integer(2,next.task.id);read.next();next.eventId=read.text(0);
-        }
-        work=std::move(next);return true;
-    }
-    return false;
-}
-void SqliteRepository::finishCalendarWork(const CalendarWork& w,const CalendarResult& r,std::int64_t now) {
-    using K=CalendarResult::Kind;
-    if(r.kind==K::Published || r.kind==K::Removed) {
-        Statement s(impl_->api,impl_->db,"UPDATE calendar_sync SET event_id=CASE WHEN ?5=1 THEN event_id ELSE '' END,remote_known=?5,etag=?6,ack_revision=CASE WHEN revision=?3 THEN ?3 ELSE ack_revision END,status=CASE WHEN revision=?3 THEN ?7 ELSE 'Pending' END,attempts=0,retry_at=0,paused=0 WHERE subject=?1 AND task_id=?2 AND event_id=?4");
-        s.text(1,w.subject);s.integer(2,w.task.id);s.integer(3,w.revision);s.text(4,w.eventId);
-        s.integer(5,r.kind==K::Published);s.text(6,r.etag);s.text(7,r.kind==K::Published?L"Synced":calendarSkipReason(w,now));s.next();
-        return;
-    }
-    if(r.kind==K::Reconnect) {
-        Statement s(impl_->api,impl_->db,"UPDATE calendar_connections SET blocked=1,error=?2 WHERE subject=?1");
-        s.text(1,w.subject);s.text(2,r.message);s.next();return;
-    }
-    bool retry=r.kind==K::Retry;
-    Statement s(impl_->api,impl_->db,"UPDATE calendar_sync SET attempts=attempts+1,retry_at=?5,paused=?6,status=?7,event_id=CASE WHEN ?8=1 THEN '' ELSE event_id END,etag=CASE WHEN ?8=1 THEN '' ELSE etag END,remote_known=CASE WHEN ?8=1 THEN 0 ELSE remote_known END WHERE subject=?1 AND task_id=?2 AND revision=?3 AND event_id=?4");
-    s.text(1,w.subject);s.integer(2,w.task.id);s.integer(3,w.revision);s.text(4,w.eventId);
-    s.integer(5,retry?now+std::max(r.retryAfter,calendarRetrySeconds(w.attempts,GetTickCount())):0);
-    s.integer(6,!retry);s.text(7,r.message.empty()?L"Needs attention":r.message);s.integer(8,r.kind==K::Missing);s.next();
-}
-std::int64_t SqliteRepository::nextCalendarAttempt() {
-    auto c=calendarConnection();if(!c.enabled || c.blocked) return 0;
-    {
-        Statement cooldown(impl_->api,impl_->db,"SELECT max(retry_at) FROM calendar_sync WHERE subject=?1 AND revision>ack_revision AND paused=0");
-        cooldown.text(1,c.subject);cooldown.next();auto next=cooldown.integer(0);
-        FILETIME ft{};GetSystemTimeAsFileTime(&ft);ULARGE_INTEGER ticks{};ticks.LowPart=ft.dwLowDateTime;ticks.HighPart=ft.dwHighDateTime;
-        auto now=static_cast<std::int64_t>(ticks.QuadPart/10000000ULL)-11644473600LL;
-        if(next>now)return next;
-    }
-    if(!c.seedComplete) return 1;
-    Statement s(impl_->api,impl_->db,"SELECT min(max(1,retry_at)) FROM calendar_sync WHERE subject=?1 AND revision>ack_revision AND paused=0");s.text(1,c.subject);s.next();return s.integer(0);
-}
-void SqliteRepository::retryCalendar() {
-    Statement s(impl_->api,impl_->db,"UPDATE calendar_sync SET paused=0,retry_at=0,attempts=0,status='Pending' WHERE subject=(SELECT active_subject FROM calendar_metadata WHERE id=1) AND revision>ack_revision");s.next();
-}
-std::wstring SqliteRepository::calendarTaskStatus(TaskId id) {
-    Statement s(impl_->api,impl_->db,"SELECT status FROM calendar_sync WHERE subject=(SELECT active_subject FROM calendar_metadata WHERE id=1) AND task_id=?1");s.integer(1,id);return s.next()==ROW?s.text(0):L"";
-}
-int SqliteRepository::calendarPendingCount() {
-    Statement s(impl_->api,impl_->db,"SELECT count(*) FROM calendar_sync WHERE subject=(SELECT active_subject FROM calendar_metadata WHERE id=1) AND revision>ack_revision");s.next();return static_cast<int>(s.integer(0));
-}
-int SqliteRepository::calendarEligibleCount(std::int64_t now) {
-    Statement s(impl_->api,impl_->db,"SELECT count(*) FROM tasks WHERE completed=0 AND due_at>0 AND reminder_minutes>=0 AND due_at-reminder_minutes*60>?1");
-    s.integer(1,now);s.next();return static_cast<int>(s.integer(0));
-}
-std::wstring SqliteRepository::calendarAttentionSummary() {
-    Statement s(impl_->api,impl_->db,"SELECT task_id,status FROM calendar_sync WHERE subject=(SELECT active_subject FROM calendar_metadata WHERE id=1) AND revision>ack_revision AND (paused=1 OR attempts>0) ORDER BY paused DESC,task_id LIMIT 1");
-    if(s.next()!=ROW)return {};
-    return L"Task #"+number(s.integer(0))+L": "+s.text(1);
 }
 }

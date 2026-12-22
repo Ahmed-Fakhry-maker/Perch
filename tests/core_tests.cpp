@@ -234,8 +234,26 @@ int main() {
             expect(imported.title==L"From Tandone" && imported.starred && imported.dueAt==2200000000LL && imported.reminderMinutes==15, "Import keeps the schedule and importance");
         }
         expect(GetFileAttributesW((tandone.path+L".v3-backup").c_str())==INVALID_FILE_ATTRIBUTES, "Import leaves the Tandone database at its own version");
+        // Version 4 with the Google Calendar publishing tables and triggers that version 5 removes.
+        TemporaryDatabase published;
+        fixture(published.path,"CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,completed INTEGER NOT NULL DEFAULT 0,starred INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,due_at INTEGER NOT NULL DEFAULT 0,reminder_minutes INTEGER NOT NULL DEFAULT -1,reminder_delivered_at INTEGER NOT NULL DEFAULT 0,snooze_until INTEGER NOT NULL DEFAULT 0,repeat_rule INTEGER NOT NULL DEFAULT 0);"
+            "CREATE TABLE focus_days(day TEXT PRIMARY KEY,sessions INTEGER NOT NULL DEFAULT 0,minutes INTEGER NOT NULL DEFAULT 0);"
+            "CREATE TABLE calendar_metadata(id INTEGER PRIMARY KEY,database_id TEXT NOT NULL);CREATE TABLE calendar_connections(subject TEXT PRIMARY KEY);CREATE TABLE calendar_sync(subject TEXT NOT NULL,task_id INTEGER NOT NULL,revision INTEGER NOT NULL DEFAULT 1);"
+            "CREATE TRIGGER calendar_task_add AFTER INSERT ON tasks BEGIN UPDATE calendar_sync SET revision=revision+1 WHERE task_id=NEW.id;END;"
+            "CREATE TRIGGER calendar_task_edit AFTER UPDATE ON tasks BEGIN UPDATE calendar_sync SET revision=revision+1 WHERE task_id=NEW.id;END;"
+            "CREATE TRIGGER calendar_task_remove AFTER DELETE ON tasks BEGIN UPDATE calendar_sync SET revision=revision+1 WHERE task_id=OLD.id;END;"
+            "INSERT INTO tasks(id,title,created_at,updated_at,due_at,reminder_minutes) VALUES(5,'Published',100,200,2200000000,15);INSERT INTO calendar_sync(subject,task_id) VALUES('me',5);PRAGMA user_version=4;");
+        {
+            SqliteRepository upgraded(published.path);
+            expect(upgraded.get(5).title==L"Published" && upgraded.get(5).dueAt==2200000000LL, "Removing calendar publishing keeps tasks and schedules");
+            upgraded.remove(5); auto added=upgraded.insert(L"After publishing"); Task edited=added; edited.title=L"Edited"; upgraded.update(edited);
+            expect(upgraded.get(added.id).title==L"Edited", "Tasks change without the removed calendar tables");
+        }
+        auto publishedBackup=published.path+L".v4-backup";
+        expect(GetFileAttributesW(publishedBackup.c_str())!=INVALID_FILE_ATTRIBUTES, "Removing calendar publishing keeps a copy of the version 4 database");
+        DeleteFileW(publishedBackup.c_str());
         TemporaryDatabase newer;
-        fixture(newer.path,"PRAGMA user_version=5;");
+        fixture(newer.path,"PRAGMA user_version=6;");
         rejects([&] { SqliteRepository unsupported(newer.path); }, "Reject newer unsupported database versions");
         SYSTEMTIME local{}; local.wYear=2045; local.wMonth=1; local.wDay=15; local.wHour=9; local.wMinute=30; local.wSecond=47;
         auto future=taskTimeFromLocal(local); auto roundTrip=localTaskTime(future);

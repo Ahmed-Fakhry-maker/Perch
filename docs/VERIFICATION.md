@@ -11,7 +11,6 @@ Perch 2.0, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visu
 | `app_tests` | The real app with no window but the notch: capture, duplicates, focus, lists, paging, the long list and Undo; the editor creating, scheduling, changing, deleting and protecting unsaved work, with one Undo for all fields; each of the 29 named features found by its own name; all five tools opening inside the notch, fitting it and returning; every match of a search; hiding the notch and reopening it from the tray; cards, themes, motion, startup entry and exit |
 | `feature_tests` | Focus intervals, notch priority, feature search, English and Arabic capture, repeats, snooze, Undo, backup, import, CSV and Adhan timing |
 | `core_tests` | Task rules, storage, upgrades from versions 1 and 3, refusal of newer databases, daily copies and recovery of a damaged file |
-| `calendar_tests` | Google publishing and sign-in, with a fake server |
 | `clock_tests` | Google time and Windows correction, with a fake clock |
 | `power_tests` | Shutdown scheduling, with a fake Windows call |
 | `prayer_tests`, `civil_calendar_tests` | Prayer calculations and Hijri dates |
@@ -71,5 +70,4 @@ Compared with 1.0 on the same computer, with 10,000 tasks. Other programs were b
 - Several monitors, mixed scaling, other taskbar positions and full-screen games
 - Real sleep and resume, which are covered only by simulated clocks
 - The global shortcut pressed on a physical keyboard
-- Publishing to a real Google account from Perch
 - Windows 11

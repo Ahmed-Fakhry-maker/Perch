@@ -12,7 +12,7 @@ struct TaskDraft {
     std::int64_t dueAt=0;
     int reminderMinutes=-1,repeat=RepeatNone;
     bool starred=false,completed=false;
-    std::wstring detail; // a quiet line, such as the Google Calendar state
+    std::wstring detail; // a quiet line, such as the reminder state
 };
 enum class EditorAction { Save, Delete, Complete, Focus, Calendar };
 
