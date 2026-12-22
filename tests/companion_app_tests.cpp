@@ -189,6 +189,25 @@ void timerTools(Notch& n, const std::wstring& directory) {
     n.open(L"Week number", nullptr);
     n.close();
 }
+void systemTools(Notch& n, const std::wstring& directory) {
+    HWND system = n.open(L"System", L"Perch.System");
+    pump(n.app, 1300); // a second reading, for the processor
+    checkFit(system, "system");
+    snapshot(n.notch, L"system");
+    expect(hasText(system, L"Processor ") && hasText(system, L"Memory ") && hasText(system, L"Network "), "processor, memory and network are shown");
+    press(system, 1122);
+    expect(extra(directory, L"SystemInNotch") == L"1", "system use can show in the closed notch");
+    press(system, 1122);
+    expect(extra(directory, L"SystemInNotch") == L"0", "and stop");
+    n.back();
+    n.open(L"Battery", L"Perch.System");
+    n.back();
+    n.open(L"System use in the notch", nullptr);
+    expect(extra(directory, L"SystemInNotch") == L"1", "turned on from the search");
+    n.open(L"System use in the notch", nullptr);
+    expect(extra(directory, L"SystemInNotch") == L"0", "and off");
+    n.close();
+}
 }
 int main() {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
@@ -213,10 +232,11 @@ int main() {
             expect(n.notch != nullptr, "the notch is there");
             prayerTools(n, directory);
             timerTools(n, directory);
+            systemTools(n, directory);
             expect(!IsWindowVisible(window), "no other window is ever shown");
             DestroyWindow(window); pump(application, 50);
         }
-        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake).\n";
+        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system).\n";
     } catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
     for (auto name : {L"prayer.ini", L"settings.ini", L"prayer-log.txt", L"tasks.db", L"tasks.db-journal", L"tasks.db-wal", L"tasks.db-shm"}) DeleteFileW((directory + L"\\" + name).c_str());
     RemoveDirectoryW(directory.c_str());

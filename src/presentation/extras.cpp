@@ -10,6 +10,7 @@ struct Extras::Impl {
         : context{host, directory, options, prayers, ExtrasStore(directory), nullptr} {
         parts.push_back(makePrayerCompanion(context));
         parts.push_back(makeTimersCompanion(context));
+        parts.push_back(makeSystemCompanion(context));
     }
     ~Impl() { if (context.messages) DestroyWindow(context.messages); }
     // Windows tells top-level windows about power, the clipboard and devices. This one is never shown.

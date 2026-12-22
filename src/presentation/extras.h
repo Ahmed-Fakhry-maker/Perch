@@ -17,7 +17,9 @@ struct ExtrasHost {
     virtual void extrasChanged() = 0;                                  // the notch has something new to show
 };
 struct ExtrasOptions {
-    bool controlSystem = false; // tests never change volume, brightness, radios or the taskbar, keep the PC awake or read the clipboard
+    // Tests never change volume, brightness, radios or the taskbar, keep the PC awake, read the
+    // clipboard, or get cards about the battery of the computer they run on.
+    bool controlSystem = false;
     bool network = false;       // tests never ask for the weather, lyrics or updates
 };
 // The companion features: tasbih and the prayer log, timers, system controls, captures and the dock.
