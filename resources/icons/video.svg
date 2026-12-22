@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>video</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M6 5 L18 5 C19.66 5 21 6.34 21 8 L21 16 C21 17.66 19.66 19 18 19 L6 19 C4.34 19 3 17.66 3 16 L3 8 C3 6.34 4.34 5 6 5 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M6 5 L18 5 C19.66 5 21 6.34 21 8 L21 16 C21 17.66 19.66 19 18 19 L6 19 C4.34 19 3 17.66 3 16 L3 8 C3 6.34 4.34 5 6 5 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M10 9.4 C10 9.11 10.15 8.85 10.4 8.7 C10.64 8.56 10.95 8.56 11.2 8.7 L15.4 11.3 C15.65 11.44 15.81 11.71 15.81 12 C15.81 12.29 15.65 12.56 15.4 12.7 L11.2 15.3 C10.95 15.44 10.64 15.44 10.4 15.3 C10.15 15.15 10 14.89 10 14.6 Z" fill="#80e5c5"/>
+  </g>
+</svg>

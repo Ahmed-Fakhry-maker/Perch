@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>undo</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="line" d="M8.3 4.7 L4 9 L8.3 13.3" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M4 9 L14.5 9 C17.4 9 19.75 11.35 19.75 14.25 C19.75 17.15 17.4 19.5 14.5 19.5 L9.5 19.5" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

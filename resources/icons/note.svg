@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>note</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="line" d="M9 17.3 L9 6.4 L19 4.2 L19 15.2" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M9.8 17.3 C9.8 19.01 8.41 20.4 6.7 20.4 C4.99 20.4 3.6 19.01 3.6 17.3 C3.6 15.59 4.99 14.2 6.7 14.2 C8.41 14.2 9.8 15.59 9.8 17.3 Z" fill="#80e5c5"/>
+    <path id="solid-2" data-name="solid" d="M19.8 15.2 C19.8 16.91 18.41 18.3 16.7 18.3 C14.99 18.3 13.6 16.91 13.6 15.2 C13.6 13.49 14.99 12.1 16.7 12.1 C18.41 12.1 19.8 13.49 19.8 15.2 Z" fill="#80e5c5"/>
+  </g>
+</svg>
