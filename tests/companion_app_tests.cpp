@@ -7,6 +7,7 @@
 #include "../src/presentation/window.h"
 #include "../src/presentation/motion.h"
 #include <gdiplus.h>
+#include <commctrl.h>
 #include <iostream>
 
 using namespace dayapp;
@@ -234,6 +235,40 @@ void soundTools(Notch& n, const std::wstring& directory) {
     pump(n.app, 2200);
     snapshot(n.notch, L"closed-privacy"); // the amber dot of the stand-in recorder
 }
+void quickTools(Notch& n) {
+    HWND quick = n.open(L"Brightness", L"Perch.Quick");
+    pump(n.app, 300); // the worker's answer
+    checkFit(quick, "brightness and wireless");
+    snapshot(n.notch, L"quick");
+    expect(hasText(quick, L"Built-in display (stand-in)") && hasText(quick, L"Monitor (stand-in)"), "both stand-in screens are listed");
+    HWND monitor = GetDlgItem(quick, 1302);
+    SendMessageW(monitor, TBM_SETPOS, TRUE, 30);
+    SendMessageW(quick, WM_HSCROLL, MAKEWPARAM(TB_THUMBPOSITION, 30), reinterpret_cast<LPARAM>(monitor));
+    expect(hasText(quick, L"30%"), "the monitor's level follows its slider");
+    press(quick, 1320);
+    pump(n.app, 300);
+    expect(hasText(quick, L"Wi-Fi is off."), "Wi-Fi turns off, with the stand-in");
+    press(quick, 1320);
+    pump(n.app, 300);
+    expect(hasText(quick, L"Connected to Stand-in network, signal 80%."), "and on again, connected");
+    press(quick, 1321);
+    pump(n.app, 300);
+    expect(SendMessageW(GetDlgItem(quick, 1321), BM_GETCHECK, 0, 0) == BST_CHECKED, "Bluetooth turns on");
+    n.back();
+    n.open(L"Bluetooth", nullptr);
+    pump(n.app, 300);
+    quick = n.open(L"Brightness", L"Perch.Quick");
+    pump(n.app, 300);
+    expect(SendMessageW(GetDlgItem(quick, 1321), BM_GETCHECK, 0, 0) == BST_UNCHECKED, "and off from the feature list");
+    expect(SendMessageW(GetDlgItem(quick, 1302), TBM_GETPOS, 0, 0) == 30, "the monitor kept its new brightness");
+    n.back();
+    n.open(L"Dimmer screen", nullptr);
+    pump(n.app, 300);
+    quick = n.open(L"Brightness", L"Perch.Quick");
+    pump(n.app, 300);
+    expect(SendMessageW(GetDlgItem(quick, 1301), TBM_GETPOS, 0, 0) == 60, "Dimmer screen takes the built-in display from 70% to 60%");
+    n.close();
+}
 }
 int main() {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
@@ -261,10 +296,11 @@ int main() {
             timerTools(n, directory);
             systemTools(n, directory);
             soundTools(n, directory);
+            quickTools(n);
             expect(!IsWindowVisible(window), "no other window is ever shown");
             DestroyWindow(window); pump(application, 50);
         }
-        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound).\n";
+        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless).\n";
     } catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
     for (auto name : {L"prayer.ini", L"settings.ini", L"prayer-log.txt", L"tasks.db", L"tasks.db-journal", L"tasks.db-wal", L"tasks.db-shm"}) DeleteFileW((directory + L"\\" + name).c_str());
     RemoveDirectoryW(directory.c_str());
