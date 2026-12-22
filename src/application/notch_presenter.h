@@ -42,6 +42,8 @@ struct NotchSnapshot {
     bool mediaCanPrevious = false, mediaCanNext = false;
     int shelved = 0; // files just dropped on the notch, shown for a moment
     std::vector<NotchExtra> extras; // the first of each level wins
+    enum Privacy { Microphone = 1, Camera = 2 };
+    int privacy = 0; // apps using the microphone or camera now, shown as a small dot
 };
 struct NotchView {
     NotchActivity activity;

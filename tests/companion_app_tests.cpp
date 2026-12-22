@@ -208,6 +208,32 @@ void systemTools(Notch& n, const std::wstring& directory) {
     expect(extra(directory, L"SystemInNotch") == L"0", "and off");
     n.close();
 }
+void soundTools(Notch& n, const std::wstring& directory) {
+    HWND sound = n.open(L"Sound", L"Perch.Sound");
+    checkFit(sound, "sound");
+    snapshot(n.notch, L"sound");
+    expect(hasText(sound, L"40%") && hasText(sound, L"Mute"), "the stand-in volume is shown");
+    click(sound, 1204);
+    expect(hasText(sound, L"Muted") && hasText(sound, L"Unmute"), "Mute, with the stand-in");
+    click(sound, 1204);
+    choose(sound, 1201, 1);
+    expect(hasText(sound, L"Sound now plays on Headphones (stand-in)."), "another output");
+    press(sound, 1206);
+    expect(extra(directory, L"VolumePeek") == L"0", "no volume in the notch");
+    press(sound, 1206);
+    expect(extra(directory, L"VolumePeek") == L"1", "and back");
+    expect(hasText(sound, L"Stand-in recorder is using the microphone."), "who is using the microphone");
+    n.back();
+    n.open(L"Mute microphone", nullptr);
+    n.open(L"Mute microphone", nullptr);
+    n.open(L"Mute sound", nullptr);
+    n.open(L"Mute sound", nullptr);
+    HWND output = n.open(L"Sound output", L"Perch.Sound");
+    expect(GetFocus() == GetDlgItem(output, 1201), "Sound output opens at the list of outputs");
+    n.close();
+    pump(n.app, 2200);
+    snapshot(n.notch, L"closed-privacy"); // the amber dot of the stand-in recorder
+}
 }
 int main() {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
@@ -217,6 +243,7 @@ int main() {
     int result = 0;
     try {
         ensureDirectory(directory);
+        SetEnvironmentVariableW(L"PERCH_STANDIN_MICROPHONE", L"1"); // the stand-in recorder, for the privacy dot
         auto matches = prayer::findCities(L"Cairo"); expect(!matches.empty(), "test city exists");
         prayer::Preference preference; preference.city = matches.front(); preference.kahf = false;
         prayer::savePreference(directory + L"\\prayer.ini", preference);
@@ -233,10 +260,11 @@ int main() {
             prayerTools(n, directory);
             timerTools(n, directory);
             systemTools(n, directory);
+            soundTools(n, directory);
             expect(!IsWindowVisible(window), "no other window is ever shown");
             DestroyWindow(window); pump(application, 50);
         }
-        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system).\n";
+        std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound).\n";
     } catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
     for (auto name : {L"prayer.ini", L"settings.ini", L"prayer-log.txt", L"tasks.db", L"tasks.db-journal", L"tasks.db-wal", L"tasks.db-shm"}) DeleteFileW((directory + L"\\" + name).c_str());
     RemoveDirectoryW(directory.c_str());

@@ -7,4 +7,5 @@ namespace dayapp {
 std::unique_ptr<Companion> makePrayerCompanion(CompanionContext& context);  // 700: tasbih, prayer log, Ramadan
 std::unique_ptr<Companion> makeTimersCompanion(CompanionContext& context);  // 800: timers, water, keep awake, week number
 std::unique_ptr<Companion> makeSystemCompanion(CompanionContext& context);  // 900: processor, memory, drives, network, battery
+std::unique_ptr<Companion> makeSoundCompanion(CompanionContext& context);   // 1000: volume, output, microphone, privacy dot
 }
