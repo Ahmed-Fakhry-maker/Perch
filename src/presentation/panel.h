@@ -1,5 +1,6 @@
 #pragma once
 #include "../platform/windows_util.h"
+#include "compact_parts.h"
 #include "responsive_layout.h"
 #include "theme.h"
 #include <vector>
@@ -30,6 +31,8 @@ protected:
     virtual void timer(UINT_PTR id) { (void)id; }
     virtual bool key(const MSG& message) { (void)message; return false; } // before Escape and Enter
     virtual bool draw(const DRAWITEMSTRUCT& item) { (void)item; return false; } // owner-drawn controls other than buttons
+    virtual void scrolled(HWND track, int position) { (void)track; (void)position; } // a page track asks for another position
+    virtual bool compact() const { return false; } // true: arrange() gets the whole width, with no margins
     virtual bool primary(int id) const { (void)id; return false; } // buttons drawn in the accent color
     virtual LRESULT message(UINT message, WPARAM w, LPARAM l, bool& handled) { (void)message; (void)w; (void)l; handled = false; return 0; }
 
@@ -62,6 +65,7 @@ protected:
     HWND window_ = nullptr;
     Palette palette;
     int dpi_ = 96;
+    Parts parts; // the compact notch's tabs, tiles, cards, switches, rings and tracks
 private:
     struct Placement { HWND control; int x, y, width, height; };
     std::wstring className_, title_;

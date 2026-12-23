@@ -1,0 +1,357 @@
+#include "compact_parts.h"
+#include <commctrl.h>
+#include <initguid.h> // the accessibility names below are defined here
+#include <oleacc.h>
+#include <windowsx.h>
+
+namespace dayapp { namespace ui {
+namespace {
+constexpr UINT_PTR subclassId = 47;
+constexpr int ringSteps = 1000;
+constexpr int switchWidth = 180; // a narrower card has no room for a switch beside its title; the color and "On" remain
+// Exact edges, unlike ui::rounded, which leaves half a pixel for an outline.
+void solid(HDC dc, float x, float y, float w, float h, float radius, COLORREF c) {
+    if (w <= 0 || h <= 0) return;
+    Gdiplus::Graphics g(dc); g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias); g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    float d = std::min(radius * 2, std::min(w, h));
+    Gdiplus::GraphicsPath path;
+    path.AddArc(x, y, d, d, 180, 90); path.AddArc(x + w - d, y, d, d, 270, 90);
+    path.AddArc(x + w - d, y + h - d, d, d, 0, 90); path.AddArc(x, y + h - d, d, d, 90, 90); path.CloseFigure();
+    Gdiplus::SolidBrush brush(color(c)); g.FillPath(&brush, &path);
+}
+// Screen readers do not read the window text of a progress bar or a scroll bar, so its name is given to them directly.
+// Null text takes the name back, which Windows asks for before the window goes away.
+void announce(HWND control, const wchar_t* text) {
+    IAccPropServices* service = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_AccPropServices, nullptr, CLSCTX_INPROC_SERVER, IID_IAccPropServices, reinterpret_cast<void**>(&service)))) return;
+    MSAAPROPID property = PROPID_ACC_NAME;
+    if (text) service->SetHwndPropStr(control, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, property, text);
+    else service->ClearHwndProps(control, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF, &property, 1);
+    service->Release();
+}
+bool showsFocus(HWND control) { return !(SendMessageW(control, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS); }
+}
+
+Parts::~Parts() {
+    for (auto& entry : parts_) if (IsWindow(entry.first)) RemoveWindowSubclass(entry.first, procedure, subclassId);
+    for (HFONT f : {normal_, small_, smallStrong_}) if (f) DeleteObject(f);
+}
+void Parts::attach(HWND parent, const Palette& palette, int dpi) {
+    if (dpi != dpi_) for (HFONT* f : {&normal_, &small_, &smallStrong_}) if (*f) { DeleteObject(*f); *f = nullptr; }
+    parent_ = parent; palette_ = palette; dpi_ = dpi;
+    if (!parts_.empty()) makeFonts();
+    for (auto& entry : parts_) show(entry.first);
+}
+// Made with the first part, so a panel without any costs nothing.
+void Parts::makeFonts() {
+    if (normal_) return;
+    auto make = [&](int size, int weight) { return CreateFontW(-MulDiv(size, dpi_, 96), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI"); };
+    normal_ = make(15, FW_NORMAL); small_ = make(13, FW_NORMAL); smallStrong_ = make(13, FW_SEMIBOLD);
+}
+HWND Parts::add(const wchar_t* kind, DWORD style, int id, Part part) {
+    HWND control = CreateWindowExW(0, kind, L"", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | style, 0, 0, 0, 0, parent_,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
+    if (!control) throw std::runtime_error("Could not create a control in the notch.");
+    SetWindowTheme(control, L"", L""); // themed controls animate their own look between states
+    makeFonts(); parts_[control] = part;
+    SetWindowSubclass(control, procedure, subclassId, reinterpret_cast<DWORD_PTR>(this));
+    // Otherwise a choice clicks itself when it gets the keyboard, and an arrow key counts twice.
+    if (part.kind == Kind::Tab || part.kind == Kind::Category || part.kind == Kind::Option) SendMessageW(control, BM_SETDONTCLICK, TRUE, 0);
+    name(control, part);
+    return control;
+}
+// A group of choices ends at the next control with WS_GROUP, so every other part starts a group.
+constexpr DWORD push = WS_TABSTOP | WS_GROUP | BS_OWNERDRAW, tick = WS_TABSTOP | WS_GROUP | BS_AUTOCHECKBOX;
+static DWORD choiceStyle(bool first) { return BS_AUTORADIOBUTTON | (first ? WS_GROUP | WS_TABSTOP : 0); }
+HWND Parts::tab(int id, const std::wstring& text, bool chosen, bool first) {
+    HWND c = add(L"BUTTON", choiceStyle(first), id, {Kind::Tab, Icon::Check, text, L"", false, false, false, false, Look::Quiet, -1});
+    if (chosen) choose(c); return c;
+}
+HWND Parts::category(int id, Icon icon, const std::wstring& text, bool chosen, bool first) {
+    HWND c = add(L"BUTTON", choiceStyle(first), id, {Kind::Category, icon, text, L"", false, false, false, false, Look::Quiet, -1});
+    if (chosen) choose(c); return c;
+}
+HWND Parts::option(int id, Icon icon, const std::wstring& text, bool chosen, bool first, const std::wstring& line) {
+    HWND c = add(L"BUTTON", choiceStyle(first), id, {Kind::Option, icon, text, line, false, false, false, false, Look::Quiet, -1});
+    if (chosen) choose(c); return c;
+}
+HWND Parts::tile(int id, Icon icon, const std::wstring& text, const std::wstring& line, bool active) {
+    return add(L"BUTTON", push, id, {Kind::Tile, icon, text, line, active, false, false, false, Look::Secondary, -1});
+}
+HWND Parts::toggle(int id, Icon icon, const std::wstring& text, bool turnedOn) {
+    HWND c = add(L"BUTTON", tick, id, {Kind::Toggle, icon, text, L"", false, false, false, false, Look::Secondary, -1});
+    turn(c, turnedOn); return c;
+}
+HWND Parts::card(int id, Icon icon, const std::wstring& text, const std::wstring& line, bool arrow, bool danger) {
+    return add(L"BUTTON", push, id, {Kind::Card, icon, text, line, false, arrow, danger, false, Look::Secondary, -1});
+}
+HWND Parts::action(int id, const std::wstring& text, Look look, bool onCard) {
+    return add(L"BUTTON", push, id, {Kind::Action, Icon::Check, text, L"", false, false, look == Look::Danger, onCard, look, -1});
+}
+HWND Parts::headerButton(int id, Icon icon, const std::wstring& text) {
+    return add(L"BUTTON", push, id, {Kind::Header, icon, text, L"", false, false, false, false, Look::Quiet, -1});
+}
+HWND Parts::ring(int id, Icon icon, const std::wstring& text, bool onCard) {
+    INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_PROGRESS_CLASS}; InitCommonControlsEx(&controls);
+    HWND c = add(PROGRESS_CLASSW, 0, id, {Kind::Ring, icon, text, L"", false, false, false, onCard, Look::Primary, -1});
+    // Windows adds a thin frame of its own.
+    SetWindowLongPtrW(c, GWL_EXSTYLE, GetWindowLongPtrW(c, GWL_EXSTYLE) & ~static_cast<LONG_PTR>(WS_EX_STATICEDGE | WS_EX_CLIENTEDGE));
+    SetWindowLongPtrW(c, GWL_STYLE, GetWindowLongPtrW(c, GWL_STYLE) & ~static_cast<LONG_PTR>(WS_BORDER));
+    SetWindowPos(c, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    SendMessageW(c, PBM_SETRANGE32, 0, ringSteps); return c;
+}
+HWND Parts::track(int id, const std::wstring& text) {
+    return add(L"SCROLLBAR", SBS_VERT, id, {Kind::Track, Icon::Check, text, L"", false, false, false, false, Look::Quiet, -1});
+}
+
+void Parts::name(HWND control, const Part& part) {
+    auto text = part.state.empty() || part.kind == Kind::Toggle ? part.title : part.title + L", " + part.state;
+    if (windowText(control) == text) return;
+    SetWindowTextW(control, text.c_str());
+    if (part.kind == Kind::Ring || part.kind == Kind::Track) announce(control, text.c_str());
+}
+void Parts::state(HWND control, const std::wstring& text, bool active) {
+    auto found = parts_.find(control);
+    if (found == parts_.end() || (found->second.state == text && found->second.active == active)) return;
+    found->second.state = text; found->second.active = active; name(control, found->second); show(control);
+}
+void Parts::title(HWND control, const std::wstring& text) {
+    auto found = parts_.find(control);
+    if (found == parts_.end() || found->second.title == text) return;
+    found->second.title = text; name(control, found->second); show(control);
+}
+void Parts::turn(HWND toggle, bool turnedOn) { if (on(toggle) != turnedOn) SendMessageW(toggle, BM_SETCHECK, turnedOn ? BST_CHECKED : BST_UNCHECKED, 0); }
+void Parts::choose(HWND chosen) {
+    // From the start of the row to the next group, in the order the controls were made.
+    HWND first = chosen;
+    while (first && !(GetWindowLongPtrW(first, GWL_STYLE) & WS_GROUP)) first = GetWindow(first, GW_HWNDPREV);
+    for (HWND c = first ? first : chosen; c && (c == first || !(GetWindowLongPtrW(c, GWL_STYLE) & WS_GROUP)); c = GetWindow(c, GW_HWNDNEXT)) {
+        if (!parts_.count(c)) continue;
+        SendMessageW(c, BM_SETCHECK, c == chosen ? BST_CHECKED : BST_UNCHECKED, 0);
+        // Tab stops at the chosen one; the arrow keys do the rest.
+        auto style = GetWindowLongPtrW(c, GWL_STYLE);
+        SetWindowLongPtrW(c, GWL_STYLE, c == chosen ? style | WS_TABSTOP : style & ~static_cast<LONG_PTR>(WS_TABSTOP));
+    }
+}
+void Parts::progress(HWND ring, double share) {
+    int next = static_cast<int>(std::max(0., std::min(1., share)) * ringSteps + .5);
+    if (static_cast<int>(SendMessageW(ring, PBM_GETPOS, 0, 0)) == next) return;
+    SendMessageW(ring, PBM_SETPOS, next, 0); show(ring);
+}
+void Parts::scroll(HWND track, int total, int page, int position) {
+    SCROLLINFO info{}; info.cbSize = sizeof(info); info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS | SIF_DISABLENOSCROLL;
+    info.nMax = std::max(0, total - 1); info.nPage = static_cast<UINT>(std::max(1, page)); info.nPos = position;
+    SetScrollInfo(track, SB_CTL, &info, FALSE);
+    ShowWindow(track, total > page ? SW_SHOWNA : SW_HIDE); show(track);
+}
+int Parts::scrolled(HWND track, WPARAM request) {
+    SCROLLINFO info{}; info.cbSize = sizeof(info); info.fMask = SIF_ALL; GetScrollInfo(track, SB_CTL, &info);
+    int page = static_cast<int>(info.nPage), last = std::max(0, info.nMax + 1 - page), next = info.nPos;
+    switch (LOWORD(request)) {
+    case SB_LINEUP: --next; break; case SB_LINEDOWN: ++next; break;
+    case SB_PAGEUP: next -= page; break; case SB_PAGEDOWN: next += page; break;
+    case SB_TOP: next = 0; break; case SB_BOTTOM: next = last; break;
+    case SB_THUMBTRACK: case SB_THUMBPOSITION: next = HIWORD(request); break;
+    }
+    return std::max(0, std::min(next, last));
+}
+int Parts::textWidth(const std::wstring& text, HFONT font) const {
+    HDC dc = GetDC(nullptr); auto old = SelectObject(dc, font); SIZE size{};
+    GetTextExtentPoint32W(dc, text.c_str(), static_cast<int>(text.size()), &size);
+    SelectObject(dc, old); ReleaseDC(nullptr, dc);
+    return static_cast<int>(std::ceil(size.cx * 96. / dpi_));
+}
+std::vector<compact::Span> Parts::tabRow(const std::vector<HWND>& tabs, int x, int available, int& offset) {
+    std::vector<int> widths; int chosen = -1; bool category = false;
+    for (HWND tab : tabs) {
+        auto& part = parts_.at(tab); bool selected = on(tab);
+        if (selected) chosen = static_cast<int>(widths.size());
+        category = part.kind == Kind::Category;
+        widths.push_back(textWidth(part.title, selected ? smallStrong_ : small_));
+    }
+    auto row = compact::tabs(widths, x, available, chosen, offset, category); offset = row.offset;
+    for (size_t i = 0; i < tabs.size(); ++i) {
+        auto& item = row.items[i]; int left = std::max(0, x - item.x), right = std::min(item.width, x + available - item.x);
+        // A tab outside the row keeps its place for the arrow keys, so it is cut off and not hidden.
+        bool whole = left == 0 && right == item.width;
+        SetWindowRgn(tabs[i], whole ? nullptr : CreateRectRgn(at(left), 0, std::max(at(left), at(right)), at(compact::tabHeight)), TRUE);
+    }
+    return row.items;
+}
+
+void Parts::show(HWND control, bool now) const { RedrawWindow(control, nullptr, nullptr, RDW_INVALIDATE | RDW_NOERASE | (now ? RDW_UPDATENOW : 0)); }
+void Parts::write(HDC dc, const std::wstring& text, double x, double y, int right, HFONT font, COLORREF c) const {
+    TEXTMETRICW metrics{}; auto old = SelectObject(dc, font); GetTextMetricsW(dc, &metrics); SelectObject(dc, old);
+    RECT r{at(x), at(y), right, at(y) + metrics.tmHeight};
+    if (r.right > r.left) label(dc, text, r, font, c);
+}
+void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
+    RECT r{}; GetClientRect(control, &r);
+    const auto& p = palette_; bool contrast = p.highContrast;
+    COLORREF base = part.onCard && !contrast ? p.field : p.canvas;
+    fill(dc, r, base);
+    if (part.kind == Kind::Ring) { paintRing(dc, control, part, r); return; }
+    if (part.kind == Kind::Track) { paintTrack(dc, control, r); return; }
+    bool disabled = (itemState & ODS_DISABLED) != 0, pressed = (itemState & ODS_SELECTED) != 0, checked = (itemState & ODS_CHECKED) != 0;
+    double heat = disabled ? 0 : pressed ? 1 : hover_.value(control);
+    float w = static_cast<float>(r.right), h = static_cast<float>(r.bottom);
+    bool primary = part.kind == Kind::Action && part.look == Look::Primary, held = part.kind == Kind::Header && part.active;
+    bool chosen = checked || held; // drawn on the selected color
+
+    // The shape.
+    int radius = part.kind == Kind::Tile ? compact::cardRadius : part.kind == Kind::Card || part.kind == Kind::Toggle || part.kind == Kind::Option ? compact::rowRadius : compact::partRadius;
+    bool filled = true; COLORREF back = base;
+    switch (part.kind) {
+    case Kind::Tab: case Kind::Category: case Kind::Header: back = chosen ? p.selected : blend(base, p.field, heat); filled = chosen || heat > 0; break;
+    case Kind::Action:
+        back = part.look == Look::Primary ? (pressed ? p.accentPressed : blend(p.accent, p.accentHover, heat)) : part.look == Look::Secondary ? blend(p.raised, p.text, .1 * heat)
+             : blend(base, part.look == Look::Danger ? p.dangerField : part.onCard ? p.raised : p.field, heat);
+        if (disabled && part.look == Look::Primary) back = p.raised;
+        filled = part.look == Look::Primary || part.look == Look::Secondary || heat > 0; break;
+    default: back = chosen ? blend(p.selected, p.accent, .12 * heat) : blend(p.field, p.raised, heat); break;
+    }
+    if (contrast) { back = chosen || (primary && !disabled) ? p.selected : p.canvas; filled = true; }
+    if (filled) solid(dc, 0, 0, w, h, px(radius), back);
+    if (contrast && part.kind != Kind::Tab && part.kind != Kind::Category && part.kind != Kind::Header) outlined(dc, r, px(radius), p.edge, px(1));
+
+    // Its colors. On the system's highlight color, everything uses the text color that belongs to it.
+    bool onHighlight = contrast && (chosen || (primary && !disabled));
+    COLORREF text = disabled ? p.disabledText : onHighlight ? p.accentText : p.text;
+    COLORREF accent = disabled ? p.disabledText : onHighlight ? p.accentText : contrast ? p.text : p.accent;
+    COLORREF muted = disabled ? p.disabledText : onHighlight ? p.accentText : p.muted;
+    auto picture = [&](double x, double y, double size, COLORREF c) { icon(dc, part.icon, px(x), px(y), px(size), c); };
+    int width = static_cast<int>(r.right * 96. / dpi_ + .5), height = static_cast<int>(r.bottom * 96. / dpi_ + .5);
+    switch (part.kind) {
+    case Kind::Tab: write(dc, part.title, compact::tabPadding, 7, r.right, checked ? smallStrong_ : small_, checked ? accent : muted); break;
+    case Kind::Category:
+        picture(10, 7, 18, checked ? accent : muted);
+        write(dc, part.title, compact::categoryText, 7, r.right, checked ? smallStrong_ : small_, checked ? accent : muted); break;
+    case Kind::Header: picture((width - compact::headerIcon) / 2., (height - compact::headerIcon) / 2., compact::headerIcon, held ? accent : muted); break;
+    case Kind::Tile:
+        picture(14, 14, 22, accent);
+        write(dc, part.title, 14, 44, r.right - at(10), normal_, text);
+        write(dc, part.state, 14, 67, r.right - at(10), small_, part.active ? accent : muted); break;
+    case Kind::Action:
+        label(dc, part.title, r, primary ? smallStrong_ : small_, disabled ? p.disabledText : contrast ? text : primary ? p.accentText
+            : part.look == Look::Danger ? p.danger : part.look == Look::Quiet ? p.accent : p.text, DT_CENTER); break;
+    default: {
+        bool toggle = part.kind == Kind::Toggle, option = part.kind == Kind::Option;
+        std::wstring line = toggle ? (checked ? L"On" : L"Off") : part.state;
+        int right = r.right - at(8);
+        picture(12, 12, 20, part.danger && !contrast && !disabled ? p.danger : toggle || option ? (checked ? accent : muted) : accent);
+        if (toggle && width >= switchWidth) {
+            double x = width - 46; right = at(x - 8);
+            RECT track{at(x), at(12), at(x) + at(34), at(12) + at(20)};
+            if (checked) solid(dc, px(x), px(12), px(34), px(20), px(10), accent); else outlined(dc, track, px(10), muted, px(1.5));
+            solid(dc, px(x + (checked ? 18 : 4)), px(16), px(12), px(12), px(6), checked ? (onHighlight ? p.accent : p.accentText) : muted);
+        } else if (option && checked) { icon(dc, Icon::Check, px(width - 30), px(13), px(18), accent); right = at(width - 38); }
+        else if (part.arrow) {
+            Gdiplus::Graphics g(dc); g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            Gdiplus::Pen pen(color(muted), px(1.33)); pen.SetStartCap(Gdiplus::LineCapRound); pen.SetEndCap(Gdiplus::LineCapRound); pen.SetLineJoin(Gdiplus::LineJoinRound);
+            Gdiplus::PointF points[] = {{px(width - 24), px(18)}, {px(width - 20), px(22)}, {px(width - 24), px(26)}};
+            g.DrawLines(&pen, points, 3); right = at(width - 34);
+        }
+        if (line.empty()) write(dc, part.title, 42, 13, right, option && checked ? smallStrong_ : small_, option && checked ? accent : text);
+        else {
+            write(dc, part.title, 42, 5, right, option && checked ? smallStrong_ : small_, option && checked ? accent : text);
+            write(dc, line, 42, 22, right, small_, checked ? accent : muted);
+        }
+    }
+    }
+    if ((itemState & ODS_FOCUS) && !(itemState & ODS_NOFOCUSRECT)) {
+        // On a solid accent button the ring moves inside, in the color of its text.
+        RECT focus = r; int in = primary ? at(3) : 0; InflateRect(&focus, -in, -in);
+        outlined(dc, focus, px(radius) - in, primary || onHighlight ? p.accentText : p.accent, std::max(2.f, px(2)));
+    }
+}
+void Parts::paintRing(HDC dc, HWND control, const Part& part, const RECT& r) const {
+    float stroke = px(5), size = std::min(r.right, r.bottom) - stroke - px(1), x = (r.right - size) / 2, y = (r.bottom - size) / 2;
+    if (size <= 0) return;
+    int range = static_cast<int>(SendMessageW(control, PBM_GETRANGE, FALSE, 0)), now = static_cast<int>(SendMessageW(control, PBM_GETPOS, 0, 0));
+    {
+        Gdiplus::Graphics g(dc); g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias); g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+        Gdiplus::Pen rail(color(palette_.highContrast ? palette_.disabledText : palette_.raised), palette_.highContrast ? px(1) : stroke), bar(color(palette_.accent), stroke);
+        bar.SetStartCap(Gdiplus::LineCapRound); bar.SetEndCap(Gdiplus::LineCapRound);
+        g.DrawEllipse(&rail, x, y, size, size);
+        if (now > 0 && range > 0) { if (now >= range) g.DrawEllipse(&bar, x, y, size, size); else g.DrawArc(&bar, x, y, size, size, -90.f, 360.f * now / range); }
+    }
+    icon(dc, part.icon, (r.right - px(22)) / 2, (r.bottom - px(22)) / 2, px(22), palette_.highContrast ? palette_.text : palette_.accent);
+}
+void Parts::paintTrack(HDC dc, HWND control, const RECT& r) const {
+    SCROLLINFO info{}; info.cbSize = sizeof(info); info.fMask = SIF_ALL; GetScrollInfo(control, SB_CTL, &info);
+    // The control may be wider than the line, so it is easier to grab.
+    float width = px(compact::trackWidth), x = (r.right - width) / 2;
+    auto thumb = compact::thumb(r.bottom, info.nMax + 1, static_cast<int>(info.nPage), info.nPos);
+    solid(dc, x, 0, width, static_cast<float>(r.bottom), width / 2, palette_.highContrast ? palette_.disabledText : palette_.field);
+    solid(dc, x, static_cast<float>(thumb.x), width, static_cast<float>(thumb.width), width / 2,
+        palette_.highContrast ? palette_.text : blend(palette_.divider, palette_.muted, hover_.value(control)));
+}
+bool Parts::draw(const DRAWITEMSTRUCT& item) {
+    auto found = parts_.find(item.hwndItem);
+    if (found == parts_.end()) return false;
+    Buffered canvas(item.hDC, item.rcItem);
+    paint(canvas.dc(), item.hwndItem, found->second, item.itemState | (showsFocus(item.hwndItem) ? 0 : ODS_NOFOCUSRECT));
+    return true;
+}
+// Windows runs its own loop while a scroll bar is held, and draws in it. This one leaves the drawing to us.
+bool Parts::trackMouse(HWND control, Part& part, UINT message, LPARAM l) {
+    if (message != WM_LBUTTONDOWN && message != WM_LBUTTONDBLCLK && message != WM_MOUSEMOVE && message != WM_LBUTTONUP && message != WM_CAPTURECHANGED) return false;
+    if (message == WM_CAPTURECHANGED) { part.grip = -1; return true; }
+    if (message == WM_LBUTTONUP) { if (GetCapture() == control) ReleaseCapture(); part.grip = -1; return true; }
+    SCROLLINFO info{}; info.cbSize = sizeof(info); info.fMask = SIF_ALL; GetScrollInfo(control, SB_CTL, &info);
+    RECT r{}; GetClientRect(control, &r); int y = GET_Y_LPARAM(l), page = static_cast<int>(info.nPage), last = info.nMax + 1 - page;
+    auto thumb = compact::thumb(r.bottom, info.nMax + 1, page, info.nPos);
+    auto ask = [&](int code, int position = 0) { SendMessageW(GetParent(control), WM_VSCROLL, MAKEWPARAM(code, position), reinterpret_cast<LPARAM>(control)); };
+    if (message == WM_MOUSEMOVE) {
+        if (part.grip < 0) return false;
+        int room = r.bottom - thumb.width;
+        if (room > 0 && last > 0) ask(SB_THUMBTRACK, std::max(0, std::min(last, static_cast<int>(std::lround(static_cast<double>(y - part.grip) * last / room)))));
+        return true;
+    }
+    if (y < thumb.x) ask(SB_PAGEUP); else if (y >= thumb.right()) ask(SB_PAGEDOWN);
+    else { part.grip = y - thumb.x; SetCapture(control); }
+    return true;
+}
+LRESULT CALLBACK Parts::procedure(HWND control, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR data) {
+    auto self = reinterpret_cast<Parts*>(data);
+    auto found = self->parts_.find(control);
+    if (found == self->parts_.end()) return DefSubclassProc(control, message, w, l);
+    auto& part = found->second;
+    bool selfDrawn = (GetWindowLongPtrW(control, GWL_STYLE) & BS_TYPEMASK) == BS_OWNERDRAW && part.kind != Kind::Ring && part.kind != Kind::Track;
+    bool track = part.kind == Kind::Track;
+    if (message == WM_DESTROY && (part.kind == Kind::Ring || track)) announce(control, nullptr);
+    if (message == WM_NCDESTROY) {
+        self->hover_.set(control, false); self->parts_.erase(found);
+        RemoveWindowSubclass(control, procedure, subclassId); return DefSubclassProc(control, message, w, l);
+    }
+    if (message == WM_ERASEBKGND) return 1;
+    if (message == WM_MOUSEMOVE && part.kind != Kind::Ring) {
+        TRACKMOUSEEVENT leave{sizeof(leave), TME_LEAVE, control, 0}; TrackMouseEvent(&leave); self->hover_.set(control, true);
+    } else if (message == WM_MOUSELEAVE) self->hover_.set(control, false);
+    if (track && self->trackMouse(control, part, message, l)) return 0;
+    if (!selfDrawn && (message == WM_PAINT || message == WM_PRINTCLIENT)) {
+        UINT state = 0;
+        if (part.kind != Kind::Ring && !track) {
+            auto now = SendMessageW(control, BM_GETSTATE, 0, 0);
+            state = (now & BST_CHECKED ? ODS_CHECKED : 0) | (now & BST_PUSHED ? ODS_SELECTED : 0) | (IsWindowEnabled(control) ? 0 : ODS_DISABLED)
+                | (GetFocus() == control ? ODS_FOCUS : 0) | (showsFocus(control) ? 0 : ODS_NOFOCUSRECT);
+        }
+        RECT r{}; GetClientRect(control, &r); PAINTSTRUCT info{};
+        HDC dc = message == WM_PAINT ? BeginPaint(control, &info) : reinterpret_cast<HDC>(w);
+        { Buffered canvas(dc, r); self->paint(canvas.dc(), control, part, state); }
+        if (message == WM_PAINT) EndPaint(control, &info);
+        return 0;
+    }
+    // Two quick clicks are two clicks. Windows would report the second one as a double click.
+    if (selfDrawn && message == WM_LBUTTONDBLCLK) message = WM_LBUTTONDOWN;
+    LRESULT result = DefSubclassProc(control, message, w, l);
+    // Windows draws the control directly in these cases, so ours follows at once.
+    if (!selfDrawn) switch (message) {
+    case BM_SETCHECK: case BM_SETSTATE: case BM_SETSTYLE: case WM_ENABLE: case WM_SETTEXT: case WM_SETFOCUS: case WM_KILLFOCUS: case WM_UPDATEUISTATE:
+    case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK: case WM_KEYDOWN: case WM_KEYUP: case WM_CAPTURECHANGED:
+        if (IsWindowVisible(control)) self->show(control, true);
+    }
+    return result;
+}
+} }

@@ -107,15 +107,16 @@ void Panel::makeBrushes() {
     if (canvas_) DeleteObject(canvas_);
     if (surface_) DeleteObject(surface_);
     canvas_ = CreateSolidBrush(palette.canvas); surface_ = CreateSolidBrush(palette.surface);
-    if (window_) RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+    if (window_) { parts.attach(window_, palette, dpi_); RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN); }
 }
 void Panel::layout() {
     if (arranging_) return;
     RECT client{}; GetClientRect(window_, &client);
     int width = MulDiv(client.right, 96, dpi_), content = std::max(200, std::min(width - 48, 620)), margin = std::max(12, (width - content) / 2);
+    if (compact()) { content = width; margin = 0; }
     arranging_ = true; placements_.clear();
     int needed = 0;
-    try { needed = arrange(content) + 16; } catch (...) { arranging_ = false; throw; }
+    try { needed = arrange(content) + (compact() ? 0 : 16); } catch (...) { arranging_ = false; throw; }
     arranging_ = false;
     viewport_.begin(window_, dpi_, needed);
     for (const auto& p : placements_) viewport_.place(p.control, margin + p.x, p.y, p.width, p.height);
@@ -162,16 +163,17 @@ LRESULT Panel::dispatch(UINT message, WPARAM w, LPARAM l) {
         viewport_.attach(window_, [this] { layout(); }); layout(); return 0;
     case WM_SIZE: if (w != SIZE_MINIMIZED && built_) layout(); return 0;
     case WM_DPICHANGED: {
-        dpi_ = HIWORD(w); makeFonts(); auto r = reinterpret_cast<RECT*>(l);
+        dpi_ = HIWORD(w); makeFonts(); parts.attach(window_, palette, dpi_); auto r = reinterpret_cast<RECT*>(l);
         SetWindowPos(window_, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
         layout(); return 0;
     }
     case WM_SETTINGCHANGE: case WM_THEMECHANGED: makeBrushes(); return 0;
     case WM_COMMAND: if (l) command(LOWORD(w), HIWORD(w)); return 0;
     case WM_TIMER: timer(w); return 0;
+    case WM_VSCROLL: if (l) scrolled(reinterpret_cast<HWND>(l), Parts::scrolled(reinterpret_cast<HWND>(l), w)); return 0;
     case WM_DRAWITEM: {
         auto& item = *reinterpret_cast<DRAWITEMSTRUCT*>(l);
-        if (!draw(item)) drawButton(item, primary(static_cast<int>(item.CtlID)));
+        if (!parts.draw(item) && !draw(item)) drawButton(item, primary(static_cast<int>(item.CtlID)));
         return TRUE;
     }
     case WM_CTLCOLORSTATIC: {
