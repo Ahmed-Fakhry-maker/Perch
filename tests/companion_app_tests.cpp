@@ -91,9 +91,9 @@ struct Notch {
     MainWindow& app; HWND notch; HWND finder() const { return GetDlgItem(notch, 3030); }
     HWND open(const wchar_t* feature, const wchar_t* className) {
         // A busy computer can miss a step: try again until the search box shows, then wait for its answer.
-        for (int tries = 0; tries < 4 && (tries == 0 || !IsWindowVisible(finder())); ++tries) { click(notch, 3002); pump(app, 320); click(notch, 3026); pump(app, 320); }
+        for (int tries = 0; tries < 4 && (tries == 0 || !IsWindowVisible(finder())); ++tries) { click(notch, 3002); pump(app, 320); click(notch, 3039); pump(app, 320); }
         SetWindowTextW(finder(), feature);
-        auto first = [&] { return windowText(GetDlgItem(notch, 3120)); };
+        auto first = [&] { return windowText(GetDlgItem(notch, LOWORD(SendMessageW(notch, DM_GETDEFID, 0, 0)))); }; // what Enter opens
         if (!settle(app, [&] { return first().find(feature) == 0; })) { SetWindowTextW(finder(), L""); SetWindowTextW(finder(), feature); settle(app, [&] { return first().find(feature) == 0; }); }
         expect(first().find(feature) == 0, ("first result for " + toUtf8(feature) + " is " + toUtf8(first()) + ", with " + toUtf8(windowText(finder())) +
                                             (IsWindowVisible(finder()) ? " in the search box" : " in a hidden search box")).c_str());
@@ -114,10 +114,13 @@ struct Notch {
     void close() { click(notch, 3003); pump(app, 320); }
 };
 void prayerTools(Notch& n, const std::wstring& directory) {
-    // All features at first: a picture of the tiles and their icons, with the new tools after the core ones.
-    for (int tries = 0; tries < 4 && (tries == 0 || !IsWindowVisible(n.finder())); ++tries) { click(n.notch, 3002); pump(n.app, 320); click(n.notch, 3026); pump(n.app, 320); }
-    expect(windowText(GetDlgItem(n.notch, 3100 + 12)) == L"Tasbih" && windowText(GetDlgItem(n.notch, 3100 + 18)) == L"Weather", "the new tools' tiles follow the core ones");
-    snapshot(n.notch, L"tiles");
+    // The categories at first: a picture of each, with the tiles and their icons.
+    for (int tries = 0; tries < 4 && (tries == 0 || !IsWindowVisible(GetDlgItem(n.notch, 3130))); ++tries) { click(n.notch, 3002); pump(n.app, 320); click(n.notch, 3026); pump(n.app, 320); }
+    const wchar_t* pictures[] = {L"tasks", L"day", L"prayer", L"files", L"pc", L"settings"};
+    for (int i = 0; i < 6; ++i) { click(n.notch, 3130 + i); pump(n.app, 320); snapshot(n.notch, pictures[i]); }
+    click(n.notch, 3132); pump(n.app, 320);
+    expect(windowText(GetDlgItem(n.notch, 3102)).find(L"Tasbih") == 0, "the tasbih has its place in Prayer");
+    click(n.notch, 3039); pump(n.app, 320);
     // And what some searches list, to see the tools' icons beside the core ones: each feature and setting has its own.
     if (GetEnvironmentVariableW(L"PERCH_SNAPSHOTS", nullptr, 0)) {
         const wchar_t* searches[][2] = {{L"in the notch", L"search-notch"}, {L"sound", L"search-sound"}, {L"screen", L"search-screen"},
@@ -138,7 +141,7 @@ void prayerTools(Notch& n, const std::wstring& directory) {
     click(dhikr, 920);
     expect(readTextFile(directory + L"\\prayer-log.txt").find(today) == std::wstring::npos, "and unmarked");
     n.back();
-    expect(!panel(n.notch, L"Perch.Dhikr") && IsWindowVisible(n.finder()), "Back returns to all features");
+    expect(!panel(n.notch, L"Perch.Dhikr") && IsWindowVisible(n.finder()), "Back returns to the search");
     HWND log = n.open(L"Prayer log", L"Perch.Dhikr");
     expect(GetFocus() == GetDlgItem(log, 920), "the prayer log opens at today's prayers");
     n.back();

@@ -65,27 +65,61 @@ void checkFit(HWND content,const char* name) {
         ++checks;
     }
 }
+// The search result that Enter opens.
+HWND best(HWND notch) {
+    HWND found=GetDlgItem(notch,LOWORD(SendMessageW(notch,DM_GETDEFID,0,0)));return found&&IsWindowVisible(found)?found:nullptr;
+}
+// The categories: every tile is in one place, and the keyboard reaches all of them.
+void categories(MainWindow& application,HWND notch) {
+    auto key=[&](HWND target,WPARAM code){PostMessageW(target,WM_KEYDOWN,code,0);pump(application,60);};
+    click(notch,3002);pump(application,320);click(notch,3026);pump(application,320);
+    const int tiles[]={5,6,4,5,6,5};
+    for(int i=0;i<6;++i) {
+        click(notch,3130+i);pump(application,200);
+        expect(SendDlgItemMessageW(notch,3130+i,BM_GETCHECK,0,0)==BST_CHECKED,"the category is chosen");
+        for(int tile=0;tile<7;++tile) {
+            HWND control=GetDlgItem(notch,3100+tile);
+            expect((IsWindowVisible(control)!=FALSE)==(tile<tiles[i])&&(tile>=tiles[i]||!windowText(control).empty()),"every tile is shown and named");
+        }
+        RECT r{};GetClientRect(notch,&r);expect(MulDiv(r.bottom,96,ui::windowDpi(notch))<=164,"the notch keeps its height");
+        checkFit(notch,"category");
+    }
+    click(notch,3130);pump(application,200);SetFocus(GetDlgItem(notch,3130));
+    key(GetFocus(),VK_RIGHT);expect(GetFocus()==GetDlgItem(notch,3131)&&windowText(GetDlgItem(notch,3100)).find(L"Focus")==0,"arrow keys change the category");
+    key(GetFocus(),VK_DOWN);expect(GetFocus()==GetDlgItem(notch,3100),"and go down into its tiles");
+    key(GetFocus(),VK_RIGHT);key(GetFocus(),VK_RIGHT);expect(GetFocus()==GetDlgItem(notch,3102),"and along them");
+    key(GetFocus(),VK_RETURN);pump(application,320);expect(panel(notch,L"Perch.Stopwatch")!=nullptr,"Enter opens a tile");checkFit(notch,"tool");
+    expect(SendDlgItemMessageW(notch,3152,BM_GETCHECK,0,0)==BST_CHECKED&&windowText(GetDlgItem(notch,3152))==L"Stopwatch","the tool's tab is chosen");
+    click(notch,3153);pump(application,320);expect(panel(notch,L"Perch.LocalCalendar")&&!panel(notch,L"Perch.Stopwatch"),"a tab opens the tool beside it");
+    click(notch,3031);pump(application,320);expect(!panel(notch,L"Perch.LocalCalendar")&&GetFocus()==GetDlgItem(notch,3103),"Back returns to the category, at the tool's tile");
+    key(GetFocus(),VK_UP);expect(GetFocus()==GetDlgItem(notch,3131),"up returns to the tabs");
+    key(GetFocus(),VK_ESCAPE);pump(application,320);expect(IsWindowVisible(GetDlgItem(notch,3006))&&!IsWindowVisible(GetDlgItem(notch,3131)),"Escape returns to the tasks");
+    click(notch,3003);pump(application,320);
+}
 // Every feature, opened the way a person would.
 void features(MainWindow& application,SqliteRepository& repository,HWND window,HWND notch,const std::wstring& directory) {
-    auto open=[&]{click(notch,3002);pump(application,320);click(notch,3026);pump(application,320);};
+    auto open=[&]{click(notch,3002);pump(application,320);click(notch,3039);pump(application,320);};
     auto key=[&](HWND target,WPARAM code){PostMessageW(target,WM_KEYDOWN,code,0);pump(application,60);};
     open();HWND finder=GetDlgItem(notch,3030);
-    expect(IsWindowVisible(finder)!=FALSE,"one click reaches all features");checkFit(notch,"features");
-    for(int i=0;i<12;++i)expect(IsWindowVisible(GetDlgItem(notch,3100+i))&&!windowText(GetDlgItem(notch,3100+i)).empty(),"every tile is shown and named");
+    expect(IsWindowVisible(finder)!=FALSE,"the search opens");checkFit(notch,"search");
     const wchar_t* names[]={L"Today & overdue",L"Focus session",L"Stopwatch",L"File shelf",L"Calendar",L"Prayer times",L"Power schedule",L"New task",L"Theme",
         L"Back up tasks",L"Settings & data",L"About & shortcuts",L"Quick capture",L"All tasks",L"Upcoming tasks",L"Important tasks",L"Completed tasks",L"Undo last change",L"Import tasks",
         L"Export to a spreadsheet",L"Open data folder",L"Dark theme",L"Light theme",L"Match Windows theme",L"Quick capture shortcut",L"Prayer time reminders",L"Next prayer in the notch",L"What's playing in the notch",L"Notch follows your screen",L"Start with Windows",L"Hide the notch",L"Exit Perch"};
     for(auto name:names) {
         SetWindowTextW(finder,name);
-        auto message="first result for \""+toUtf8(name)+"\" is \""+toUtf8(windowText(GetDlgItem(notch,3120)))+"\"";
-        expect(IsWindowVisible(GetDlgItem(notch,3120))&&windowText(GetDlgItem(notch,3120)).find(name)==0,message.c_str());
+        auto message="first result for \""+toUtf8(name)+"\" is \""+toUtf8(best(notch)?windowText(best(notch)):L"nothing")+"\"";
+        expect(best(notch)&&windowText(best(notch)).find(name)==0,message.c_str());
     }
     SetWindowTextW(finder,L"t");pump(application,50);checkFit(notch,"results");
-    SetWindowTextW(finder,L"nothing has this name");expect(!IsWindowVisible(GetDlgItem(notch,3120)),"no result");
-    SetFocus(finder);key(finder,VK_ESCAPE);expect(windowText(finder).empty()&&IsWindowVisible(GetDlgItem(notch,3100)),"Escape clears the search");
-    key(finder,VK_DOWN);expect(GetFocus()==GetDlgItem(notch,3100),"arrow keys enter the tiles");
-    key(GetFocus(),VK_RIGHT);key(GetFocus(),VK_DOWN);expect(GetFocus()==GetDlgItem(notch,3105),"and move as a grid");
-    key(GetFocus(),VK_ESCAPE);expect(IsWindowVisible(GetDlgItem(notch,3006))&&!IsWindowVisible(finder),"Escape returns to the tasks");
+    SetWindowTextW(finder,L"nothing has this name");expect(!best(notch)&&!IsWindowVisible(GetDlgItem(notch,3120)),"no result");
+    SetWindowTextW(finder,L"notch");auto first=windowText(GetDlgItem(notch,3122));
+    expect(IsWindowVisible(GetDlgItem(notch,3161))!=FALSE,"longer results say how many there are");
+    click(notch,3161);expect(windowText(GetDlgItem(notch,3122))!=first,"and show the next ones");
+    SetFocus(finder);key(finder,VK_ESCAPE);expect(windowText(finder).empty()&&IsWindowVisible(finder),"Escape clears the search");
+    SetWindowTextW(finder,L"prayer");key(finder,VK_DOWN);expect(GetFocus()==best(notch),"the arrow keys enter the results");
+    key(GetFocus(),VK_RIGHT);expect(GetFocus()==GetDlgItem(notch,3122),"and move between the columns");
+    key(GetFocus(),VK_UP);expect(GetFocus()==finder,"and back to the search box");
+    SetWindowTextW(finder,L"");key(finder,VK_ESCAPE);pump(application,320);expect(IsWindowVisible(GetDlgItem(notch,3006))&&!IsWindowVisible(finder),"Escape returns to the tasks");
     click(notch,3003);pump(application,320);
 
     const std::pair<const wchar_t*,const wchar_t*> tools[]={{L"Stopwatch",L"Perch.Stopwatch"},{L"Calendar",L"Perch.LocalCalendar"},{L"Prayer times",L"Perch.PrayerTimes"},
@@ -105,34 +139,33 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
         int available=ui::monitorWorkArea(notch).bottom-ui::monitorWorkArea(notch).top;RECT outer{};GetWindowRect(notch,&outer);
         expect(static_cast<int>(bar.nPage)>bar.nMax||outer.bottom-outer.top>=available*8/10,"the notch fits around the whole tool");
         key(GetFocus(),VK_ESCAPE);pump(application,320);
-        expect(!panel(notch,tool.second)&&IsWindowVisible(finder),"Escape returns to all features");
-        SetWindowTextW(finder,tool.first);click(notch,3120);pump(application,320);expect(panel(notch,tool.second)!=nullptr,"a tool opens again");
+        expect(!panel(notch,tool.second)&&IsWindowVisible(finder),"Escape returns to the search");
+        SetWindowTextW(finder,tool.first);click(notch,GetDlgCtrlID(best(notch)));pump(application,320);expect(panel(notch,tool.second)!=nullptr,"a tool opens again");
         click(notch,3031);pump(application,320);expect(!panel(notch,tool.second),"Back does the same");
     }
     expect(!IsWindowVisible(window),"no other window is ever shown");
-    SetWindowTextW(finder,L"light theme");click(notch,3120);pump(application,50);expect(AppSettings(directory).appearance==1,"light theme");
-    SetWindowTextW(finder,L"dark theme");click(notch,3120);pump(application,50);
-    expect(AppSettings(directory).appearance==2&&IsWindowVisible(finder)&&windowText(GetDlgItem(notch,3120))==L"Dark theme, Current","a setting changes in place");
-    SetWindowTextW(finder,L"match windows");click(notch,3120);pump(application,50);expect(AppSettings(directory).appearance==0,"and follows Windows again");
+    SetWindowTextW(finder,L"light theme");click(notch,GetDlgCtrlID(best(notch)));pump(application,50);expect(AppSettings(directory).appearance==1,"light theme");
+    SetWindowTextW(finder,L"dark theme");click(notch,GetDlgCtrlID(best(notch)));pump(application,50);
+    expect(AppSettings(directory).appearance==2&&IsWindowVisible(finder)&&windowText(best(notch))==L"Dark theme, Current","a setting changes in place");
+    SetWindowTextW(finder,L"match windows");click(notch,GetDlgCtrlID(best(notch)));pump(application,50);expect(AppSettings(directory).appearance==0,"and follows Windows again");
 
     auto prayerFile=directory+L"\\prayer.ini";int timing=prayer::loadPreference(prayerFile).reminderMinutes;
-    SetWindowTextW(finder,L"prayer time reminders");click(notch,3120);pump(application,50);
-    expect(timing&&!prayer::loadPreference(prayerFile).reminderMinutes&&windowText(GetDlgItem(notch,3120))==L"Prayer time reminders, Off","prayer reminders turn off in one step");
-    click(notch,3120);pump(application,50);
-    expect(prayer::loadPreference(prayerFile).reminderMinutes==timing&&windowText(GetDlgItem(notch,3120))==L"Prayer time reminders, On","and return with the same timing");
+    SetWindowTextW(finder,L"prayer time reminders");click(notch,GetDlgCtrlID(best(notch)));pump(application,50);
+    expect(timing&&!prayer::loadPreference(prayerFile).reminderMinutes&&windowText(best(notch))==L"Prayer time reminders, Off","prayer reminders turn off in one step");
+    click(notch,GetDlgCtrlID(best(notch)));pump(application,50);
+    expect(prayer::loadPreference(prayerFile).reminderMinutes==timing&&windowText(best(notch))==L"Prayer time reminders, On","and return with the same timing");
 
     auto wanted=repository.insert(L"Quarterly zebra report");
-    SetWindowTextW(finder,L"zebra");expect(windowText(GetDlgItem(notch,3120))==L"Open task: Quarterly zebra report","tasks are found too");
-    click(notch,3120);pump(application,320);HWND editor=panel(notch,L"Perch.TaskEditor");
+    SetWindowTextW(finder,L"zebra");expect(windowText(best(notch))==L"Quarterly zebra report","tasks are found too");
+    click(notch,GetDlgCtrlID(best(notch)));pump(application,320);HWND editor=panel(notch,L"Perch.TaskEditor");
     expect(editor&&windowText(GetDlgItem(editor,901))==L"Quarterly zebra report","a found task opens with every detail");click(editor,910);pump(application,320);
     std::vector<TaskId> herd;for(int i=0;i<12;++i)herd.push_back(repository.insert(L"Zebra crossing "+number(i)).id);
-    SetWindowTextW(finder,L"");SetWindowTextW(finder,L"zebra");int last=3120;while(last<3129&&IsWindowVisible(GetDlgItem(notch,last+1)))++last;
-    expect(windowText(GetDlgItem(notch,last))==L"See all 13 matching tasks","long results offer the rest");checkFit(notch,"many results");
-    click(notch,last);pump(application,320);expect(windowText(GetDlgItem(notch,3027)).find(L"13 found")!=std::wstring::npos&&IsWindowEnabled(GetDlgItem(notch,3029)),"and list every match in pages");checkFit(notch,"matches");
+    SetWindowTextW(finder,L"");SetWindowTextW(finder,L"zebra");expect(windowText(GetDlgItem(notch,3162))==L"1\u20132 of 13","long results say how many there are");checkFit(notch,"many results");
+    auto shown=windowText(GetDlgItem(notch,3124));click(notch,3162);expect(windowText(GetDlgItem(notch,3162))==L"3\u20134 of 13"&&windowText(GetDlgItem(notch,3124))!=shown,"and show every match in turn");
     for(auto id:herd)repository.remove(id);
     click(notch,3003);pump(application,320);
 
-    open();SetWindowTextW(finder,L"completed tasks");click(notch,3120);pump(application,320);
+    open();SetWindowTextW(finder,L"completed tasks");click(notch,GetDlgCtrlID(best(notch)));pump(application,320);
     int done=repository.counts().completed;
     expect(done>0&&windowText(GetDlgItem(notch,3027)).find(L"Completed")!=std::wstring::npos,"lists open in the notch");checkFit(notch,"completed list");
     expect(windowText(GetDlgItem(notch,3050)).find(L"Reopen ")==0,"completed tasks can be reopened");
@@ -295,10 +328,11 @@ void app(const std::wstring& directory) {
     for(int i=0;i<2;++i){card=find(L"Perch.Card");click(card,windowText(card).find(L"Background")!=std::wstring::npos?2101:2100);}
     expect(repository.get(task.id).snoozeUntil>currentTime()&&repository.get(other.id).completed,"snooze and done");
     expect(!find(L"Perch.Card"),"answered cards close");
+    categories(application,find(L"Perch.Notch"));
     features(application,repository,window,find(L"Perch.Notch"),directory);
     SendMessageW(window,RegisterWindowMessageW(L"TaskbarCreated"),0,0);
     // Hidden on purpose: still one click on the tray icon away.
-    click(notch,3002);pump(application,320);click(notch,3026);pump(application,320);SetDlgItemTextW(notch,3030,L"hide the notch");click(notch,3120);pump(application,320);
+    click(notch,3002);pump(application,320);click(notch,3039);pump(application,320);SetDlgItemTextW(notch,3030,L"hide the notch");click(notch,GetDlgCtrlID(best(notch)));pump(application,320);
     expect(!find(L"Perch.Notch")&&!AppSettings(directory).notch,"the notch can be hidden");
     SendMessageW(window,restorePerchMessage,0,0);pump(application,320);notch=find(L"Perch.Notch");expect(notch&&IsWindowVisible(GetDlgItem(notch,3006)),"the tray still opens everything");
     checkFit(notch,"exit button");

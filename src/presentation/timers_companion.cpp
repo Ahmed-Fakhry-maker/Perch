@@ -45,16 +45,16 @@ public:
         context_.store.set(L"Water", state_.water.save());
     }
     void features(std::vector<NotchFeature>& list) const override {
-        auto count = state_.timers.all().size();
-        list.push_back(feature(OpenTimers, static_cast<int>(ui::Icon::Hourglass), L"Timers",
+        auto now = utcNowMs(); auto next = state_.timers.soonest(now);
+        list.push_back(feature(OpenTimers, ui::Icon::Hourglass, NotchCategory::Day, L"Timers",
             L"timer countdown alarm egg tea kitchen minutes count down \u0645\u0624\u0642\u062A \u0639\u062F \u062A\u0646\u0627\u0632\u0644\u064A \u0645\u0646\u0628\u0647",
-            count ? number(count) + L" running" : L"", L"Timers"));
-        list.push_back(feature(OpenWater, static_cast<int>(ui::Icon::Water), L"Water reminders",
-            L"drink hydrate hydration glass glasses health \u0645\u0627\u0621 \u0634\u0631\u0628 \u062A\u0630\u0643\u064A\u0631", onOff(state_.water.on)));
-        list.push_back(feature(ToggleAwake, static_cast<int>(ui::Icon::Awake), L"Keep awake",
+            next ? next->name + L" " + countdownText(next->remaining(now)) : L"None running").tile(2, L"Timers", true, next != nullptr));
+        list.push_back(feature(OpenWater, ui::Icon::Water, NotchCategory::Day, L"Water reminders",
+            L"drink hydrate hydration glass glasses health \u0645\u0627\u0621 \u0634\u0631\u0628 \u062A\u0630\u0643\u064A\u0631", state_.water.on ? number(state_.water.count(localDay())) + L" of " + number(state_.water.goal) : L"Off").tile(6, L"Water", true));
+        list.push_back(feature(ToggleAwake, ui::Icon::Awake, NotchCategory::Pc, L"Keep awake",
             L"caffeine coffee insomnia stay awake no sleep prevent sleep screen on presentation \u0645\u0646\u0639 \u0627\u0644\u0646\u0648\u0645 \u0627\u0644\u0634\u0627\u0634\u0629",
-            onOff(state_.awake.on())));
-        list.push_back(feature(ShowWeek, static_cast<int>(ui::Icon::Week), L"Week number",
+            onOff(state_.awake.on())).tile(6, L"Awake", false, state_.awake.on()));
+        list.push_back(feature(ShowWeek, ui::Icon::Week, NotchCategory::Day, L"Week number",
             L"iso calendar week number kw day of the year date today رقم الأسبوع", weekState()));
     }
     static std::wstring weekState() { auto week = civil::isoWeek(localDay()); return L"Week " + number(week.week); }
@@ -70,8 +70,8 @@ public:
     bool run(int id) override {
         switch (id) {
         case ShowWeek: showWeek(); return true;
-        case OpenTimers: context_.show(window_, 560); return true;
-        case OpenWater: context_.show(window_, 560); window_.focusWater(); return true;
+        case OpenTimers: context_.show(window_, OpenTimers); return true;
+        case OpenWater: context_.show(window_, OpenWater); window_.focusWater(); return true;
         case ToggleAwake:
             if (state_.awake.on()) { state_.awake.stop(); context_.host.extrasNotice(L"Windows decides when to sleep again.", false); }
             else { state_.awake.start(0, true); context_.host.extrasNotice(L"This computer stays awake until you turn it off or exit Perch.", false); }
@@ -136,7 +136,7 @@ public:
         }
     }
     bool open(int id) override {
-        if (id == ToggleAwake + 50) { context_.show(window_, 560); window_.focusAwake(); return true; } // shows the choice, never turns it off
+        if (id == ToggleAwake + 50) { context_.show(window_, ToggleAwake); window_.focusAwake(); return true; } // shows the choice, never turns it off
         return id == OpenTimers ? run(id) : false;
     }
     bool translate(MSG& message) override { return window_.translate(message); }

@@ -90,19 +90,19 @@ public:
         return n.valid ? temperatureText(n.temperature, options_.fahrenheit) + L", " + weatherWords(n.code) : L"";
     }
     void features(std::vector<NotchFeature>& list) const override {
-        list.push_back(feature(OpenWeather, static_cast<int>(ui::Icon::Cloud), L"Weather",
-            L"forecast temperature rain sun cloud wind humidity today tomorrow \u0627\u0644\u0637\u0642\u0633 \u062F\u0631\u062C\u0629 \u0627\u0644\u062D\u0631\u0627\u0631\u0629 \u0645\u0637\u0631", state(), L"Weather"));
-        list.push_back(feature(ToggleWeatherNotch, static_cast<int>(ui::Icon::NotchWeather), L"Weather in the notch",
+        list.push_back(feature(OpenWeather, ui::Icon::Cloud, NotchCategory::Day, L"Weather",
+            L"forecast temperature rain sun cloud wind humidity today tomorrow \u0627\u0644\u0637\u0642\u0633 \u062F\u0631\u062C\u0629 \u0627\u0644\u062D\u0631\u0627\u0631\u0629 \u0645\u0637\u0631", state()).tile(5, L"Weather", true));
+        list.push_back(feature(ToggleWeatherNotch, ui::Icon::NotchWeather, NotchCategory::Settings, L"Weather in the notch",
             L"temperature closed show forecast \u0627\u0644\u0637\u0642\u0633", options_.on ? onOff(options_.inNotch) : L"Weather is off"));
     }
     bool run(int id) override {
         if (id == OpenWeather) {
             if (options_.on && GetTickCount64() - fetchedAt_ > 15 * 60000) fetch();
-            context_.show(window_, 560);
+            context_.show(window_, OpenWeather);
             return true;
         }
         if (id == ToggleWeatherNotch) {
-            if (!options_.on) { context_.show(window_, 560); return true; } // turned on there, with what it sends explained
+            if (!options_.on) { context_.show(window_, OpenWeather); return true; } // turned on there, with what it sends explained
             options_.inNotch = !options_.inNotch; save();
             context_.host.extrasNotice(options_.inNotch ? L"The closed notch shows the temperature when nothing else is going on." : L"The notch no longer shows the weather.", false);
             context_.host.extrasChanged();

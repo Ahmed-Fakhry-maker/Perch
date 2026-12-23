@@ -37,19 +37,25 @@ public:
         context_.store.set(L"ChargerPeeks", options_.chargerPeeks ? 1 : 0);
         context_.store.set(L"SystemInNotch", options_.inNotch ? 1 : 0);
     }
+    // The processor needs two readings, so until the tool or the notch takes them this says how full the memory is.
+    std::wstring use() const {
+        if (last_.cpu >= 0 && GetTickCount64() - readAt_ < 5000) return L"CPU " + percent(last_.cpu);
+        MEMORYSTATUSEX memory{}; memory.dwLength = sizeof(memory);
+        return GlobalMemoryStatusEx(&memory) ? L"Memory " + percent(memory.dwMemoryLoad) : L"";
+    }
     std::wstring batteryState() const {
         const auto& b = last_.battery;
         if (!b.present) return L"No battery";
         return (b.percent < 0 ? std::wstring(L"Unknown") : number(b.percent) + L"%") + (b.charging ? L", charging" : b.plugged ? L", plugged in" : L"");
     }
     void features(std::vector<NotchFeature>& list) const override {
-        list.push_back(feature(OpenSystem, static_cast<int>(ui::Icon::Gauge), L"System",
+        list.push_back(feature(OpenSystem, ui::Icon::Gauge, NotchCategory::Pc, L"System",
             L"cpu processor memory ram disk drive drives storage free space network speed download upload usage performance task manager "
             L"\u0627\u0644\u0646\u0638\u0627\u0645 \u0627\u0644\u0645\u0639\u0627\u0644\u062C \u0627\u0644\u0630\u0627\u0643\u0631\u0629 \u0627\u0644\u0642\u0631\u0635 \u0627\u0644\u0634\u0628\u0643\u0629",
-            last_.cpu >= 0 ? L"CPU " + percent(last_.cpu) : L"", L"System"));
-        list.push_back(feature(ShowBattery, static_cast<int>(ui::Icon::Battery), L"Battery",
+            use()).tile(5, L"System", true));
+        list.push_back(feature(ShowBattery, ui::Icon::Battery, NotchCategory::Pc, L"Battery",
             L"power charge charging charger percent plugged unplugged laptop saver low \u0627\u0644\u0628\u0637\u0627\u0631\u064A\u0629 \u0634\u062D\u0646 \u0627\u0644\u0634\u0627\u062D\u0646", batteryState()));
-        list.push_back(feature(ToggleUseInNotch, static_cast<int>(ui::Icon::NotchSystem), L"System use in the notch",
+        list.push_back(feature(ToggleUseInNotch, ui::Icon::NotchSystem, NotchCategory::Settings, L"System use in the notch",
             L"cpu processor memory ram show closed usage", onOff(options_.inNotch)));
     }
     void read(std::uint64_t now) {
@@ -61,7 +67,7 @@ public:
         case OpenSystem:
         case ShowBattery:
             read(GetTickCount64()); window_.update(last_);
-            context_.show(window_, 560);
+            context_.show(window_, OpenSystem);
             return true;
         case ToggleUseInNotch:
             options_.inNotch = !options_.inNotch; save();

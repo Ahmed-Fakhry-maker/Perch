@@ -113,7 +113,7 @@ public:
                 if (pin) model_.pin(path); else model_.unpin(path);
                 context_.store.set(L"DockPinned", model_.saved());
             };
-            actions.settings = [this] { context_.show(panel_, 560); panel_.update(note()); };
+            actions.settings = [this] { context_.show(panel_, OpenDock); panel_.update(note()); };
             actions.taskbarCreated = [this] { if (state_.dock && state_.taskbar) hideTaskbar(); }; // Explorer started again
             dock_.reset(new DockWindow(*list_, model_, state_.options, actions));
         }
@@ -137,19 +137,19 @@ public:
         context_.host.extrasChanged();
     }
     void features(std::vector<NotchFeature>& list) const override {
-        list.push_back(feature(OpenDock, static_cast<int>(ui::Icon::Dock), L"Dock", L"apps programs launcher bar windows taskbar previews switch pin \u0634\u0631\u064A\u0637 \u0627\u0644\u0628\u0631\u0627\u0645\u062C", onOff(state_.dock)));
-        list.push_back(feature(ToggleDock, static_cast<int>(ui::Icon::ShowDock), L"Show the dock", L"apps programs bar bottom", onOff(state_.dock)));
-        list.push_back(feature(ToggleTaskbar, static_cast<int>(ui::Icon::HideTaskbar), L"Hide the taskbar", L"taskbar windows bar bottom full screen", state_.dock ? onOff(state_.taskbar) : L"Needs the dock"));
+        list.push_back(feature(OpenDock, ui::Icon::Dock, NotchCategory::Settings, L"Dock", L"apps programs launcher bar windows taskbar previews switch pin \u0634\u0631\u064A\u0637 \u0627\u0644\u0628\u0631\u0627\u0645\u062C", onOff(state_.dock)).tile(4, L"Dock", true));
+        list.push_back(feature(ToggleDock, ui::Icon::ShowDock, NotchCategory::Settings, L"Show the dock", L"apps programs bar bottom", onOff(state_.dock)));
+        list.push_back(feature(ToggleTaskbar, ui::Icon::HideTaskbar, NotchCategory::Settings, L"Hide the taskbar", L"taskbar windows bar bottom full screen", state_.dock ? onOff(state_.taskbar) : L"Needs the dock"));
     }
     bool run(int id) override {
-        if (id == OpenDock) { context_.show(panel_, 560); panel_.update(note()); return true; }
+        if (id == OpenDock) { context_.show(panel_, OpenDock); panel_.update(note()); return true; }
         if (id == ToggleDock) {
             state_.dock = !state_.dock; changed(DockOn);
             context_.host.extrasNotice(state_.dock ? L"The dock is at the bottom of the screen." : state_.taskbar ? L"The dock is off, and the taskbar is back." : L"The dock is off.", false);
             return true;
         }
         if (id == ToggleTaskbar) {
-            if (!state_.dock) { context_.show(panel_, 560); panel_.update(L"Turn the dock on first: the taskbar only hides while the dock shows."); return true; }
+            if (!state_.dock) { context_.show(panel_, OpenDock); panel_.update(L"Turn the dock on first: the taskbar only hides while the dock shows."); return true; }
             state_.taskbar = !state_.taskbar; changed(TaskbarOff);
             context_.host.extrasNotice(state_.taskbar ? (problem_.empty() ? L"The taskbar is hidden while the dock shows." : problem_) : L"The taskbar is back.", !problem_.empty());
             return true;

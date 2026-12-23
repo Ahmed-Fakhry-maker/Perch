@@ -89,6 +89,9 @@ HWND Parts::card(int id, Icon icon, const std::wstring& text, const std::wstring
 HWND Parts::action(int id, const std::wstring& text, Look look, bool onCard) {
     return add(L"BUTTON", push, id, {Kind::Action, Icon::Check, text, L"", false, false, look == Look::Danger, onCard, look, -1});
 }
+HWND Parts::row(int id, Icon icon, const std::wstring& text, const std::wstring& line) {
+    return add(L"BUTTON", push, id, {Kind::Row, icon, text, line, false, false, false, false, Look::Secondary, -1});
+}
 HWND Parts::headerButton(int id, Icon icon, const std::wstring& text) {
     return add(L"BUTTON", push, id, {Kind::Header, icon, text, L"", false, false, false, false, Look::Quiet, -1});
 }
@@ -120,6 +123,15 @@ void Parts::title(HWND control, const std::wstring& text) {
     auto found = parts_.find(control);
     if (found == parts_.end() || found->second.title == text) return;
     found->second.title = text; name(control, found->second); show(control);
+}
+void Parts::picture(HWND control, Icon icon) {
+    auto found = parts_.find(control);
+    if (found == parts_.end() || found->second.icon == icon) return;
+    found->second.icon = icon; show(control);
+}
+void Parts::chooseNone(const std::vector<HWND>& row) {
+    for (HWND c : row) SendMessageW(c, BM_SETCHECK, BST_UNCHECKED, 0);
+    if (!row.empty()) SetWindowLongPtrW(row[0], GWL_STYLE, GetWindowLongPtrW(row[0], GWL_STYLE) | WS_TABSTOP);
 }
 void Parts::turn(HWND toggle, bool turnedOn) { if (on(toggle) != turnedOn) SendMessageW(toggle, BM_SETCHECK, turnedOn ? BST_CHECKED : BST_UNCHECKED, 0); }
 void Parts::choose(HWND chosen) {
@@ -184,7 +196,7 @@ void Parts::show(HWND control, bool now) const { RedrawWindow(control, nullptr, 
 void Parts::write(HDC dc, const std::wstring& text, double x, double y, int right, HFONT font, COLORREF c) const {
     TEXTMETRICW metrics{}; auto old = SelectObject(dc, font); GetTextMetricsW(dc, &metrics); SelectObject(dc, old);
     RECT r{at(x), at(y), right, at(y) + metrics.tmHeight};
-    if (r.right > r.left) label(dc, text, r, font, c);
+    if (r.right > r.left) label(dc, text, r, font, c, startsRightToLeft(text) ? DT_RTLREADING : DT_LEFT);
 }
 void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
     RECT r{}; GetClientRect(control, &r);
@@ -196,7 +208,7 @@ void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
     bool disabled = (itemState & ODS_DISABLED) != 0, pressed = (itemState & ODS_SELECTED) != 0, checked = (itemState & ODS_CHECKED) != 0;
     double heat = disabled ? 0 : pressed ? 1 : hover_.value(control);
     float w = static_cast<float>(r.right), h = static_cast<float>(r.bottom);
-    bool primary = part.kind == Kind::Action && part.look == Look::Primary, held = part.kind == Kind::Header && part.active;
+    bool primary = part.kind == Kind::Action && part.look == Look::Primary, held = (part.kind == Kind::Header || part.kind == Kind::Row) && part.active;
     bool chosen = checked || held; // drawn on the selected color
 
     // The shape.
@@ -227,6 +239,13 @@ void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
     case Kind::Category:
         picture(10, 7, 18, checked ? accent : muted);
         write(dc, part.title, compact::categoryText, 7, r.right, checked ? smallStrong_ : small_, checked ? accent : muted); break;
+    case Kind::Row: {
+        int right = r.right - at(12), line = part.state.empty() ? 0 : textWidth(part.state, small_);
+        line = std::min(line, std::max(48, width - 38 - 24 - textWidth(part.title, small_))); // the name matters more than its state
+        picture(10, 8, 20, accent);
+        if (line) write(dc, part.state, std::max(38, width - 12 - line), 9, right, small_, held ? accent : muted);
+        write(dc, part.title, 38, 9, line ? right - at(line + 12) : right, small_, text); break;
+    }
     case Kind::Header: picture((width - compact::headerIcon) / 2., (height - compact::headerIcon) / 2., compact::headerIcon, held ? accent : muted); break;
     case Kind::Tile:
         picture(14, 14, 22, accent);

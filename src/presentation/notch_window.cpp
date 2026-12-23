@@ -3,6 +3,8 @@
 #include "theme.h"
 #include "logo.h"
 #include "motion.h"
+#include "compact_parts.h"
+#include "dissolve.h"
 #include "tool_panel.h"
 #include "../domain/quick_capture.h"
 #include "../platform/task_time.h"
@@ -17,17 +19,21 @@ namespace dayapp {
 namespace {
 const wchar_t* backdropClass=L"Perch.NotchBackdrop";
 const wchar_t* contentClass=L"Perch.Notch";
-enum class View { Closed, Tasks, Setup, Focus, Capture, Features, Tool };
+enum class View { Closed, Tasks, Setup, Focus, Capture, Categories, Search, Tool };
 enum Id { Main=3001, MiniAdd, Close, ShowTasks, NewFocus, Entry, EntryAdd, More, Undo,
           When, Important, Remind, AssistA, AssistB, AssistC, Keep, Add, Existing, Anyway,
           Primary, Secondary, End, MinutesA, MinutesB, MinutesC, AllFeatures, ListPick, PageUp, PageDown, Find, Back, Pin, Details, Quit,
-          MediaInfo, MediaPrevious, MediaToggle, MediaNext,
-          Check=3050, Title=3060, Star=3070, Activity=3080, Tile=3100, Result=3120 };
+          MediaInfo, MediaPrevious, MediaToggle, MediaNext, OpenSearch,
+          Check=3050, Title=3060, Star=3070, Activity=3080, Tile=3100, Result=3120, CategoryTab=3130, ToolTab=3150, MoreResults=3160 };
 enum Timer { Feedback=2, RowDone, Parse, Notice, Pointer };
 constexpr double seeThroughOpacity=.15;
-constexpr int maxRows=8,shortRows=3,maxActivities=3,entryWidth=352,openWidth=388,toolTop=52;
+constexpr int maxRows=8,shortRows=3,maxActivities=3,entryWidth=352,openWidth=388;
 constexpr int mediaTitleWidth=180;
-constexpr int tileColumns=4,maxTiles=20,tileWidth=82,tileHeight=74,maxResults=5,resultHeight=48;
+constexpr int maxTiles=7,maxTabs=8;
+constexpr int resultColumns=3,resultRows=2,resultTop=22,resultStep=38,resultHeight=36; // tools, settings and tasks beside each other
+const std::pair<ui::Icon,const wchar_t*> categoryNames[notchCategories]={{ui::Icon::Task,L"Tasks"},{ui::Icon::Clock,L"Day"},{ui::Icon::Prayer,L"Prayer"},
+    {ui::Icon::Folder,L"Files"},{ui::Icon::Window,L"PC"},{ui::Icon::Settings,L"Settings"}};
+const wchar_t* const resultNames[resultColumns]={L"Tools",L"Settings",L"Tasks"};
 struct ListName { Filter filter; const wchar_t* name; const wchar_t* heading; };
 const ListName listNames[]={{Filter::All,L"All tasks",L"Perch"},{Filter::Today,L"Today & overdue",L"Today"},{Filter::Upcoming,L"Upcoming",L"Upcoming"},
     {Filter::Important,L"Important",L"Important"},{Filter::Completed,L"Completed",L"Completed"}};
@@ -43,9 +49,10 @@ int listCount(const Counts& counts,Filter filter) {
 struct Shell {
     COLORREF charcoal=0,slate=0,mist=0,silver=0,seafoam=0,amber=0,salmon=0,border=0,divider=0,ink=0,greenChip=0,amberChip=0,disabled=0;
     bool highContrast=false,light=false;
+    ui::Palette p; // for the shared parts
     Shell(){update();}
     void update() {
-        ui::Palette p;p.update();
+        p=ui::Palette();p.update();
         highContrast=p.highContrast;light=!p.highContrast&&!p.dark;
         charcoal=p.canvas;slate=p.field;mist=p.text;silver=p.muted;seafoam=p.accent;ink=p.accentText;
         amber=p.important;salmon=p.danger;border=p.edge;divider=p.divider;disabled=p.disabledText;
@@ -110,7 +117,7 @@ struct NotchWindow::Impl {
     bool markless=false; // drawing the closed notch with the bird in place of Perch's mark
     bool lyrics=false; // the closed notch shows the lyric being sung
     HWND minutes[3]{},minuteLabels[3]{};
-    HFONT heading=nullptr,normal=nullptr,action=nullptr,smallFont=nullptr,strong=nullptr,timer=nullptr;
+    HFONT heading=nullptr,normal=nullptr,action=nullptr,smallFont=nullptr,smallStrong=nullptr,strong=nullptr,timer=nullptr;
     HBRUSH shellBrush=nullptr,entryBrush=nullptr;
     Shell shell;
     View view=View::Closed;
@@ -141,13 +148,19 @@ struct NotchWindow::Impl {
     int first=0,wheel=0,total=0; // first task shown, and how many the list holds
     std::wstring searching;      // set while the list shows every match of a search
     HWND tool=nullptr;           // the last tool opened here, shown while view is Tool
-    int toolWidth=0,toolHeight=0;
-    View toolBack=View::Tasks;
+    int toolFeature=0,toolHeight=0; // its entry in the feature list, or 0 for a tool of its own such as the task editor
+    std::vector<NotchFeature> toolTabs; // the tools of the same category
+    int toolTabOffset=0,categoryOffset=0; // how far a row of tabs is scrolled where it does not fit
+    View toolBack=View::Tasks,searchBack=View::Categories;
     std::uint64_t resumeUntil=0; // a click elsewhere keeps the tool ready for a short while
-    int moreTasks=0;             // every match, when the results cannot show them all
-    std::vector<NotchFeature> features,foundFeatures;
-    std::vector<Task> foundTasks;
+    NotchCategory category=NotchCategory::Tasks; // the one shown, and the first one next time
+    std::vector<NotchFeature> features,foundFeatures[2]; // every feature; the tools and the settings that match
+    std::vector<Task> foundTasks;                        // only the ones in view
+    int foundCount[resultColumns]{},foundFirst[resultColumns]{},bestResult=0;
     bool finding=false;
+    ui::Parts parts;             // tabs, tiles, rows and header buttons
+    ui::Dissolve dissolve;
+    int hiddenFocus=0;           // the tab that had the keyboard before a message took its place
     TaskId justCompleted=0;
     std::vector<NotchView> activities;
     // What another app plays, with its own row of controls in the open task view.
@@ -205,11 +218,11 @@ struct NotchWindow::Impl {
     void applyAlpha() {SetLayeredWindowAttributes(content,0,static_cast<BYTE>(std::lround(alpha*opacity()*255)),LWA_ALPHA);}
     int px(double value) const {return static_cast<int>(std::lround(value*dpi/96));}
     int shoulder() const {return capsule?0:view==View::Closed&&targetHeight<60?11:14;}
-    int radius() const {return view==View::Closed?19:28;}
+    int radius() const {return view==View::Closed?19:compactView()?ui::compact::bottomRadius:28;}
     HWND item(int id) const {return GetDlgItem(content,id);}
     void destroyFonts() {
-        for(HFONT f:{heading,normal,action,smallFont,strong,timer})if(f)DeleteObject(f);
-        heading=normal=action=smallFont=strong=timer=nullptr;
+        for(HFONT f:{heading,normal,action,smallFont,smallStrong,strong,timer})if(f)DeleteObject(f);
+        heading=normal=action=smallFont=smallStrong=strong=timer=nullptr;
     }
     void fonts() {
         destroyFonts();
@@ -217,7 +230,7 @@ struct NotchWindow::Impl {
             return CreateFontW(-px(size),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
                 CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         };
-        heading=make(18,FW_SEMIBOLD);normal=make(15,FW_NORMAL);action=make(14,FW_NORMAL);smallFont=make(13,FW_NORMAL);
+        heading=make(18,FW_SEMIBOLD);normal=make(15,FW_NORMAL);action=make(14,FW_NORMAL);smallFont=make(13,FW_NORMAL);smallStrong=make(13,FW_SEMIBOLD);
         strong=make(15,FW_SEMIBOLD);timer=make(50,FW_SEMIBOLD);
         for(HWND control:{entry,finder,minutes[0],minutes[1],minutes[2]})SendMessageW(control,WM_SETFONT,reinterpret_cast<WPARAM>(normal),TRUE);
         for(HWND control:minuteLabels)SendMessageW(control,WM_SETFONT,reinterpret_cast<WPARAM>(smallFont),TRUE);
@@ -234,14 +247,21 @@ struct NotchWindow::Impl {
         return control;
     }
     void controls() {
+        parts.attach(content,shell.p,dpi);
         button(Main,L"Open tasks");button(MiniAdd,L"Add a task");
+        parts.headerButton(Back,ui::Icon::Back,L"Back");
+        for(int i=0;i<notchCategories;++i)parts.category(CategoryTab+i,categoryNames[i].first,categoryNames[i].second,!i,!i);
+        for(int i=0;i<maxTabs;++i)parts.tab(ToolTab+i,L"",false,!i);
         finder=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|WS_TABSTOP|ES_AUTOHSCROLL,0,0,0,0,content,reinterpret_cast<HMENU>(Find),nullptr,nullptr);
         SendMessageW(finder,EM_LIMITTEXT,100,0);
         SetWindowSubclass(finder,entryProcedure,1,reinterpret_cast<DWORD_PTR>(this));
-        for(int i=0;i<maxTiles;++i)button(Tile+i,L"");
-        for(int i=0;i<maxResults;++i)button(Result+i,L"");
-        button(ListPick,L"Choose a list");button(AllFeatures,L"All features");
-        button(NewFocus,L"Start a focus session");button(ShowTasks,L"Tasks");button(Close,L"Collapse");
+        for(int i=0;i<maxTiles;++i)parts.tile(Tile+i,ui::Icon::Task,L"");
+        for(int i=0;i<resultColumns*resultRows;++i)parts.row(Result+i,ui::Icon::Task,L"");
+        for(int i=0;i<resultColumns;++i)parts.action(MoreResults+i,L"",ui::Parts::Look::Quiet);
+        button(ListPick,L"Choose a list");button(NewFocus,L"Start a focus session");
+        parts.headerButton(ShowTasks,ui::Icon::List,L"Tasks");parts.headerButton(OpenSearch,ui::Icon::Search,L"Search");
+        parts.headerButton(AllFeatures,ui::Icon::Grid,L"All tools and settings");
+        parts.headerButton(Pin,ui::Icon::Pin,L"Keep open");parts.headerButton(Close,ui::Icon::Collapse,L"Collapse");
         entry=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|WS_TABSTOP|ES_AUTOHSCROLL,0,0,0,0,content,reinterpret_cast<HMENU>(Entry),nullptr,nullptr);
         SendMessageW(entry,EM_LIMITTEXT,480,0);
         SetWindowSubclass(entry,entryProcedure,1,reinterpret_cast<DWORD_PTR>(this));
@@ -259,7 +279,7 @@ struct NotchWindow::Impl {
             SendMessageW(minutes[i],EM_LIMITTEXT,3,0);
             SetWindowSubclass(minutes[i],entryProcedure,1,reinterpret_cast<DWORD_PTR>(this));
         }
-        button(Back,L"Back");button(Pin,L"Keep open");button(Details,L"Details");button(Quit,L"Exit Perch");button(Primary,L"");button(Secondary,L"");button(More,L"Show more");button(PageUp,L"Previous tasks");button(PageDown,L"More tasks");button(End,L"End session");button(Undo,L"Undo");
+        button(Details,L"Details");button(Quit,L"Exit Perch");button(Primary,L"");button(Secondary,L"");button(More,L"Show more");button(PageUp,L"Previous tasks");button(PageDown,L"More tasks");button(End,L"End session");button(Undo,L"Undo");
         button(MediaInfo,L"");button(MediaPrevious,L"Previous track");button(MediaToggle,L"Pause");button(MediaNext,L"Next track");
         tooltip=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,WS_POPUP|TTS_NOPREFIX|TTS_ALWAYSTIP,0,0,0,0,content,nullptr,nullptr,nullptr);
         SendMessageW(tooltip,TTM_SETMAXTIPWIDTH,0,360);
@@ -269,7 +289,7 @@ struct NotchWindow::Impl {
             SendMessageW(tooltip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&tool));
         }
         // Buttons that show only a symbol say their name on hover.
-        const std::pair<int,const wchar_t*> symbols[]={{AllFeatures,L"All features (Ctrl+K)"},{NewFocus,L"Start a focus session"},{ShowTasks,L"Tasks"},{Quit,L"Exit Perch"},
+        const std::pair<int,const wchar_t*> symbols[]={{AllFeatures,L"All tools and settings"},{OpenSearch,L"Search (Ctrl+K)"},{Close,L"Collapse"},{NewFocus,L"Start a focus session"},{ShowTasks,L"Tasks"},{Quit,L"Exit Perch"},
             {Main,L"Open tasks. Press Ctrl to reach what's underneath"},{MiniAdd,L"Add a task"},{Back,L"Back (Esc)"},{Pin,L"Keep open while you use other apps"},{EntryAdd,L"Add the task. With nothing typed, start a task with every detail"},{PageUp,L"Previous tasks"},{PageDown,L"More tasks"},
             {MediaPrevious,L"Previous"},{MediaToggle,L"Play or pause"},{MediaNext,L"Next"}};
         for(auto& symbol:symbols) {
@@ -277,6 +297,7 @@ struct NotchWindow::Impl {
             tool.uId=reinterpret_cast<UINT_PTR>(item(symbol.first));tool.lpszText=const_cast<wchar_t*>(symbol.second);
             SendMessageW(tooltip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&tool));
         }
+        for(HWND child=GetWindow(content,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))ShowWindow(child,SW_HIDE);
         fonts();brushes();
     }
     void create() {
@@ -573,7 +594,16 @@ struct NotchWindow::Impl {
         auto power=warning();if(!power.empty())return power;
         return view==View::Capture?problem:L"";
     }
-    int messageHeight() const {return line().empty()?0:28;}
+    // The compact notch: a header row and a content row, always the same size.
+    bool compactView() const {return view==View::Categories||view==View::Search||view==View::Tool;}
+    ui::compact::Frame frame() const {
+        MONITORINFO info{};info.cbSize=sizeof(info);
+        if(!GetMonitorInfoW(monitor,&info))return ui::compact::frame(1920,1080);
+        return ui::compact::frame(MulDiv(info.rcWork.right-info.rcWork.left,96,dpi),MulDiv(info.rcMonitor.bottom-info.rcMonitor.top,96,dpi));
+    }
+    // Its messages take the place of the tabs for a moment, so nothing moves.
+    bool noting() const {return compactView()&&!message.empty();}
+    int messageHeight() const {return compactView()||line().empty()?0:28;}
     int pageRows() const { // rows that fit on this screen
         int limit=host.notchExpanded()?maxRows:shortRows,fixed=114+54+messageHeight()+stripHeight();
         while(limit>1&&fixed+limit*52>availableHeight())--limit;
@@ -582,25 +612,18 @@ struct NotchWindow::Impl {
     int visibleRows() const {return std::min(pageRows(),static_cast<int>(rows.size()));}
     // The timers under the entry, then what's playing.
     int stripHeight() const {return (activities.empty()?0:44)+(media?44:0);}
-    int tileRows() const {return std::max<int>(1,(static_cast<int>(tiles().size())+tileColumns-1)/tileColumns);}
     int viewHeight() const {
         switch(view) {
         case View::Tasks:return 114+messageHeight()+stripHeight()+std::max(1,visibleRows())*52+54;
         case View::Capture:{auto c=chips();return 262+44*std::max(0,c.rows)+messageHeight();}
         case View::Focus:case View::Setup:return 306+messageHeight();
-        case View::Tool:return toolTop+messageHeight()+toolHeight+12;
-        case View::Features:return 120+messageHeight()+tileRows()*(tileHeight+8)+10;
+        case View::Tool:return toolCompact()?frame().height:frame().contentY+toolHeight+12;
+        case View::Categories:case View::Search:return frame().height;
         default:return compactHeight();
         }
     }
-    int viewWidth() const {
-        return view==View::Tool?toolViewWidth():openWidth;
-    }
-    int toolViewWidth() const {
-        MONITORINFO info{};info.cbSize=sizeof(info);
-        int screen=GetMonitorInfoW(monitor,&info)?MulDiv(info.rcWork.right-info.rcWork.left,96,dpi)-40:toolWidth;
-        return std::max(openWidth,std::min(toolWidth+16,screen));
-    }
+    int viewWidth() const {return compactView()?frame().width:openWidth;}
+    bool toolCompact() const {return toolHeight<=ui::compact::contentHeight+2;}
     bool pinned() const {return view==View::Tool&&GetPropW(tool,L"Perch.Pinned")!=nullptr;}
     void pin(HWND target,bool keep) {
         if(keep)SetPropW(target,L"Perch.Pinned",reinterpret_cast<HANDLE>(1));else RemovePropW(target,L"Perch.Pinned");
@@ -625,6 +648,7 @@ struct NotchWindow::Impl {
         }
         return text;
     }
+    static bool isTab(int id) {return (id>=CategoryTab&&id<CategoryTab+notchCategories)||(id>=ToolTab&&id<ToolTab+maxTabs);}
     void hideAll(const std::vector<int>& keep) {
         for(HWND child=GetWindow(content,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
             int id=GetDlgCtrlID(child);
@@ -637,15 +661,30 @@ struct NotchWindow::Impl {
                 continue;
             }
             if(std::find(keep.begin(),keep.end(),id)==keep.end()&&IsWindowVisible(child)) {
-                if(GetFocus()==child)SetFocus(content);
+                if(GetFocus()==child) {
+                    if(noting()&&isTab(id))hiddenFocus=id;
+                    SetFocus(content);
+                }
                 ShowWindow(child,SW_HIDE);
             }
         }
         if(view!=View::Setup)for(HWND label:minuteLabels)ShowWindow(label,SW_HIDE);
     }
+    std::wstring toolTitle() const {return toolTabs.empty()?windowText(tool):categoryNames[static_cast<int>(category)].second;}
     void arrange() {
         std::vector<int> keep;
         auto put=[&](int id,int x,int y,int w,int h){place(id,x,y,w,h);keep.push_back(id);};
+        namespace c=ui::compact;
+        auto shape=frame();
+        int inner=shape.inner();
+        // Header buttons count from the right edge; a row of tabs fills what is left.
+        auto header=[&](int id,int fromRight){put(id,c::inset+c::headerButtonX(inner,fromRight),shape.headerY,c::headerButton,c::headerButton);};
+        auto tabRow=[&](int base,int count,int x,int buttons,int& offset) {
+            if(noting()||!count)return;
+            std::vector<HWND> tabs;for(int i=0;i<count;++i)tabs.push_back(item(base+i));
+            auto spans=parts.tabRow(tabs,x,c::headerButtonX(inner,buttons-1)-c::gap-x,offset);
+            for(int i=0;i<count;++i)put(base+i,c::inset+spans[i].x,shape.headerY+c::tabTop,spans[i].width,c::tabHeight);
+        };
         bool entryView=view==View::Tasks||view==View::Capture;
         switch(view) {
         case View::Closed: {
@@ -733,31 +772,42 @@ struct NotchWindow::Impl {
                 EnableWindow(item(Undo),host.notchCanUndo());
             }
             break;}
-        case View::Features: {
-            put(Quit,388-128,10,36,36);put(ShowTasks,388-88,10,36,36);put(Close,388-48,10,36,36);setText(Close,L"Collapse");
-            SetWindowPos(finder,nullptr,px(18+42),px(56+14),px(entryWidth-58),px(22),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);keep.push_back(Find);
-            int y=120+messageHeight();
-            if(finding) {
-                for(int i=0;i<resultRows();++i) {
-                    put(Result+i,18,y+i*resultHeight,entryWidth,resultHeight-2);
-                    if(i==resultCount()){setText(Result+i,moreName());continue;}
-                    bool task=i>=static_cast<int>(foundFeatures.size());
-                    auto& name=task?foundTasks[i-foundFeatures.size()].title:foundFeatures[i].name;
-                    setText(Result+i,task?L"Open task: "+name:name+(foundFeatures[i].state.empty()?L"":L", "+foundFeatures[i].state));
+        case View::Categories: {
+            header(Close,0);header(OpenSearch,1);header(ShowTasks,2);setText(Close,L"Collapse");
+            tabRow(CategoryTab,notchCategories,c::categoryStart,3,categoryOffset);
+            auto shown=tiles();int count=static_cast<int>(shown.size());
+            for(int i=0;i<count;++i) {
+                auto span=c::column(inner,count,i);
+                put(Tile+i,c::inset+span.x,shape.contentY,span.width,c::contentHeight);
+            }
+            describeTiles();
+            break;}
+        case View::Search: {
+            header(Close,0);setText(Close,L"Collapse");put(Back,c::inset,shape.headerY,c::headerButton,c::headerButton);
+            int x=c::inset+c::toolTitle+40,room=searchRight()-14-x,hint=searchNote().empty()?0:noting()?std::min(room*2/3,textWidth(message,smallFont)+4):textWidth(searchNote(),smallFont);
+            SetWindowPos(finder,nullptr,px(x),px(shape.headerY+7),px(std::max(80,room-(hint?hint+12:0))),px(22),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);keep.push_back(Find);
+            if(finding)for(int column=0;column<resultColumns;++column) {
+                auto span=c::column(inner,resultColumns,column);
+                for(int row=0;row<shownResults(column);++row) {
+                    int id=Result+column*resultRows+row;
+                    put(id,c::inset+span.x,shape.contentY+resultTop+row*resultStep,span.width,resultHeight);
+                    describeResult(id,column,row);
                 }
-            } else {
-                auto shown=tiles();
-                for(int i=0;i<static_cast<int>(shown.size());++i) {
-                    put(Tile+i,18+(i%tileColumns)*(tileWidth+8),y+(i/tileColumns)*(tileHeight+8),tileWidth,tileHeight);
-                    setText(Tile+i,shown[i].name);
+                if(foundCount[column]>resultRows) {
+                    HWND more=item(MoreResults+column);
+                    auto range=number(foundFirst[column]+1)+L"\u2013"+number(foundFirst[column]+shownResults(column))+L" of "+number(foundCount[column]);
+                    parts.title(more,range);int w=parts.measure(range)+16;
+                    put(MoreResults+column,c::inset+span.right()-w,shape.contentY-1,w,20);
                 }
             }
             break;}
         case View::Tool: {
-            int w=targetWidth,top=toolTop+messageHeight();
-            put(Back,12,10,36,36);put(Pin,w-88,10,36,36);put(Close,w-48,10,36,36);setText(Close,L"Collapse");
-            setText(Pin,pinned()?L"Keep open: on":L"Keep open: off");
-            SetWindowPos(tool,nullptr,px(8),px(top),px(w-16),px(std::max(60,targetHeight-top-12)),SWP_NOZORDER|SWP_NOACTIVATE);
+            put(Back,c::inset,shape.headerY,c::headerButton,c::headerButton);header(Pin,1);header(Close,0);setText(Close,L"Collapse");
+            parts.title(item(Pin),pinned()?L"Keep open: on":L"Keep open: off");parts.state(item(Pin),L"",pinned());
+            int count=std::min(maxTabs,static_cast<int>(toolTabs.size()));
+            tabRow(ToolTab,count,c::toolTitle+textWidth(toolTitle(),strong)+c::tabPadding+11,2,toolTabOffset);
+            SetWindowPos(tool,nullptr,px(c::inset),px(shape.contentY),px(c::inset+inner)-px(c::inset),
+                toolCompact()?px(c::contentHeight):px(std::max(60,targetHeight-shape.contentY-12)),SWP_NOZORDER|SWP_NOACTIVATE);
             if(!(GetWindowLongPtrW(tool,GWL_STYLE)&WS_VISIBLE))ShowWindow(tool,SW_SHOWNA);
             break;}
         case View::Setup: {
@@ -785,6 +835,10 @@ struct NotchWindow::Impl {
             break;}
         }
         hideAll(keep);
+        if(hiddenFocus&&!noting()) {
+            if(GetFocus()==content&&IsWindowVisible(item(hiddenFocus)))SetFocus(item(hiddenFocus));
+            hiddenFocus=0;
+        }
         if(entryView)ShowWindow(entry,SW_SHOWNA);
         InvalidateRect(content,nullptr,FALSE);
         for(HWND child=GetWindow(content,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))InvalidateRect(child,nullptr,FALSE);
@@ -802,55 +856,113 @@ struct NotchWindow::Impl {
     std::wstring listHeading() const {return searching.empty()?listName().heading:L"\u201c"+searching+L"\u201d";}
     std::wstring listTotal() const {return number(total)+(!searching.empty()?L" found":filter==Filter::All?L" open":L"");}
     std::vector<NotchFeature> tiles() const {
-        std::vector<NotchFeature> result;
-        for(auto& feature:features)if(!feature.tile.empty()&&result.size()<maxTiles)result.push_back(feature);
+        auto result=categoryFeatures(features,category);
+        if(result.size()>maxTiles)result.resize(maxTiles);
         return result;
     }
-    int resultCount() const {return static_cast<int>(foundFeatures.size()+foundTasks.size());}
-    int resultRows() const {return resultCount()+(moreTasks?1:0);}
-    std::wstring moreName() const {return L"See all "+number(moreTasks)+L" matching tasks";}
-    void find() {
+    // What the tiles say changes while they are shown, such as the time a timer has left.
+    void describeTiles() {
+        auto shown=tiles();
+        for(int i=0;i<static_cast<int>(shown.size());++i) {
+            HWND tile=item(Tile+i);
+            parts.picture(tile,static_cast<ui::Icon>(shown[i].icon));parts.title(tile,shown[i].label);parts.state(tile,shown[i].state,shown[i].active);
+        }
+    }
+    int searchRight() const {return ui::compact::inset+ui::compact::headerButtonX(frame().inner(),0)-ui::compact::gap;}
+    std::wstring searchNote() const {return noting()?message:finding&&bestResult?L"Enter opens the first result":L"";}
+    int shownResults(int column) const {return std::max(0,std::min(resultRows,foundCount[column]-foundFirst[column]));}
+    void describeResult(int id,int column,int row) {
+        HWND control=item(id);bool best=id==bestResult; // Enter opens this one
+        if(column==2) {
+            auto& task=foundTasks[row];
+            parts.picture(control,ui::Icon::Task);parts.title(control,task.title);
+            parts.state(control,task.completed?L"Done":task.dueAt?friendlyTaskTime(task.dueAt,currentTime()):L"",best);
+        } else {
+            auto& feature=foundFeatures[column][foundFirst[column]+row];
+            parts.picture(control,static_cast<ui::Icon>(feature.icon));parts.title(control,feature.name);parts.state(control,feature.state,best);
+        }
+    }
+    void find(bool fromStart=true) {
         auto text=windowText(finder);
         features=host.notchFeatures();finding=text.find_first_not_of(L" \t")!=std::wstring::npos;
-        foundFeatures.clear();foundTasks.clear();moreTasks=0;
-        if(!finding)return;
-        foundFeatures=matchFeatures(features,text,maxResults);
-        // Keep room for tasks when both match.
-        foundTasks=host.notchTasks(Filter::All,text,0,maxResults);
-        std::size_t space=maxResults-std::min<std::size_t>(foundTasks.size(),2);
-        if(foundFeatures.size()>space)foundFeatures.resize(space);
-        if(foundTasks.size()>maxResults-foundFeatures.size())foundTasks.resize(maxResults-foundFeatures.size());
-        int matches=foundTasks.empty()?0:host.notchMatches(text);
-        if(matches>static_cast<int>(foundTasks.size())) {
-            // The last line opens the rest.
-            if(resultCount()==maxResults)foundTasks.pop_back();
-            moreTasks=matches;
+        for(auto& column:foundFeatures)column.clear();
+        foundTasks.clear();bestResult=0;
+        if(fromStart)for(int& first:foundFirst)first=0;
+        if(!finding){for(int& count:foundCount)count=0;return;}
+        for(auto& feature:matchFeatures(features,text,features.size())) {
+            int column=feature.category==NotchCategory::Settings?1:0;
+            if(!bestResult)bestResult=Result+column*resultRows; // the list has the best match first
+            foundFeatures[column].push_back(feature);
         }
+        for(int i=0;i<2;++i)foundCount[i]=static_cast<int>(foundFeatures[i].size());
+        foundCount[2]=host.notchMatches(text);
+        for(int i=0;i<resultColumns;++i)foundFirst[i]=std::max(0,std::min(foundFirst[i],foundCount[i]-resultRows));
+        if(foundCount[2])foundTasks=host.notchTasks(Filter::All,text,foundFirst[2],resultRows);
+        foundCount[2]=std::min(foundCount[2],foundFirst[2]+static_cast<int>(foundTasks.size())+std::max(0,foundCount[2]-foundFirst[2]-resultRows));
+        if(!bestResult&&foundCount[2])bestResult=Result+2*resultRows;
+        if(bestResult&&foundFirst[(bestResult-Result)/resultRows])bestResult=0; // scrolled out of view
+    }
+    void scrollResults(int column,int first) {
+        first=std::max(0,std::min(first,foundCount[column]-resultRows));
+        if(first==foundFirst[column])return;
+        foundFirst[column]=first;find(false);arrange();
     }
     // Makes the notch available. When it is turned off, it leaves again after use.
     void summon(HWND reference) {
         if(!content){anchor(reference);create();anchor(reference);}
         if(!on&&view==View::Closed){temporary=true;width=160;height=42;}
     }
+    void openCategory(NotchCategory next) {
+        if(!shown())return;
+        category=next;features=host.notchFeatures();message.clear();messageIsError=false;
+        parts.choose(item(CategoryTab+static_cast<int>(category)));
+        show(View::Categories);
+    }
     void openFeatures() {
         if(!shown())return;
-        load();loadActivity();message.clear();messageIsError=false;
-        refreshing=true;SetWindowTextW(finder,L"");refreshing=false;find();
-        show(View::Features);activate(finder);
+        load();loadActivity();openCategory(category);activate(item(CategoryTab+static_cast<int>(category)));
     }
-    // Arrow keys move through the tiles as a grid and the results as a list.
+    void openSearch(bool keepText=false) {
+        if(!shown())return;
+        if(view!=View::Search)searchBack=view==View::Categories||(view==View::Tool&&toolBack==View::Categories)?View::Categories:View::Tasks;
+        loadActivity();message.clear();messageIsError=false;
+        if(!keepText){refreshing=true;SetWindowTextW(finder,L"");refreshing=false;}
+        find();show(View::Search);activate(finder);
+        if(keepText)SendMessageW(finder,EM_SETSEL,0,-1);
+    }
+    void leaveSearch() {if(searchBack==View::Categories)openFeatures();else openTasks(false);}
+    // Arrow keys: down from the tabs into the tiles, and through the columns of a search.
     bool arrow(WPARAM key,HWND focus) {
         if(key!=VK_DOWN&&key!=VK_UP&&key!=VK_LEFT&&key!=VK_RIGHT)return false;
-        int base=finding?Result:Tile,count=finding?resultRows():static_cast<int>(tiles().size()),columns=finding?1:tileColumns;
-        if(!count)return false;
+        int id=focus?GetDlgCtrlID(focus):0,step=key==VK_RIGHT?1:key==VK_LEFT?-1:0;
+        if(view==View::Tool) {
+            if(key!=VK_DOWN||id<ToolTab||id>=ToolTab+maxTabs)return false;
+            SetFocus(GetNextDlgTabItem(tool,nullptr,FALSE));return true;
+        }
+        if(view==View::Categories) {
+            if(id>=CategoryTab&&id<CategoryTab+notchCategories){if(key!=VK_DOWN)return false;SetFocus(item(Tile));return true;}
+            if(id<Tile||id>=Tile+maxTiles)return false;
+            if(key==VK_UP)SetFocus(item(CategoryTab+static_cast<int>(category)));
+            else if(step&&id+step>=Tile&&id+step<Tile+static_cast<int>(tiles().size()))SetFocus(item(id+step));
+            return true;
+        }
         if(focus==finder) {
             if(key!=VK_DOWN)return false;
-            SetFocus(item(finding&&count>1?base+1:base));return true; // the first result is already chosen by Enter
+            int target=bestResult;
+            for(int column=0;!target&&column<resultColumns;++column)if(shownResults(column))target=Result+column*resultRows;
+            if(target)SetFocus(item(target));
+            return true;
         }
-        int id=focus?GetDlgCtrlID(focus):0,index=id-base;
-        if(index<0||index>=count)return false;
-        int next=index+(key==VK_DOWN?columns:key==VK_UP?-columns:key==VK_RIGHT?1:-1);
-        if(next<0)SetFocus(finder);else if(next<count)SetFocus(item(base+next));
+        int index=id-Result;if(index<0||index>=resultColumns*resultRows)return false;
+        int column=index/resultRows,row=index%resultRows;
+        if(step) {
+            int next=column+step;while(next>=0&&next<resultColumns&&!shownResults(next))next+=step;
+            if(next>=0&&next<resultColumns)SetFocus(item(Result+next*resultRows+std::min(row,shownResults(next)-1)));
+        } else if(key==VK_DOWN) {
+            if(row+1<shownResults(column))SetFocus(item(id+1));else scrollResults(column,foundFirst[column]+1);
+        } else if(row)SetFocus(item(id-1));
+        else if(foundFirst[column])scrollResults(column,foundFirst[column]-1);
+        else SetFocus(finder);
         return true;
     }
     void openList(Filter next) {
@@ -858,26 +970,40 @@ struct NotchWindow::Impl {
         filter=next;first=0;searching.clear();load();loadActivity();message.clear();messageIsError=false;
         show(View::Tasks);activate(visibleRows()?item(Check):entry);
     }
-    void openMatches(const std::wstring& text) {
-        filter=Filter::All;first=0;searching=text;load();message.clear();messageIsError=false;
-        show(View::Tasks);activate(visibleRows()?item(Title):entry);
-    }
     // Tools --------------------------------------------------------------------------------
     int toolFit() const {return static_cast<int>(reinterpret_cast<INT_PTR>(GetPropW(tool,ui::toolFitProperty)))+2;}
-    void openTool(HWND next,HWND focusOn,int w,bool keepOpen) {
+    void openTool(HWND next,HWND focusOn,int feature,bool keepOpen) {
         if(!shown())return;
         if(justCompleted)finishRow();
-        if(view!=View::Tool)toolBack=view==View::Features?View::Features:View::Tasks;
+        if(view!=View::Tool)toolBack=view==View::Search?View::Search:view==View::Categories||(view==View::Closed&&feature)?View::Categories:View::Tasks;
         if(!GetPropW(next,L"Perch.Known")){SetPropW(next,L"Perch.Known",reinterpret_cast<HANDLE>(1));pin(next,keepOpen);}
-        tool=next;toolWidth=w;resumeUntil=0;
+        HWND keyboard=GetFocus();
+        // Moving through the tabs with the arrow keys keeps the keyboard on the tabs.
+        bool alongTabs=view==View::Tool&&keyboard&&GetDlgCtrlID(keyboard)>=ToolTab&&GetDlgCtrlID(keyboard)<ToolTab+maxTabs&&((GetKeyState(VK_LEFT)|GetKeyState(VK_RIGHT)|GetKeyState(VK_UP)|GetKeyState(VK_DOWN))&0x8000);
+        resumeUntil=0;message.clear();messageIsError=false;loadActivity();
+        auto before=tool;tool=next;toolFeature=feature;toolTabs.clear();
+        if(feature) {
+            features=host.notchFeatures();
+            for(auto& entry:features)if(entry.id==feature){category=entry.category;toolTabs=categoryFeatures(features,category,true);}
+            std::vector<HWND> tabs;
+            for(int i=0;i<maxTabs;++i) {
+                tabs.push_back(item(ToolTab+i));
+                parts.title(tabs[i],i<static_cast<int>(toolTabs.size())?toolTabs[i].label:L"");
+            }
+            parts.chooseNone(tabs);
+            for(int i=0;i<static_cast<int>(toolTabs.size())&&i<maxTabs;++i)if(toolTabs[i].id==feature)parts.choose(tabs[i]);
+        }
         // Lay it out once with room to spare, to learn the height it needs at this width.
-        if(!IsWindowVisible(next))SetWindowPos(next,nullptr,0,0,px(toolViewWidth()-16),px(2000),SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOMOVE);
+        if(next!=before||view!=View::Tool)SetWindowPos(next,nullptr,0,0,px(frame().inner()),px(2000),SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOMOVE);
         toolHeight=toolFit();
-        message.clear();messageIsError=false;loadActivity();
-        show(View::Tool);activate(focusOn?focusOn:GetNextDlgTabItem(tool,nullptr,FALSE));
+        show(View::Tool);activate(alongTabs?keyboard:focusOn?focusOn:GetNextDlgTabItem(tool,nullptr,FALSE));
     }
     void leaveTool() {
-        if(toolBack==View::Features)openFeatures();else openTasks(false);
+        if(toolBack==View::Search){openSearch(true);return;}
+        if(toolBack!=View::Categories){openTasks(false);return;}
+        openFeatures();
+        auto shown=tiles();
+        for(int i=0;i<static_cast<int>(shown.size());++i)if(shown[i].id==toolFeature)SetFocus(item(Tile+i)); // back where it was opened
     }
     void say(const std::wstring& text,bool error) {
         if(view==View::Closed)return;
@@ -909,7 +1035,8 @@ struct NotchWindow::Impl {
         activating=true; // menus and dialogs of the feature must not count as a click elsewhere
         try {host.notchRun(feature.id,at);}catch(...){activating=false;throw;}
         activating=false;
-        if(view==View::Features){find();arrange();}
+        if(view==View::Search){find(false);arrange();}
+        else if(view==View::Categories){features=host.notchFeatures();arrange();}
         if(inFront)PostMessageW(content,WM_APP+1,0,0); // the feature may have moved on to another app
     }
     void listMenu() {
@@ -939,12 +1066,19 @@ struct NotchWindow::Impl {
         if(dropHover&&view==View::Closed)compact=describeActivity(NotchActivity::Drop,snapshot);
     }
     void show(View next,bool animate=true) {
+        // Between two screens of the same size the new one fades in over the old one, and nothing moves.
+        bool fades=animate&&compactView()&&next!=View::Closed&&shown()&&!animating()&&ui::motionEnabled()&&dissolve.capture(content);
+        int oldWidth=targetWidth,oldHeight=targetHeight;
+        change(next,animate);
+        if(fades&&compactView()&&targetWidth==oldWidth&&targetHeight==oldHeight)dissolve.start();else dissolve.stop();
+    }
+    void change(View next,bool animate) {
         view=next;
         if(view==View::Closed) {
             message.clear();messageIsError=false;loadActivity();
             // The next visit starts with the usual list. A capture draft is kept separately.
             if(filter!=Filter::All||first||!searching.empty()){filter=Filter::All;first=0;searching.clear();load();}
-            finding=false;
+            finding=false;hiddenFocus=0;
         }
         if(view==View::Closed){arrangeWhenClosed(animate);return;}
         resizeForView(animate);
@@ -1089,7 +1223,7 @@ struct NotchWindow::Impl {
     }
     void openCompact() {
         if(host.notchResume())return;
-        if(resumeUntil>GetTickCount64()&&IsWindow(tool)){openTool(tool,nullptr,toolWidth,false);return;}
+        if(resumeUntil>GetTickCount64()&&IsWindow(tool)){openTool(tool,nullptr,toolFeature,false);return;}
         auto activity=compact.activity;
         switch(activity) {
         case NotchActivity::Focus:case NotchActivity::Break:case NotchActivity::FocusPrompt:openFocus();break;
@@ -1138,12 +1272,21 @@ struct NotchWindow::Impl {
             return;
         }
         if(id>=Tile&&id<Tile+maxTiles){auto shown=tiles();if(id-Tile<static_cast<int>(shown.size()))run(shown[id-Tile],id);return;}
-        if(id>=Result&&id<Result+maxResults) {
-            int index=id-Result,count=static_cast<int>(foundFeatures.size());if(index>=resultRows())return;
-            if(index==resultCount())openMatches(windowText(finder));
-            else if(index<count)run(foundFeatures[index],id);
-            else host.notchOpenTask(foundTasks[index-count].id);
+        if(id>=CategoryTab&&id<CategoryTab+notchCategories){openCategory(static_cast<NotchCategory>(id-CategoryTab));return;}
+        if(id>=ToolTab&&id<ToolTab+maxTabs) {
+            int index=id-ToolTab;if(index>=static_cast<int>(toolTabs.size())||toolTabs[index].id==toolFeature)return;
+            int before=toolFeature;run(toolTabs[index],id);
+            if(toolFeature==before&&view==View::Tool)for(int i=0;i<static_cast<int>(toolTabs.size());++i)if(toolTabs[i].id==before)parts.choose(item(ToolTab+i)); // it did not open
             return;
+        }
+        if(id>=Result&&id<Result+resultColumns*resultRows) {
+            int column=(id-Result)/resultRows,row=(id-Result)%resultRows;if(!finding||row>=shownResults(column))return;
+            if(column==2)host.notchOpenTask(foundTasks[row].id);else run(foundFeatures[column][foundFirst[column]+row],id);
+            return;
+        }
+        if(id>=MoreResults&&id<MoreResults+resultColumns) { // the next ones, then the first again
+            int column=id-MoreResults;bool last=foundFirst[column]+resultRows>=foundCount[column];
+            scrollResults(column,last?0:foundFirst[column]+resultRows);return;
         }
         switch(id) {
         case Main:openCompact();break;
@@ -1152,6 +1295,7 @@ struct NotchWindow::Impl {
             SetTimer(content,Feedback,450,nullptr); // the app answers in a moment; show it without waiting a second
             break;
         case AllFeatures:openFeatures();break;
+        case OpenSearch:openSearch();break;
         case ListPick:listMenu();break;
         case PageUp:turnPage(-1);break;case PageDown:turnPage(1);break;
         case MiniAdd:openTasks(true);break;
@@ -1162,8 +1306,8 @@ struct NotchWindow::Impl {
         case Add:submit(false);break;
         case Details:parse();details();break;
         case Quit:host.notchExit();break;
-        case Back:SendMessageW(tool,WM_CLOSE,0,0);break;
-        case Pin:pin(tool,!pinned());setText(Pin,pinned()?L"Keep open: on":L"Keep open: off");InvalidateRect(item(Pin),nullptr,FALSE);break;
+        case Back:if(view==View::Search)leaveSearch();else SendMessageW(tool,WM_CLOSE,0,0);break;
+        case Pin:pin(tool,!pinned());arrange();break;
         case Anyway:submit(true);break;
         case Existing:{auto task=duplicate;duplicate=0;host.notchOpenTask(task);break;}
         case Keep:literal=true;due=0;remind=false;problem.clear();submit(false);break;
@@ -1201,7 +1345,7 @@ struct NotchWindow::Impl {
             AppendMenuW(menu,MF_STRING,3,task.starred?L"Unmark important\tCtrl+S":L"Mark important\tCtrl+S");AppendMenuW(menu,MF_STRING,6,L"Delete\tDel");
             AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
         }
-        AppendMenuW(menu,MF_STRING,8,L"New task");AppendMenuW(menu,MF_STRING,7,L"All features\tCtrl+K");AppendMenuW(menu,MF_STRING,4,L"Hide notch");
+        AppendMenuW(menu,MF_STRING,8,L"New task");AppendMenuW(menu,MF_STRING,7,L"Search\tCtrl+K");AppendMenuW(menu,MF_STRING,4,L"Hide notch");
         AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING,9,L"Exit Perch");
         activating=true;
         SetForegroundWindow(content);
@@ -1214,7 +1358,7 @@ struct NotchWindow::Impl {
         else if(choice==4){collapse(false);host.notchHide();}
         else if(choice==5)host.notchOpenTask(task.id);
         else if(choice==6){host.notchDelete(task.id);load();loadActivity();resizeForView(true);}
-        else if(choice==7)openFeatures();
+        else if(choice==7)openSearch();
         else if(choice==9)host.notchExit();
         else if(view==View::Closed&&GetForegroundWindow()==content&&IsWindow(prior))SetForegroundWindow(prior);
     }
@@ -1236,26 +1380,60 @@ struct NotchWindow::Impl {
         ui::rounded(dc,box,static_cast<float>(px(r)),shell.slate,focused?shell.seafoam:shell.border);
         if(focused){InflateRect(&box,-1,-1);ui::rounded(dc,box,static_cast<float>(px(r)-1),shell.slate,shell.seafoam);}
     }
+    // Up to two lines, in the middle of the header.
+    void note(HDC dc,int x,int right) {
+        int top=frame().headerY;RECT room{px(x),px(top),px(right),px(top+ui::compact::headerHeight)},needed=room;
+        UINT flags=DT_WORDBREAK|DT_NOPREFIX|DT_EDITCONTROL|DT_END_ELLIPSIS|(ui::startsRightToLeft(message)?DT_RTLREADING:0);
+        auto old=SelectObject(dc,smallFont);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,messageIsError?shell.salmon:shell.mist);
+        DrawTextW(dc,message.c_str(),-1,&needed,flags|DT_CALCRECT);
+        room.top+=std::max(0L,(room.bottom-room.top-(needed.bottom-needed.top))/2);
+        DrawTextW(dc,message.c_str(),-1,&room,flags);SelectObject(dc,old);
+    }
+    void paintCompact(HDC dc) {
+        namespace c=ui::compact;auto shape=frame();int y=shape.headerY,inner=shape.inner();
+        auto end=[&](int buttons){return c::inset+c::headerButtonX(inner,buttons-1)-c::gap;};
+        if(view==View::Categories) {
+            ui::brandMark(dc,static_cast<float>(px(c::inset)),static_cast<float>(px(y+5)),static_cast<float>(px(26)),shell.highContrast?shell.mist:shell.seafoam,shell.charcoal);
+            if(noting())note(dc,c::inset+c::categoryStart+c::tabPadding,end(3));
+        } else if(view==View::Tool) {
+            int x=c::inset+c::toolTitle;
+            if(noting()){note(dc,x,end(2));return;}
+            auto name=toolTitle();int w=textWidth(name,strong);
+            text(dc,name,x,y,toolTabs.empty()?end(2)-x:w+2,c::headerHeight-1,strong,shell.mist);
+            if(!toolTabs.empty())ui::fill(dc,{px(x+w+c::tabPadding),px(y+9),px(x+w+c::tabPadding)+std::max(1,px(1)),px(y+27)},shell.divider);
+        } else {
+            int x=c::inset+c::toolTitle,right=searchRight();
+            RECT box{px(x),px(y),px(right),px(y+c::headerHeight)};
+            ui::rounded(dc,box,static_cast<float>(px(c::rowRadius)),shell.slate,shell.slate);
+            ui::outlined(dc,box,static_cast<float>(px(c::rowRadius)),GetFocus()==finder?shell.seafoam:shell.border,static_cast<float>(dpi)/96*1.5f);
+            ui::icon(dc,ui::Icon::Search,static_cast<float>(px(x+12)),static_cast<float>(px(y+9)),static_cast<float>(px(18)),shell.silver);
+            auto hint=searchNote();int hintWidth=textWidth(hint,smallFont);
+            if(noting())note(dc,std::max(right-14-hintWidth-4,right-14-(right-14-x-40)*2/3),right-14);
+            else if(!hint.empty())text(dc,hint,right-14-hintWidth,y,hintWidth+2,c::headerHeight-1,smallFont,shell.silver);
+            if(!finding)text(dc,L"Type a few letters to find a tool, a setting or a task.",c::inset,shape.contentY,inner,c::contentHeight,smallFont,shell.silver,DT_CENTER);
+            else if(!foundCount[0]&&!foundCount[1]&&!foundCount[2])text(dc,L"Nothing matches. Try another word.",c::inset,shape.contentY,inner,c::contentHeight,smallFont,shell.silver,DT_CENTER);
+            else for(int column=0;column<resultColumns;++column) {
+                auto span=c::column(inner,resultColumns,column);
+                text(dc,resultNames[column],c::inset+span.x+2,shape.contentY,120,18,smallStrong,shell.silver);
+                if(!foundCount[column])text(dc,column==0?L"No tools":column==1?L"No settings":L"No tasks",c::inset+span.x+2,shape.contentY+resultTop,span.width,resultHeight,smallFont,shell.disabled);
+            }
+        }
+    }
     void paint(HDC dc) {
         RECT client{};GetClientRect(content,&client);ui::fill(dc,client,shell.charcoal);
         if(view==View::Closed)return;
+        if(compactView()){paintCompact(dc);return;}
         auto& focus=host.notchFocus();
-        std::wstring name=view==View::Features?L"All features":view==View::Capture?L"Quick capture":focus.phase()==FocusPhase::Break&&view==View::Focus?L"Break":L"Focus";
-        if(view==View::Tool)text(dc,windowText(tool),54,12,targetWidth-150,34,heading,shell.mist);
-        else ui::brandMark(dc,static_cast<float>(px(18)),static_cast<float>(px(16)),static_cast<float>(px(24)),shell.highContrast?shell.mist:shell.seafoam,shell.charcoal);
-        if(view!=View::Tasks&&view!=View::Tool)text(dc,name,50,12,200,34,heading,shell.mist); // the list button names the task view
+        std::wstring name=view==View::Capture?L"Quick capture":focus.phase()==FocusPhase::Break&&view==View::Focus?L"Break":L"Focus";
+        ui::brandMark(dc,static_cast<float>(px(18)),static_cast<float>(px(16)),static_cast<float>(px(24)),shell.highContrast?shell.mist:shell.seafoam,shell.charcoal);
+        if(view!=View::Tasks)text(dc,name,50,12,200,34,heading,shell.mist); // the list button names the task view
         auto info=line();
         int offset=messageHeight();
         bool entryView=view==View::Tasks||view==View::Capture;
         if(entryView) {
             field(dc,18,56,entryWidth,50,15,GetFocus()==entry);
             if(offset)text(dc,info,20,108,entryWidth-4,26,smallFont,messageIsError||(view==View::Capture&&message.empty())?shell.salmon:shell.amber);
-        } else if(offset)text(dc,info,view==View::Tool?20:30,48,viewWidth()-(view==View::Tool?40:60),26,smallFont,!message.empty()&&!messageIsError?shell.silver:shell.salmon);
-        if(view==View::Features) {
-            field(dc,18,56,entryWidth,50,15,GetFocus()==finder);
-            ui::icon(dc,ui::Icon::Search,static_cast<float>(px(33)),static_cast<float>(px(72)),static_cast<float>(px(18)),shell.silver);
-            if(finding&&!resultRows())text(dc,L"Nothing matches. Try another word.",20,offset+128,entryWidth-4,60,normal,shell.silver,DT_CENTER);
-        }
+        } else if(offset)text(dc,info,30,48,viewWidth()-60,26,smallFont,!message.empty()&&!messageIsError?shell.silver:shell.salmon);
         if(view==View::Tasks) {
             int y=114+offset+stripHeight(),count=visibleRows();
             if(!count) {
@@ -1397,27 +1575,6 @@ struct NotchWindow::Impl {
                 int full=20+10+textWidth(value.label,smallFont)+(value.value.empty()?0:8+textWidth(value.value,strong));
                 drawActivity(dc,value,std::max(8,(w-full)/2),w-16,h,smallFont,strong);
             }
-        } else if(id>=Tile&&id<Tile+maxTiles) {
-            auto shown=tiles();int index=id-Tile;
-            ui::rounded(dc,r,static_cast<float>(px(13)),ui::blend(shell.slate,shell.mist,(pressed?.18:.1)*heat),shell.highContrast?shell.border:shell.slate,shell.highContrast);
-            if(index<static_cast<int>(shown.size())) {
-                ui::icon(dc,static_cast<ui::Icon>(shown[index].icon),static_cast<float>(px((w-22)/2.)),static_cast<float>(px(14)),static_cast<float>(px(22)),shell.highContrast?shell.mist:shell.seafoam);
-                text(dc,shown[index].tile,2,43,w-4,22,smallFont,shell.mist,DT_CENTER);
-            }
-        } else if(id>=Result&&id<Result+maxResults) {
-            int index=id-Result,count=static_cast<int>(foundFeatures.size());
-            bool best=index==0&&GetFocus()==finder; // Enter opens this one
-            if(best)ui::rounded(dc,r,static_cast<float>(px(11)),ui::blend(shell.slate,shell.mist,.1*heat),shell.slate,shell.highContrast);else soft(11);
-            if(index==resultCount()&&moreTasks) {
-                ui::icon(dc,ui::Icon::SearchTasks,static_cast<float>(px(15)),static_cast<float>(px((h-20)/2.)),static_cast<float>(px(18)),shell.seafoam);
-                text(dc,moreName(),46,0,w-58,h,normal,shell.seafoam);
-            } else if(index<resultCount()) {
-                bool task=index>=count;auto kind=task?ui::Icon::Task:static_cast<ui::Icon>(foundFeatures[index].icon);
-                ui::icon(dc,kind,static_cast<float>(px(15)),static_cast<float>(px((h-20)/2.)),static_cast<float>(px(18)),task?shell.silver:shell.highContrast?shell.mist:shell.seafoam);
-                std::wstring tail=task?L"Task":foundFeatures[index].state;int tw=tail.empty()?0:textWidth(tail,smallFont)+14;
-                text(dc,task?foundTasks[index-count].title:foundFeatures[index].name,46,0,w-58-tw,h,normal,shell.mist);
-                if(tw)text(dc,tail,w-tw-10,0,tw,h,smallFont,shell.silver,DT_RIGHT);
-            }
         } else switch(id) {
         case MediaInfo: {
             ui::rounded(dc,r,static_cast<float>(px(11)),ui::blend(shell.slate,shell.mist,.1*heat),shell.slate,shell.highContrast);
@@ -1433,7 +1590,6 @@ struct NotchWindow::Impl {
             text(dc,listHeading(),x,0,nameWidth+2,h,heading,shell.mist);x+=nameWidth+9;
             text(dc,listTotal(),x,1,totalWidth+2,h,action,shell.silver);x+=totalWidth+6;
             ui::icon(dc,ui::Icon::Chevron,static_cast<float>(px(x)),static_cast<float>(px((h-13)/2.+1)),static_cast<float>(px(13)),shell.silver);break;}
-        case AllFeatures:soft(10);glyph(ui::Icon::Grid,22,shell.silver);break;
         case PageUp:case PageDown:soft(10);glyph(id==PageUp?ui::Icon::PageUp:ui::Icon::PageDown,16,disabled?(shell.highContrast?GetSysColor(COLOR_GRAYTEXT):shell.divider):shell.silver);break;
         case Main: {
             int left=12;
@@ -1448,8 +1604,6 @@ struct NotchWindow::Impl {
         case MiniAdd:
             if(view==View::Closed)ui::fill(dc,{0,px(11),std::max(1,px(1)),px(targetHeight-11)},shell.divider);
             ui::icon(dc,ui::Icon::Add,static_cast<float>(px(13)),static_cast<float>(px((targetHeight-18)/2.)),static_cast<float>(px(18)),ui::blend(shell.seafoam,shell.mist,heat));break;
-        case Close:soft(10);glyph(view==View::Tasks||view==View::Focus||view==View::Features||view==View::Tool?ui::Icon::Collapse:ui::Icon::Close,18,shell.silver);break;
-        case ShowTasks:soft(10);glyph(ui::Icon::List,18,shell.silver);break;
         case NewFocus:soft(10);ui::icon(dc,ui::Icon::Focus,static_cast<float>(px(9)),static_cast<float>(px(9)),static_cast<float>(px(18)),shell.silver);break;
         case EntryAdd:ui::rounded(dc,r,static_cast<float>(px(16)),pressed?blend(shell.seafoam,shell.charcoal,30):ui::blend(shell.seafoam,shell.mist,.25*heat),shell.seafoam,false);glyph(ui::Icon::Plus,18,shell.ink);break;
         case More: {
@@ -1457,10 +1611,6 @@ struct NotchWindow::Impl {
             auto kind=name==L"Show more"?ui::Icon::Chevron:name==L"Show less"?ui::Icon::ChevronUp:name==L"New task"?ui::Icon::NewTask:ui::Icon::Pencil;
             ui::icon(dc,kind,static_cast<float>(px(8+textWidth(name,action)+8)),static_cast<float>(px((h-14)/2.)),static_cast<float>(px(14)),shell.seafoam);break;}
         case Quit:soft(10);glyph(ui::Icon::Exit,18,ui::blend(shell.silver,shell.salmon,heat));break;
-        case Back:soft(10);glyph(ui::Icon::Back,20,shell.silver);break;
-        case Pin: {
-            bool keep=pinned();if(keep)ui::rounded(dc,r,static_cast<float>(px(10)),ui::blend(shell.greenChip,shell.mist,.12*heat),shell.greenChip,shell.highContrast);else soft(10);
-            glyph(ui::Icon::Pin,17,keep?shell.seafoam:shell.silver);break;}
         case Details:soft(10);text(dc,L"Details",0,0,w,h,action,shell.silver,DT_CENTER);break;
         case Undo:{soft(10);auto c=disabled?shell.disabled:shell.silver;ui::icon(dc,ui::Icon::Undo,static_cast<float>(px(14)),static_cast<float>(px((h-16)/2.)),static_cast<float>(px(16)),c);text(dc,L"Undo",38,0,44,h,action,c);break;}
         case When:case Important:case Remind:case AssistA:case AssistB:case AssistC: {
@@ -1531,7 +1681,7 @@ struct NotchWindow::Impl {
         if(message==WM_PAINT&&(hwnd==self->entry||hwnd==self->finder)&&!GetWindowTextLengthW(hwnd)) {
             // The native cue disappears against a dark field, so draw the placeholder here.
             HDC dc=GetDC(hwnd);RECT r{};GetClientRect(hwnd,&r);r.left+=LOWORD(SendMessageW(hwnd,EM_GETMARGINS,0,0));
-            ui::label(dc,hwnd==self->entry?L"Add a task":L"Find a feature, setting or task",r,self->normal,self->shell.silver);ReleaseDC(hwnd,dc);
+            ui::label(dc,hwnd==self->entry?L"Add a task":L"Find a tool, a setting or a task",r,self->normal,self->shell.silver);ReleaseDC(hwnd,dc);
         }
         if(message==WM_NCDESTROY)RemoveWindowSubclass(hwnd,entryProcedure,1);
         return result;
@@ -1561,7 +1711,8 @@ struct NotchWindow::Impl {
             SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);EndPaint(content,&state);return 0;}
         case WM_ERASEBKGND:return 1;
         case WM_SETCURSOR:watchPointer();break; // the buttons pass it on too
-        case WM_DRAWITEM:drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
+        case WM_DRAWITEM:if(!parts.draw(*reinterpret_cast<DRAWITEMSTRUCT*>(l)))drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;
+        case DM_GETDEFID:return view==View::Search&&bestResult?MAKELONG(bestResult,DC_HASDEFID):0; // what Enter opens
         case WM_CTLCOLOREDIT: {
             HDC dc=reinterpret_cast<HDC>(w);SetTextColor(dc,shell.mist);SetBkColor(dc,shell.slate);return reinterpret_cast<LRESULT>(entryBrush);}
         case WM_CTLCOLORSTATIC: {
@@ -1582,7 +1733,13 @@ struct NotchWindow::Impl {
             return 0;
         case WM_MOUSEWHEEL:
             wheel+=GET_WHEEL_DELTA_WPARAM(w);
-            while(std::abs(wheel)>=WHEEL_DELTA){int direction=wheel>0?-1:1;wheel+=direction*WHEEL_DELTA;turnPage(direction);}
+            while(std::abs(wheel)>=WHEEL_DELTA) {
+                int direction=wheel>0?-1:1;wheel+=direction*WHEEL_DELTA;
+                if(view!=View::Search){turnPage(direction);continue;}
+                POINT at{GET_X_LPARAM(l),GET_Y_LPARAM(l)};ScreenToClient(content,&at); // the column under the pointer
+                int column=std::max(0,std::min(resultColumns-1,MulDiv(at.x,96,dpi)*resultColumns/std::max(1,targetWidth)));
+                scrollResults(column,foundFirst[column]+direction);
+            }
             return 0;
         case WM_MOUSEACTIVATE:if(GetForegroundWindow()!=content)prior=GetForegroundWindow();return MA_ACTIVATE;
         case WM_ACTIVATE:
@@ -1619,7 +1776,7 @@ struct NotchWindow::Impl {
         case WM_DPICHANGED:rescale(HIWORD(w));return 0;
         case WM_DISPLAYCHANGE:reposition();return 0;
         case WM_SETTINGCHANGE:case WM_THEMECHANGED:
-            shell.update();brushes();reposition();
+            shell.update();brushes();parts.attach(content,shell.p,dpi);reposition();
             if(event==WM_SETTINGCHANGE)eachTool([&](HWND child){SendMessageW(child,event,w,l);});
             InvalidateRect(content,nullptr,TRUE);return 0;
         case WM_CLOSE:collapse(true);return 0;
@@ -1633,7 +1790,7 @@ struct NotchWindow::Impl {
             RECT next{0,0,MulDiv(at.right-at.left,value,dpi),MulDiv(at.bottom-at.top,value,dpi)};
             SendMessageW(child,0x02E0 /* WM_DPICHANGED */,MAKEWPARAM(value,value),reinterpret_cast<LPARAM>(&next));
         });
-        dpi=value;fonts();reposition();
+        dpi=value;fonts();parts.attach(content,shell.p,dpi);reposition();
     }
     void reposition() {
         anchor();
@@ -1734,7 +1891,10 @@ struct NotchWindow::Impl {
             if(!host.notchFocus().active()){load();show(View::Tasks);return;}
             if(compact.activity!=before.activity)arrange();
             RECT r{px(20),px(50),px(368),px(195)+px(messageHeight())};InvalidateRect(content,&r,FALSE);drawBackdropIfIdle();
-        } else if(urgent!=powerUrgent||(view!=View::Tool&&shownActivities.size()!=activities.size())||(view==View::Tasks&&hadMedia!=media))resizeForView(true);
+        } else if(compactView()) {
+            if(powerUrgent&&!urgent)say(warning(),true); // the last minute before the computer turns off
+            if(view==View::Categories&&!animating()){features=host.notchFeatures();describeTiles();}
+        } else if(urgent!=powerUrgent||(shownActivities.size()!=activities.size())||(view==View::Tasks&&hadMedia!=media))resizeForView(true);
         else if(view==View::Tasks) {
             if(media&&(wasPlaying!=mediaPlaying||couldGoBack!=canPrevious||couldSkip!=canNext||shownMedia.label!=mediaView.label))arrange();
             else if(media)InvalidateRect(item(MediaInfo),nullptr,FALSE);
@@ -1743,14 +1903,15 @@ struct NotchWindow::Impl {
             if(renamed)arrange();
             else for(int i=0;i<static_cast<int>(activities.size());++i)InvalidateRect(item(Activity+i),nullptr,FALSE);
         }
-        if(powerUrgent&&view!=View::Closed)for(int top:{48,108}){RECT r{px(18),px(top),px(viewWidth()-18),px(top+28)};InvalidateRect(content,&r,FALSE);}
+        if(powerUrgent&&view!=View::Closed&&!compactView())for(int top:{48,108}){RECT r{px(18),px(top),px(viewWidth()-18),px(top+28)};InvalidateRect(content,&r,FALSE);}
     }
     void drawBackdropIfIdle(){if(!animating())drawBackdrop();}
     void drawLogo() {
         if(!content||!shown()||animating()||!IsWindowVisible(content))return;
         if(view==View::Closed){if(compact.activity==NotchActivity::Idle)InvalidateRect(item(Main),nullptr,FALSE);return;}
-        if(view==View::Focus||view==View::Tool)return; // nothing moves beside a focus session, and tools show no logo
-        RECT mark{px(18),px(16),px(42)+1,px(40)+1};InvalidateRect(content,&mark,FALSE);
+        if(view==View::Focus||view==View::Tool||view==View::Search)return; // nothing moves beside a focus session, and tools show no logo
+        int left=view==View::Categories?ui::compact::inset:18,top=view==View::Categories?frame().headerY+5:16,size=view==View::Categories?26:24;
+        RECT mark{px(left)-1,px(top)-1,px(left+size)+1,px(top+size)+1};InvalidateRect(content,&mark,FALSE);
     }
     void refresh() {
         if(!content||!(on||temporary))return;
@@ -1760,7 +1921,8 @@ struct NotchWindow::Impl {
         if(view==View::Tasks){resizeForView(true);}
         else if(view==View::Closed)tickClosed();
         else if(view==View::Focus)focusViewChanged();
-        else if(view==View::Features&&!animating()){find();arrange();}
+        else if(view==View::Categories&&!animating()){features=host.notchFeatures();describeTiles();}
+        else if(view==View::Search&&!animating()){find(false);arrange();}
     }
     void tickClosed() {
         int w=compactWidth(),h=compactHeight();
@@ -1803,12 +1965,13 @@ void NotchWindow::showFocus(){impl_->openFocus();}
 void NotchWindow::showFeatures(HWND reference) {
     impl_->summon(reference);impl_->openFeatures();
 }
+void NotchWindow::showSearch(HWND reference) {impl_->summon(reference);impl_->openSearch();}
 void NotchWindow::showList(Filter filter,HWND reference) {
     impl_->summon(reference);impl_->openList(filter);
 }
 void NotchWindow::showTasks(HWND reference) {impl_->summon(reference);if(!impl_->host.notchResume())impl_->openTasks(false);}
 HWND NotchWindow::prepare(HWND reference) {impl_->summon(reference);return impl_->content;}
-void NotchWindow::showTool(HWND tool,HWND focus,int width,bool keepOpen) {impl_->openTool(tool,focus,width,keepOpen);}
+void NotchWindow::showTool(HWND tool,HWND focus,int feature,bool keepOpen) {impl_->openTool(tool,focus,feature,keepOpen);}
 bool NotchWindow::showing(HWND tool) const {return tool&&impl_->view==View::Tool&&impl_->tool==tool;}
 void NotchWindow::say(const std::wstring& text,bool error) {impl_->say(text,error);}
 void NotchWindow::collapse(bool returnFocus){impl_->collapse(returnFocus);}
@@ -1820,12 +1983,12 @@ bool NotchWindow::translate(MSG& message) {
         try {
             HWND focus=GetFocus();bool ctrl=(GetKeyState(VK_CONTROL)&0x8000)!=0;
             if(message.wParam==VK_ESCAPE) {
-                if(self.view==View::Features) {
-                    // Clear the search, then go back to the tasks, then collapse.
-                    if(GetWindowTextLengthW(self.finder)){SetWindowTextW(self.finder,L"");SetFocus(self.finder);}
-                    else self.command(ShowTasks);
+                // Clear the search, then go back, then to the tasks, then collapse.
+                if(self.view==View::Search) {
+                    if(GetWindowTextLengthW(self.finder)){SetWindowTextW(self.finder,L"");SetFocus(self.finder);}else self.command(Back);
                     return true;
                 }
+                if(self.view==View::Categories){self.command(ShowTasks);return true;}
                 if(self.view==View::Tool){self.command(Back);return true;}
                 if(self.duplicate){self.duplicate=0;self.message.clear();self.parse();SetFocus(self.entry);}
                 else self.command(Close);
@@ -1833,7 +1996,7 @@ bool NotchWindow::translate(MSG& message) {
             }
             if(message.wParam==VK_RETURN) {
                 if(focus==self.entry){if(self.composing())return false;if(ctrl){self.parse();self.details();}else self.command(EntryAdd);return true;}
-                if(focus==self.finder){if(self.finding&&self.resultRows())self.command(Result);return true;}
+                if(focus==self.finder){if(self.bestResult)self.command(self.bestResult);return true;}
                 for(HWND field:self.minutes)if(focus==field){self.startFocus();return true;}
                 wchar_t kind[20]{};if(focus)GetClassNameW(focus,kind,20);
                 if(!_wcsicmp(kind,L"Button")){SendMessageW(focus,BM_CLICK,0,0);return true;}
@@ -1843,7 +2006,7 @@ bool NotchWindow::translate(MSG& message) {
                 return true;
             }
             if(ctrl&&message.wParam=='A'&&(focus==self.entry||focus==self.finder)){SendMessageW(focus,EM_SETSEL,0,-1);return true;}
-            if(ctrl&&message.wParam=='K'&&self.view!=View::Closed){self.openFeatures();return true;}
+            if(ctrl&&message.wParam=='K'&&self.view!=View::Closed){self.openSearch();return true;}
             if(self.view==View::Tasks&&(message.wParam==VK_NEXT||message.wParam==VK_PRIOR)){self.turnPage(message.wParam==VK_NEXT?1:-1);return true;}
             if(self.view==View::Tasks&&focus&&!self.justCompleted) {
                 int id=GetDlgCtrlID(focus),column=0,row=-1;
@@ -1869,7 +2032,7 @@ bool NotchWindow::translate(MSG& message) {
                     }
                 }
             }
-            if(self.view==View::Features&&self.arrow(message.wParam,focus))return true;
+            if(self.compactView()&&self.arrow(message.wParam,focus))return true;
         } catch(const std::exception& error){self.fail(error);return true;}
     }
     return IsDialogMessageW(self.content,&message)!=FALSE;

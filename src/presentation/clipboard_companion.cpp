@@ -40,19 +40,19 @@ public:
     std::wstring state() const {
         if (!on_) return L"Off";
         auto n = history_.items().size();
-        return n ? number(n) + (n == 1 ? L" item" : L" items") : L"On";
+        return n ? number(n) + (n == 1 ? L" text" : L" texts") : L"On";
     }
     void features(std::vector<NotchFeature>& list) const override {
-        list.push_back(feature(OpenClipboard, static_cast<int>(ui::Icon::Clipboard), L"Clipboard history",
-            L"copy paste copied clips text pasteboard recent \u0627\u0644\u062D\u0627\u0641\u0638\u0629 \u0646\u0633\u062E \u0644\u0635\u0642", state(), L"Clipboard"));
-        list.push_back(feature(ToggleHistory, static_cast<int>(ui::Icon::KeepClipboard), L"Keep clipboard history",
+        list.push_back(feature(OpenClipboard, ui::Icon::Clipboard, NotchCategory::Files, L"Clipboard history",
+            L"copy paste copied clips text pasteboard recent \u0627\u0644\u062D\u0627\u0641\u0638\u0629 \u0646\u0633\u062E \u0644\u0635\u0642", state()).tile(2, L"Clipboard", true));
+        list.push_back(feature(ToggleHistory, ui::Icon::KeepClipboard, NotchCategory::Settings, L"Keep clipboard history",
             L"copy paste remember turn on off \u0627\u0644\u062D\u0627\u0641\u0638\u0629", onOff(on_)));
-        list.push_back(feature(ClearHistory, static_cast<int>(ui::Icon::Trash), L"Clear clipboard history",
+        list.push_back(feature(ClearHistory, ui::Icon::Trash, NotchCategory::Files, L"Clear clipboard history",
             L"forget delete copied text remove \u0645\u0633\u062D \u0627\u0644\u062D\u0627\u0641\u0638\u0629"));
     }
     bool run(int id) override {
         switch (id) {
-        case OpenClipboard: context_.show(window_, 560); return true;
+        case OpenClipboard: context_.show(window_, OpenClipboard); return true;
         case ToggleHistory:
             turn(!on_);
             context_.host.extrasNotice(on_ ? L"Perch keeps text you copy until it closes." : L"Clipboard history is off, and what it kept is gone.", false);

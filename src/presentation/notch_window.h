@@ -62,13 +62,15 @@ public:
     void capture(HWND reference); // opens quick entry, temporarily when the notch is off
     void focusSetup(TaskId id,const std::wstring& title,HWND reference);
     void showFocus();
-    void showFeatures(HWND reference);            // everything Perch can do, with search
+    void showFeatures(HWND reference);            // the categories and their tiles
+    void showSearch(HWND reference);
     void showList(Filter filter,HWND reference);
     void showTasks(HWND reference);
     // Creates the notch when needed. Tools are created as children of the returned window.
     HWND prepare(HWND reference);
-    // Opens a tool inside the notch, which fits around its content. Some tools stay open when another app is used.
-    void showTool(HWND tool,HWND focus,int width,bool keepOpen=false);
+    // Opens a tool inside the notch. feature is its entry in the list above, which decides the category and the tab;
+    // 0 for a tool of its own, such as the task editor. Some tools stay open when another app is used.
+    void showTool(HWND tool,HWND focus,int feature,bool keepOpen=false);
     void say(const std::wstring& text,bool error); // a line in the open notch
     void collapse(bool returnFocus);
     bool translate(MSG& message);

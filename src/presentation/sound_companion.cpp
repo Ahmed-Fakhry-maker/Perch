@@ -33,15 +33,15 @@ public:
         int volume = audio.volume(); bool muted = audio.muted();
         std::wstring output;
         for (const auto& d : audio.outputs()) if (d.isDefault) output = d.name;
-        list.push_back(feature(OpenSound, static_cast<int>(ui::Icon::Speaker), L"Sound",
+        list.push_back(feature(OpenSound, ui::Icon::Speaker, NotchCategory::Pc, L"Sound",
             L"volume speaker speakers headphones audio output louder quieter loud quiet \u0627\u0644\u0635\u0648\u062A \u0645\u0633\u062A\u0648\u0649 \u0633\u0645\u0627\u0639\u0629",
-            volume < 0 ? L"" : muted ? L"Muted" : number(volume) + L"%", L"Sound"));
-        list.push_back(feature(ToggleMute, static_cast<int>(ui::Icon::MuteSound), L"Mute sound",
+            volume < 0 ? L"" : muted ? L"Muted" : number(volume) + L"%").tile(1, L"Sound", true));
+        list.push_back(feature(ToggleMute, ui::Icon::MuteSound, NotchCategory::Pc, L"Mute sound",
             L"silence silent unmute speakers volume off \u0643\u062A\u0645 \u0627\u0644\u0635\u0648\u062A", onOff(muted)));
-        list.push_back(feature(ToggleMicrophone, static_cast<int>(ui::Icon::MuteMic), L"Mute microphone",
+        list.push_back(feature(ToggleMicrophone, ui::Icon::MuteMic, NotchCategory::Pc, L"Mute microphone",
             L"mic unmute meeting call privacy \u0643\u062A\u0645 \u0627\u0644\u0645\u064A\u0643\u0631\u0648\u0641\u0648\u0646",
             audio.hasMicrophone() ? onOff(audio.microphoneMuted()) : L"No microphone"));
-        list.push_back(feature(ChooseOutput, static_cast<int>(ui::Icon::SoundOutput), L"Sound output",
+        list.push_back(feature(ChooseOutput, ui::Icon::SoundOutput, NotchCategory::Pc, L"Sound output",
             L"device speakers headphones headset bluetooth switch default playback \u0645\u062E\u0631\u062C \u0627\u0644\u0635\u0648\u062A", output));
     }
     bool run(int id) override {
@@ -68,7 +68,7 @@ public:
         return id == OpenSound ? run(id) : false;
     }
     // The tool says at once who is using the microphone or camera, as last read.
-    void show() { context_.show(window_, 560); window_.update(microphoneApp_, cameraApp_); }
+    void show() { context_.show(window_, OpenSound); window_.update(microphoneApp_, cameraApp_); }
     void tick() override {
         auto now = GetTickCount64();
         bool visible = window_.visible();

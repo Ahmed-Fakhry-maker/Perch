@@ -29,10 +29,11 @@ struct CompanionContext {
     PrayerWindow& prayers;
     ExtrasStore store;
     HWND messages = nullptr; // a hidden window for Windows notifications, such as the clipboard and power
-    void show(ui::Panel& panel, int width, bool keepOpen = false) {
+    // feature: the entry in the notch's list that the tool belongs to, which decides its category and tab.
+    void show(ui::Panel& panel, int feature, bool keepOpen = false) {
         HWND parent = host.extrasParent();
         HWND focus = panel.show(parent);
-        host.extrasShow(panel.handle(), focus, width, keepOpen);
+        host.extrasShow(panel.handle(), focus, feature, keepOpen);
     }
 };
 // One area of companion features. Each adds entries to the notch's feature list and may show
@@ -53,8 +54,8 @@ public:
     virtual void stop() {}
 protected:
     CompanionContext& context_;
-    static NotchFeature feature(int id, int icon, const wchar_t* name, const wchar_t* words, std::wstring state = L"", const wchar_t* tile = L"") {
-        NotchFeature f; f.id = id; f.icon = icon; f.name = name; f.words = words; f.state = std::move(state); f.tile = tile; return f;
+    static NotchFeature feature(int id, ui::Icon icon, NotchCategory category, const wchar_t* name, const wchar_t* words, std::wstring state = L"") {
+        NotchFeature f; f.id = id; f.icon = static_cast<int>(icon); f.category = category; f.name = name; f.words = words; f.state = std::move(state); return f;
     }
     static std::wstring onOff(bool on) { return on ? L"On" : L"Off"; }
 };

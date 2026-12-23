@@ -102,19 +102,19 @@ public:
     }
     void features(std::vector<NotchFeature>& list) const override {
         if (GetTickCount64() - askedAt_ > staleAfter) ask(); // fresh states for the next look
-        list.push_back(feature(OpenQuick, static_cast<int>(ui::Icon::Brightness), L"Brightness",
+        list.push_back(feature(OpenQuick, ui::Icon::Brightness, NotchCategory::Pc, L"Brightness",
             L"screen display monitor dim dimmer bright brighter darker light ddc wireless "
             L"\u0627\u0644\u0633\u0637\u0648\u0639 \u0627\u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0625\u0636\u0627\u0621\u0629",
-            brightnessState(), L"Brightness"));
-        list.push_back(feature(ToggleWiFi, static_cast<int>(ui::Icon::Wifi), L"Wi-Fi",
+            brightnessState()).tile(3, L"Brightness", true));
+        list.push_back(feature(ToggleWiFi, ui::Icon::Wifi, NotchCategory::Pc, L"Wi-Fi",
             L"wifi wireless wlan network internet connect disconnect radio \u0648\u0627\u064A \u0641\u0627\u064A \u0627\u0644\u0634\u0628\u0643\u0629 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A", wifiState()));
-        list.push_back(feature(ToggleBluetooth, static_cast<int>(ui::Icon::Bluetooth), L"Bluetooth",
+        list.push_back(feature(ToggleBluetooth, ui::Icon::Bluetooth, NotchCategory::Pc, L"Bluetooth",
             L"bt headphones earbuds headset mouse keyboard pair devices radio \u0628\u0644\u0648\u062A\u0648\u062B", bluetoothState()));
-        list.push_back(feature(Brighter, static_cast<int>(ui::Icon::Brighter), L"Brighter screen",
+        list.push_back(feature(Brighter, ui::Icon::Brighter, NotchCategory::Pc, L"Brighter screen",
             L"brightness up increase more light", brightnessState()));
-        list.push_back(feature(Dimmer, static_cast<int>(ui::Icon::Dimmer), L"Dimmer screen",
+        list.push_back(feature(Dimmer, ui::Icon::Dimmer, NotchCategory::Pc, L"Dimmer screen",
             L"brightness down decrease less darker dim", brightnessState()));
-        list.push_back(feature(AirplaneMode, static_cast<int>(ui::Icon::Airplane), L"Airplane mode",
+        list.push_back(feature(AirplaneMode, ui::Icon::Airplane, NotchCategory::Pc, L"Airplane mode",
             L"flight plane offline radios settings \u0648\u0636\u0639 \u0627\u0644\u0637\u064A\u0631\u0627\u0646"));
     }
     bool run(int id) override {
@@ -155,7 +155,7 @@ public:
         if (id == ToggleWiFi || id == ToggleBluetooth) { show(); window_.focusRadio(id == ToggleWiFi ? RadioKind::WiFi : RadioKind::Bluetooth); return true; }
         return id == OpenQuick ? run(id) : false;
     }
-    void show() { ask(); context_.show(window_, 520); }
+    void show() { ask(); context_.show(window_, OpenQuick); }
     void tick() override {
         if (window_.visible() && GetTickCount64() - askedAt_ >= refreshEvery) ask();
     }

@@ -161,15 +161,15 @@ public:
         return view_.lyrics.timed ? L"Following " + song_.title : view_.lyrics.found ? L"Found" : view_.fetching ? L"Looking" : L"";
     }
     void features(std::vector<NotchFeature>& list) const override {
-        list.push_back(feature(OpenLyrics, static_cast<int>(ui::Icon::Lyrics), L"Lyrics",
-            L"song music words sing karaoke lrc lrclib \u0643\u0644\u0645\u0627\u062A \u0623\u063A\u0646\u064A\u0629", state()));
-        list.push_back(feature(ToggleLyricsNotch, static_cast<int>(ui::Icon::NotchLyrics), L"Lyrics in the notch",
+        list.push_back(feature(OpenLyrics, ui::Icon::Lyrics, NotchCategory::Pc, L"Lyrics",
+            L"song music words sing karaoke lrc lrclib \u0643\u0644\u0645\u0627\u062A \u0623\u063A\u0646\u064A\u0629", state()).tile(2, L"Lyrics", true));
+        list.push_back(feature(ToggleLyricsNotch, ui::Icon::NotchLyrics, NotchCategory::Settings, L"Lyrics in the notch",
             L"song line closed sing karaoke \u0643\u0644\u0645\u0627\u062A", options_.on ? onOff(options_.inNotch) : L"Lyrics are off"));
     }
     bool run(int id) override {
-        if (id == OpenLyrics) { context_.show(window_, 560); return true; }
+        if (id == OpenLyrics) { context_.show(window_, OpenLyrics); return true; }
         if (id == ToggleLyricsNotch) {
-            if (!options_.on) { context_.show(window_, 560); return true; } // turned on there, with what it sends explained
+            if (!options_.on) { context_.show(window_, OpenLyrics); return true; } // turned on there, with what it sends explained
             options_.inNotch = !options_.inNotch;
             context_.store.set(L"LyricsInNotch", options_.inNotch ? 1 : 0);
             context_.host.extrasNotice(options_.inNotch ? L"The closed notch shows the line being sung." : L"The closed notch shows the song's title again.", false);

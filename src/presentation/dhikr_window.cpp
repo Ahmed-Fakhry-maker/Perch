@@ -44,8 +44,8 @@ const Dhikr& DhikrWindow::dhikr() const {
 }
 int DhikrWindow::chosenTarget() const { return target_; }
 std::wstring DhikrWindow::tasbihState() const {
-    int total = tasbih_.total(today());
-    return total ? L"Today " + number(total) : L"";
+    int goal = tasbih_.goal(target_);
+    return goal > 0 ? number(tasbih_.count()) + L" of " + number(goal) : number(tasbih_.count()) + L" counted";
 }
 std::wstring DhikrWindow::logState() const {
     int prayed = log_.count(today());

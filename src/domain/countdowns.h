@@ -143,6 +143,7 @@ public:
     int glasses = 0, day = 0;
     std::int64_t next = 0; // UTC seconds
     int today(int civilDay) { if (day != civilDay) { day = civilDay; glasses = 0; } return glasses; }
+    int count(int civilDay) const { return day == civilDay ? glasses : 0; }
     bool within(int localMinutes) const { return from <= until ? localMinutes >= from && localMinutes < until : localMinutes >= from || localMinutes < until; }
     // Due once the time has come, inside the hours. Outside them the reminder waits for the next start.
     bool due(std::int64_t now, int localMinutes) const { return on && next && now >= next && within(localMinutes); }

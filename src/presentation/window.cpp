@@ -282,50 +282,61 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         return tasks;
     }
     int notchMatches(const std::wstring& search) override {return repository.count(matches(search));}
-    // The notch shows this list as tiles and searches it. Add new features here.
+    // The notch shows this list as tiles and tabs, and searches it. Add new features here.
     std::vector<NotchFeature> notchFeatures() override {
-        // A tile label puts the feature on the first screen; the others are found by searching.
-        auto entry=[](int id,Icon icon,const wchar_t* name,const wchar_t* words,std::wstring state=L"",const wchar_t* tile=L"") {
-            NotchFeature f;f.id=id;f.icon=static_cast<int>(icon);f.name=name;f.words=words;f.state=std::move(state);f.tile=tile;return f;
+        using Place=NotchCategory;
+        // A tile puts the feature in its category's row; the others are found by searching.
+        auto entry=[](int id,Icon icon,Place place,const wchar_t* name,const wchar_t* words,std::wstring state=L"") {
+            NotchFeature f;f.id=id;f.icon=static_cast<int>(icon);f.category=place;f.name=name;f.words=words;f.state=std::move(state);return f;
         };
         auto onOff=[](bool on){return std::wstring(on?L"On":L"Off");};
         static const wchar_t* looks[]={L"Same as Windows",L"Light",L"Dark"};
         const std::wstring current=L"Current";
+        auto now=GetTickCount64();
+        bool focusing=focusTimer.active(),timing=stopwatch.running();
+        std::wstring focusState=!focusing?dayapp::number(settings.focus.focus)+L" min":!focusTimer.timing()?L"Waiting for you":minutesSeconds((focusTimer.remaining(now)+999)/1000)+(focusTimer.paused()?L" paused":L" left");
         std::vector<NotchFeature> list={
-            entry(ListBase+1,Icon::Today,L"Today & overdue",L"today due tasks list اليوم",dayapp::number(counts.today),L"Today"),
-            entry(FeatureFocus,Icon::Focus,L"Focus session",L"pomodoro timer break concentrate تركيز مؤقت",focusTimer.active()?L"Running":L"",L"Focus"),
-            entry(OpenStopwatch,Icon::Stopwatch,L"Stopwatch",L"timer laps time ساعة ايقاف",stopwatch.running()?L"Running":L"",L"Stopwatch"),
-            entry(OpenShelf,Icon::Shelf,L"File shelf",L"files drop drag keep tray documents later ملفات رف",shelf.count()?dayapp::number(shelf.count())+(shelf.count()==1?L" file":L" files"):L"",L"Shelf"),
-            entry(OpenLocalCalendar,Icon::Calendar,L"Calendar",L"hijri gregorian month date clock تقويم هجري ميلادي تاريخ",L"",L"Calendar"),
-            entry(OpenPrayer,Icon::Prayer,L"Prayer times",L"adhan azan city salah kahf friday الكهف الجمعة صلاة الصلاة اذان مواقيت",prayers.summary(),L"Prayer"),
-            entry(OpenPower,Icon::Power,L"Power schedule",L"shut down shutdown restart computer off اغلاق ايقاف الجهاز",powerWindow.scheduled()?L"Scheduled":L"",L"Power"),
-            entry(ComposeTask,Icon::NewTask,L"New task",L"add create details date reminder repeat editor اضافة مهمة جديدة",L"",L"New task"),
-            entry(FeatureAppearance,Icon::Theme,L"Theme",L"appearance mode colors مظهر",looks[settings.appearance],L"Theme"),
-            entry(BackupCommand,Icon::Save,L"Back up tasks",L"backup save copy database نسخة احتياطية",L"",L"Back up"),
-            entry(FeatureSettings,Icon::Settings,L"Settings & data",L"options preferences اعدادات",L"",L"Settings"),
-            entry(About,Icon::Info,L"About & shortcuts",L"help keyboard version مساعدة",L"",L"About"),
-            entry(QuickCapture,Icon::Capture,L"Quick capture",L"add a task fast type اضافة مهمة",L"",L""),
-            entry(ListBase,Icon::List,L"All tasks",L"list everything open workspace window manage كل المهام",dayapp::number(counts.active),L""),
-            entry(ListBase+2,Icon::Upcoming,L"Upcoming tasks",L"later next scheduled list قادمة",dayapp::number(counts.upcoming),L""),
-            entry(ListBase+3,Icon::Star,L"Important tasks",L"starred favorite list مهمة",dayapp::number(counts.important),L""),
-            entry(ListBase+4,Icon::Completed,L"Completed tasks",L"done finished reopen list مكتملة",dayapp::number(counts.completed),L""),
-            entry(FeatureUndo,Icon::Undo,L"Undo last change",L"revert restore تراجع",service.canUndo()?L"":L"Nothing to undo",L""),
-            entry(ImportCommand,Icon::Import,L"Import tasks",L"restore backup tandone load استيراد"),
-            entry(ExportCommand,Icon::Table,L"Export to a spreadsheet",L"csv excel save tasks تصدير"),
-            entry(OpenDataFolder,Icon::Folder,L"Open data folder",L"files backups location مجلد"),
-            entry(AppearanceBase+2,Icon::Dark,L"Dark theme",L"night mode appearance داكن",settings.appearance==2?current:L"",L""),
-            entry(AppearanceBase+1,Icon::Light,L"Light theme",L"day mode appearance فاتح",settings.appearance==1?current:L"",L""),
-            entry(AppearanceBase,Icon::MatchWindows,L"Match Windows theme",L"system automatic mode appearance",settings.appearance==0?current:L"",L""),
-            entry(FeatureShortcut,Icon::Keyboard,L"Quick capture shortcut",L"hotkey global keyboard اختصار",captureShortcuts()[settings.shortcut].name,L""),
-            entry(ToggleAdhan,Icon::Adhan,L"Prayer time reminders",L"adhan azan turn off on disable mute silence deactivate تذكير الصلاة اذان ايقاف",onOff(prayers.adhanOn()),L""),
-            entry(ToggleNotchPrayer,Icon::NotchPrayer,L"Next prayer in the notch",L"show times صلاة",onOff(settings.notchPrayer),L""),
-            entry(ToggleNotchMedia,Icon::NotchMedia,L"What's playing in the notch",L"media video audio music song time now playing فيديو صوت موسيقى",onOff(settings.notchMedia),L""),
-            entry(ToggleNotchFollow,Icon::FollowScreen,L"Notch follows your screen",L"monitor display multiple screens move second شاشة",onOff(settings.notchFollow),L""),
-            entry(ToggleStartup,Icon::Startup,L"Start with Windows",L"startup sign in boot login تشغيل",options.installed?onOff(startup.enabled(currentExecutable())):L"Not for portable copies",L""),
-            entry(ToggleNotch,settings.notch?Icon::NotchHide:Icon::Window,settings.notch?L"Hide the notch":L"Keep the notch visible",L"show notch turn off اخفاء"),
-            entry(ExitWindow,Icon::Exit,L"Exit Perch",L"quit close stop خروج")};
+            entry(ComposeTask,Icon::NewTask,Place::Tasks,L"New task",L"add create details date reminder repeat editor اضافة مهمة جديدة",L"Type or schedule").tile(1,L"New task"),
+            entry(ListBase+1,Icon::Today,Place::Tasks,L"Today & overdue",L"today due tasks list اليوم",dayapp::number(counts.today)+L" due").tile(2,L"Today"),
+            entry(ListBase+2,Icon::Upcoming,Place::Tasks,L"Upcoming tasks",L"later next scheduled list قادمة",dayapp::number(counts.upcoming)+L" planned").tile(3,L"Upcoming"),
+            entry(ListBase+3,Icon::Star,Place::Tasks,L"Important tasks",L"starred favorite list مهمة",dayapp::number(counts.important)+L" starred").tile(4,L"Important"),
+            entry(ListBase+4,Icon::Completed,Place::Tasks,L"Completed tasks",L"done finished reopen list مكتملة",dayapp::number(counts.completed)+L" done").tile(5,L"Completed"),
+            entry(ListBase,Icon::List,Place::Tasks,L"All tasks",L"list everything open workspace window manage كل المهام",dayapp::number(counts.active)+L" open"),
+            entry(QuickCapture,Icon::Capture,Place::Tasks,L"Quick capture",L"add a task fast type اضافة مهمة"),
+            entry(FeatureUndo,Icon::Undo,Place::Tasks,L"Undo last change",L"revert restore تراجع",service.canUndo()?L"":L"Nothing to undo"),
+            entry(FeatureFocus,Icon::Focus,Place::Day,L"Focus session",L"pomodoro timer break concentrate تركيز مؤقت",focusState).tile(1,L"Focus",true,focusing),
+            entry(OpenStopwatch,Icon::Stopwatch,Place::Day,L"Stopwatch",L"timer laps time ساعة ايقاف",timing?minutesSeconds(stopwatch.elapsed()/1000):L"Stopped").tile(3,L"Stopwatch",true,timing),
+            entry(OpenLocalCalendar,Icon::Calendar,Place::Day,L"Calendar",L"hijri gregorian month date clock تقويم هجري ميلادي تاريخ",shortDate()).tile(4,L"Calendar",true),
+            entry(OpenPrayer,Icon::Prayer,Place::Prayer,L"Prayer times",L"adhan azan city salah kahf friday الكهف الجمعة صلاة الصلاة اذان مواقيت",nextPrayer()).tile(1,L"Prayer times",true,true),
+            entry(OpenShelf,Icon::Shelf,Place::Files,L"File shelf",L"files drop drag keep tray documents later ملفات رف",shelf.count()?dayapp::number(shelf.count())+(shelf.count()==1?L" file":L" files"):L"Empty").tile(1,L"Shelf",true),
+            entry(OpenPower,Icon::Power,Place::Pc,L"Power schedule",L"shut down shutdown restart computer off اغلاق ايقاف الجهاز",powerWindow.scheduled()?L"Scheduled":L"Not set").tile(7,L"Power",true,powerWindow.scheduled()),
+            entry(FeatureAppearance,Icon::Theme,Place::Settings,L"Theme",L"appearance mode colors مظهر",looks[settings.appearance]).tile(1,L"Theme"),
+            entry(FeatureSettings,Icon::Settings,Place::Settings,L"Settings & data",L"options preferences اعدادات",L"Every option").tile(2,L"Settings"),
+            entry(BackupCommand,Icon::Save,Place::Settings,L"Back up tasks",L"backup save copy database نسخة احتياطية",L"Save a copy").tile(5,L"Back up"),
+            entry(About,Icon::Info,Place::Settings,L"About & shortcuts",L"help keyboard version مساعدة",L"Version 2.0").tile(6,L"About"),
+            entry(ImportCommand,Icon::Import,Place::Settings,L"Import tasks",L"restore backup tandone load استيراد"),
+            entry(ExportCommand,Icon::Table,Place::Settings,L"Export to a spreadsheet",L"csv excel save tasks تصدير"),
+            entry(OpenDataFolder,Icon::Folder,Place::Settings,L"Open data folder",L"files backups location مجلد"),
+            entry(AppearanceBase+2,Icon::Dark,Place::Settings,L"Dark theme",L"night mode appearance داكن",settings.appearance==2?current:L""),
+            entry(AppearanceBase+1,Icon::Light,Place::Settings,L"Light theme",L"day mode appearance فاتح",settings.appearance==1?current:L""),
+            entry(AppearanceBase,Icon::MatchWindows,Place::Settings,L"Match Windows theme",L"system automatic mode appearance",settings.appearance==0?current:L""),
+            entry(FeatureShortcut,Icon::Keyboard,Place::Settings,L"Quick capture shortcut",L"hotkey global keyboard اختصار",captureShortcuts()[settings.shortcut].name),
+            entry(ToggleAdhan,Icon::Adhan,Place::Settings,L"Prayer time reminders",L"adhan azan turn off on disable mute silence deactivate تذكير الصلاة اذان ايقاف",onOff(prayers.adhanOn())),
+            entry(ToggleNotchPrayer,Icon::NotchPrayer,Place::Settings,L"Next prayer in the notch",L"show times صلاة",onOff(settings.notchPrayer)),
+            entry(ToggleNotchMedia,Icon::NotchMedia,Place::Settings,L"What's playing in the notch",L"media video audio music song time now playing فيديو صوت موسيقى",onOff(settings.notchMedia)),
+            entry(ToggleNotchFollow,Icon::FollowScreen,Place::Settings,L"Notch follows your screen",L"monitor display multiple screens move second شاشة",onOff(settings.notchFollow)),
+            entry(ToggleStartup,Icon::Startup,Place::Settings,L"Start with Windows",L"startup sign in boot login تشغيل",options.installed?onOff(startup.enabled(currentExecutable())):L"Not for portable copies"),
+            entry(ToggleNotch,settings.notch?Icon::NotchHide:Icon::Window,Place::Settings,settings.notch?L"Hide the notch":L"Keep the notch visible",L"show notch turn off اخفاء"),
+            entry(ExitWindow,Icon::Exit,Place::Settings,L"Exit Perch",L"quit close stop خروج")};
         extras.features(list);
         return list;
+    }
+    std::wstring nextPrayer() const { // the tile says Asr 14:42; the closed notch says Next Asr 14:42
+        auto text=prayers.summary();return text.compare(0,5,L"Next ")?text:text.substr(5);
+    }
+    static std::wstring shortDate() { // Wed 23 Dec
+        SYSTEMTIME now{};GetLocalTime(&now);wchar_t text[40]{};
+        GetDateFormatEx(L"en-GB",0,&now,L"ddd d MMM",text,40,nullptr);return text;
     }
     void notchRun(int id,POINT menuAt) override {
         status.clear();running=true;
@@ -384,10 +395,10 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     void openTool(int id) {
         HWND parent=notch.prepare(window);HWND focus=nullptr;
         switch(id) {
-        case OpenStopwatch:focus=stopwatch.show(parent);notch.showTool(stopwatch.handle(),focus,500);break;
-        case OpenPrayer:focus=prayers.show(parent);notch.showTool(prayers.handle(),focus,540);break;
-        case OpenPower:focus=powerWindow.show(parent);notch.showTool(powerWindow.handle(),focus,560);break;
-        case OpenShelf:focus=shelf.show(parent);notch.showTool(shelf.handle(),focus,520);break;
+        case OpenStopwatch:focus=stopwatch.show(parent);notch.showTool(stopwatch.handle(),focus,id);break;
+        case OpenPrayer:focus=prayers.show(parent);notch.showTool(prayers.handle(),focus,id);break;
+        case OpenPower:focus=powerWindow.show(parent);notch.showTool(powerWindow.handle(),focus,id);break;
+        case OpenShelf:focus=shelf.show(parent);notch.showTool(shelf.handle(),focus,id);break;
         case OpenLocalCalendar:showCalendar(false);break;
         }
     }
@@ -401,10 +412,10 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             if(pickingDate){editor.setWhen(value);return;} // notchToolClosed shows the editor again
             notchCompose(NewTask(L"",taskTimeFromLocal(value)));
         },!fromEditor);
-        notch.showTool(localCalendar.handle(),focus,840);
+        notch.showTool(localCalendar.handle(),focus,fromEditor?0:OpenLocalCalendar);
     }
     void showEditor(HWND focus) {
-        notch.showTool(editor.handle(),focus,480);
+        notch.showTool(editor.handle(),focus,0);
     }
     TaskId editing() const {return editor.task();}
     bool notchResume() override {
@@ -469,7 +480,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     void notchOpenExtra(int id) override {guard([&]{extras.open(id);});}
     // Companion features ------------------------------------------------------------------
     HWND extrasParent() override {return notch.prepare(window);}
-    void extrasShow(HWND tool,HWND focus,int width,bool keepOpen) override {notch.showTool(tool,focus,width,keepOpen);}
+    void extrasShow(HWND tool,HWND focus,int feature,bool keepOpen) override {notch.showTool(tool,focus,feature,keepOpen);}
     void extrasNotice(const std::wstring& text,bool error) override {notice(text,error);}
     CardStack& extrasCards() override {return cards;}
     void extrasChanged() override {notch.refresh();}
@@ -532,7 +543,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             if(ctrl&&shift&&message.wParam=='N'){notch.capture(window);return true;}
             if(ctrl&&shift&&message.wParam=='R'){cards.focusFirst();return true;}
             if(ctrl&&!shift&&message.wParam=='N'){notchCompose(NewTask());return true;}
-            if(ctrl&&!shift&&(message.wParam=='K'||message.wParam=='F')){notch.showFeatures(window);return true;}
+            if(ctrl&&!shift&&(message.wParam=='K'||message.wParam=='F')){notch.showSearch(window);return true;}
         }
         // A tool sees its own keys first. Whatever it leaves moves the focus around the whole notch.
         if(editor.translate(message)||prayers.translate(message)||localCalendar.translate(message)||powerWindow.translate(message)||
@@ -654,7 +665,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         auto separator=[&]{AppendMenuW(menu,MF_SEPARATOR,0,nullptr);};
         if(!fromNotch) {
             item(OpenNotch,L"Open Perch");SetMenuDefaultItem(menu,OpenNotch,FALSE);
-            item(QuickCapture,L"Quick capture");item(ShowFeatures,L"All features");separator();
+            item(QuickCapture,L"Quick capture");item(ShowFeatures,L"All tools and settings");separator();
         }
         item(ToggleNotch,L"Keep the notch on screen",settings.notch);
         item(ToggleAdhan,L"Prayer time reminders",prayers.adhanOn());

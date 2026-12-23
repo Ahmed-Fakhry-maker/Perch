@@ -87,11 +87,11 @@ public:
         : Companion(context), live_(context.options.controlSystem), clipboard_(makeClipboardAccess(context.options.controlSystem)) {}
     ~CaptureCompanion() override { stop(); }
     void features(std::vector<NotchFeature>& list) const override {
-        list.push_back(feature(Snip, static_cast<int>(ui::Icon::Camera), L"Screenshot",
-            L"snip snipping screen capture picture print grab region window \u0644\u0642\u0637\u0629 \u0627\u0644\u0634\u0627\u0634\u0629"));
-        list.push_back(feature(SnipText, static_cast<int>(ui::Icon::Scan), L"Copy text from the screen",
-            L"ocr read recognize picture image scan extract screenshot snip \u0646\u0633\u062E \u0627\u0644\u0646\u0635 \u0645\u0646 \u0627\u0644\u0634\u0627\u0634\u0629"));
-        list.push_back(feature(PictureText, static_cast<int>(ui::Icon::ScanPicture), L"Copy text from a copied picture",
+        list.push_back(feature(Snip, ui::Icon::Camera, NotchCategory::Files, L"Screenshot",
+            L"snip snipping screen capture picture print grab region window \u0644\u0642\u0637\u0629 \u0627\u0644\u0634\u0627\u0634\u0629", L"Pick an area").tile(3, L"Screenshot"));
+        list.push_back(feature(SnipText, ui::Icon::Scan, NotchCategory::Files, L"Copy text from the screen",
+            L"ocr read recognize picture image scan extract screenshot snip \u0646\u0633\u062E \u0627\u0644\u0646\u0635 \u0645\u0646 \u0627\u0644\u0634\u0627\u0634\u0629", L"From the screen").tile(4, L"Copy text"));
+        list.push_back(feature(PictureText, ui::Icon::ScanPicture, NotchCategory::Files, L"Copy text from a copied picture",
             L"ocr read recognize image clipboard picture screenshot extract \u0646\u0633\u062E \u0627\u0644\u0646\u0635 \u0645\u0646 \u0635\u0648\u0631\u0629"));
     }
     bool run(int id) override {

@@ -32,15 +32,19 @@ public:
     HWND card(int id, Icon icon, const std::wstring& title, const std::wstring& state = L"", bool arrow = false, bool danger = false);
     HWND action(int id, const std::wstring& text, Look look, bool onCard = false);
     HWND headerButton(int id, Icon icon, const std::wstring& name);
+    HWND row(int id, Icon icon, const std::wstring& title, const std::wstring& state = L""); // one line, 36 high, with its state at the right
     HWND ring(int id, Icon icon, const std::wstring& name, bool onCard = false);
     HWND track(int id, const std::wstring& name); // sends WM_VSCROLL to the parent, as every scroll bar does
 
     // The line under a title. active: in the accent color on a tile, or "pressed in" on a header button.
     void state(HWND part, const std::wstring& text, bool active = false);
     void title(HWND part, const std::wstring& text);
+    void picture(HWND part, Icon icon);
     static bool on(HWND part) { return SendMessageW(part, BM_GETCHECK, 0, 0) == BST_CHECKED; }
     void turn(HWND toggle, bool on);
     void choose(HWND part); // selects a tab or option and clears the others in its row
+    void chooseNone(const std::vector<HWND>& row);
+    int measure(const std::wstring& text, bool strong = false) { makeFonts(); return textWidth(text, strong ? smallStrong_ : small_); } // of small text, in DIPs
     void progress(HWND ring, double share);
     // Hides the track when everything fits on one page.
     void scroll(HWND track, int total, int page, int position);
@@ -52,7 +56,7 @@ public:
     bool draw(const DRAWITEMSTRUCT& item);
 
 private:
-    enum class Kind { Tab, Category, Option, Tile, Toggle, Card, Action, Header, Ring, Track };
+    enum class Kind { Tab, Category, Option, Tile, Toggle, Card, Row, Action, Header, Ring, Track };
     struct Part {
         Kind kind; Icon icon; std::wstring title, state;
         bool active, arrow, danger, onCard; Look look;

@@ -11,7 +11,7 @@ class PrayerWindow;
 struct ExtrasHost {
     virtual ~ExtrasHost() = default;
     virtual HWND extrasParent() = 0;                                   // gets the notch ready for a tool
-    virtual void extrasShow(HWND tool, HWND focus, int width, bool keepOpen) = 0;
+    virtual void extrasShow(HWND tool, HWND focus, int feature, bool keepOpen) = 0;
     virtual void extrasNotice(const std::wstring& text, bool error) = 0; // in the notch while open, otherwise on a card
     virtual CardStack& extrasCards() = 0;
     virtual void extrasChanged() = 0;                                  // the notch has something new to show

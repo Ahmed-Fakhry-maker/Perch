@@ -36,11 +36,11 @@ public:
         s.bird = static_cast<int>(mood);
     }
     void features(std::vector<NotchFeature>& list) const override {
-        list.push_back(feature(OpenBird, static_cast<int>(ui::Icon::Bird), L"Perch bird", L"mascot companion pet logo character sparrow \u0639\u0635\u0641\u0648\u0631 \u0637\u0627\u0626\u0631", onOff(options_.on)));
-        list.push_back(feature(ToggleBird, static_cast<int>(ui::Icon::NotchBird), L"Bird on the notch", L"mascot companion pet show hide \u0639\u0635\u0641\u0648\u0631", onOff(options_.on)));
+        list.push_back(feature(OpenBird, ui::Icon::Bird, NotchCategory::Settings, L"Perch bird", L"mascot companion pet logo character sparrow \u0639\u0635\u0641\u0648\u0631 \u0637\u0627\u0626\u0631", onOff(options_.on)));
+        list.push_back(feature(ToggleBird, ui::Icon::NotchBird, NotchCategory::Settings, L"Bird on the notch", L"mascot companion pet show hide \u0639\u0635\u0641\u0648\u0631", onOff(options_.on)));
     }
     bool run(int id) override {
-        if (id == OpenBird) { context_.show(window_, 560); return true; }
+        if (id == OpenBird) { context_.show(window_, OpenBird); return true; }
         if (id != ToggleBird) return false;
         options_.on = !options_.on;
         save();
