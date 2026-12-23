@@ -305,6 +305,17 @@ bool PrayerWindow::turnAdhan(bool on) {
     if(!on)stopAdhan();
     return true;
 }
+std::vector<std::wstring> PrayerWindow::reminderLeads(){return {L"At prayer time",L"5 min before",L"10 min before",L"15 min before",L"30 min before"};}
+int PrayerWindow::reminderLead() const {
+    for(int i=1;i<static_cast<int>(sizeof(reminderMinutes)/sizeof(reminderMinutes[0]));++i)if(reminderMinutes[i]==impl_->choice.lastReminder)return i-1;
+    return 0;
+}
+void PrayerWindow::chooseReminderLead(int place){if(place>=0&&place<5&&adhanOn())impl_->setReminder(reminderMinutes[place+1]);}
+bool PrayerWindow::kahfOn() const {return impl_->choice.city.id&&impl_->choice.kahf;}
+bool PrayerWindow::turnKahf(bool on) {
+    if(!impl_->choice.city.id)return false;
+    auto next=impl_->choice;next.kahf=on;impl_->change_(next);return true;
+}
 int PrayerWindow::kahfDue(){return impl_->kahfDue();}
 void PrayerWindow::answerKahf(int day){impl_->answerKahf(day);}
 void PrayerWindow::acknowledge(const PrayerAlert& alert){impl_->acknowledge(alert);}

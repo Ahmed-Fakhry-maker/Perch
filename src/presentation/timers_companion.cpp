@@ -6,7 +6,7 @@
 
 namespace dayapp {
 namespace {
-enum Feature { OpenTimers = 800, OpenWater, ToggleAwake, ShowWeek };
+enum Feature { OpenTimers = 800, OpenWater, ToggleAwake, ShowWeek, ToggleWater = static_cast<int>(ExtraSetting::Water) };
 constexpr std::uint64_t flashLength = 8000;
 int localMinutes() { SYSTEMTIME t{}; GetLocalTime(&t); return t.wHour * 60 + t.wMinute; }
 int localDay() { SYSTEMTIME t{}; GetLocalTime(&t); return civil::gregorianDay({t.wYear, t.wMonth, t.wDay}); }
@@ -54,6 +54,7 @@ public:
             next ? next->name + L" " + countdownText(next->remaining(now)) : L"None running").tile(2, L"Timers", true, next != nullptr));
         list.push_back(feature(OpenWater, ui::Icon::Water, NotchCategory::Day, L"Water reminders",
             L"drink hydrate hydration glass glasses health \u0645\u0627\u0621 \u0634\u0631\u0628 \u062A\u0630\u0643\u064A\u0631", state_.water.on ? number(state_.water.count(localDay())) + L" of " + number(state_.water.goal) : L"Off").tile(6, L"Water", true));
+        list.push_back(feature(ToggleWater, ui::Icon::Water, NotchCategory::Settings, L"Drink water reminders", L"hydrate glass cards \u0645\u0627\u0621", onOff(state_.water.on)));
         list.push_back(feature(ToggleAwake, ui::Icon::Awake, NotchCategory::Pc, L"Keep awake",
             L"caffeine coffee insomnia stay awake no sleep prevent sleep screen on presentation \u0645\u0646\u0639 \u0627\u0644\u0646\u0648\u0645 \u0627\u0644\u0634\u0627\u0634\u0629",
             onOff(state_.awake.on())).tile(6, L"Awake", true, state_.awake.on()));
@@ -74,6 +75,10 @@ public:
         switch (id) {
         case ShowWeek: showWeek(); return true;
         case OpenTimers: context_.show(window_, OpenTimers); return true;
+        case ToggleWater:
+            state_.water.on = !state_.water.on; if (state_.water.on) state_.water.start(utcNowMs() / 1000);
+            changed(); water_.update();
+            context_.host.extrasNotice(state_.water.on ? L"Perch reminds you to drink water." : L"No more reminders to drink water.", false); return true;
         case OpenWater: context_.show(water_, OpenWater); return true;
         case ToggleAwake: context_.show(awake_, ToggleAwake); return true;
         }
@@ -141,8 +146,12 @@ public:
         return id == OpenTimers ? run(id) : false;
     }
     bool translate(MSG& message) override { return window_.translate(message) || water_.translate(message) || awake_.translate(message); }
-    std::wstring running() const override {
-        return state_.awake.on() ? L"The computer will be allowed to sleep again.\n" : L"";
+    std::vector<std::wstring> running() const override {
+        std::vector<std::wstring> all; int timers = 0;
+        for (const auto& t : state_.timers.all()) if (!t.paused) ++timers;
+        if (timers) all.push_back(timers == 1 ? L"a timer" : number(timers) + L" timers");
+        if (state_.awake.on()) all.push_back(L"Keep awake");
+        return all;
     }
     void stop() override { state_.awake.stop(); try { save(); } catch (...) {} }
 };

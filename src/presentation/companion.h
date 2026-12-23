@@ -50,7 +50,7 @@ public:
     virtual void snapshot(NotchSnapshot& snapshot) { (void)snapshot; }
     virtual bool translate(MSG& message) { (void)message; return false; }
     virtual bool message(UINT message, WPARAM w, LPARAM l, LRESULT& result) { (void)message; (void)w; (void)l; (void)result; return false; }
-    virtual std::wstring running() const { return {}; }
+    virtual std::vector<std::wstring> running() const { return {}; }
     virtual void stop() {}
 protected:
     CompanionContext& context_;

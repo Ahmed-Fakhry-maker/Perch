@@ -462,6 +462,7 @@ void birdTools(Notch& n, const std::wstring& directory) {
     checkFit(bird, "bird");
     pump(n.app, 100); // so the picture shows the box ticked
     snapshot(n.notch, L"bird");
+    PostMessageW(bird, WM_KEYDOWN, VK_NEXT, 0); pump(n.app, 50); checkFit(bird, "bird, moods"); snapshot(n.notch, L"bird-moods");
     n.close();
     expect(before > 0 && steadyWidth(n) == before, "with nothing else going on, the bird takes the place of Perch's mark");
     snapshot(n.notch, L"closed-bird");
@@ -495,7 +496,7 @@ void dockTools(Notch& n, const std::wstring& directory) {
     snapshot(dock, L"dock");
     checkFit(settings, "dock");
     press(settings, 1812);
-    expect(extra(directory, L"DockTaskbar") == L"1" && extra(directory, L"TaskbarRestore") == L"3" && hasText(settings, L"The taskbar is hidden."), "the taskbar hides, and what to put back is kept");
+    expect(extra(directory, L"DockTaskbar") == L"1" && extra(directory, L"TaskbarRestore") == L"3" && windowText(n.notch).find(L"The taskbar is hidden.") == 0, "the taskbar hides, and what to put back is kept");
     pump(n.app, 100); // so the picture shows the box ticked
     snapshot(n.notch, L"dock-settings");
     n.open(L"Hide the taskbar", nullptr);

@@ -6,7 +6,8 @@
 
 namespace dayapp {
 namespace {
-enum Feature { OpenSystem = 900, ShowBattery, ToggleUseInNotch };
+enum Feature { OpenSystem = 900, ShowBattery, ToggleUseInNotch, ToggleWarnings };
+static_assert(ToggleWarnings == static_cast<int>(ExtraSetting::BatteryWarnings), "the settings screens use these numbers");
 constexpr std::uint64_t peekLength = 4000, batteryEvery = 5000;
 std::wstring percent(double value) { return number(static_cast<int>(value + .5)) + L"%"; }
 class SystemCompanion : public Companion {
@@ -57,6 +58,8 @@ public:
             L"power charge charging charger percent plugged unplugged laptop saver low \u0627\u0644\u0628\u0637\u0627\u0631\u064A\u0629 \u0634\u062D\u0646 \u0627\u0644\u0634\u0627\u062D\u0646", batteryState()));
         list.push_back(feature(ToggleUseInNotch, ui::Icon::NotchSystem, NotchCategory::Settings, L"System use in the notch",
             L"cpu processor memory ram show closed usage", onOff(options_.inNotch)));
+        list.push_back(feature(ToggleWarnings, ui::Icon::Battery, NotchCategory::Settings, L"Low battery warnings",
+            L"power charge charger cards \u0627\u0644\u0628\u0637\u0627\u0631\u064A\u0629", last_.battery.present ? onOff(options_.batteryWarnings) : L"No battery"));
     }
     void read(std::uint64_t now) {
         last_ = reader_.read(now); readAt_ = now; batteryAt_ = now;
@@ -68,6 +71,11 @@ public:
         case ShowBattery:
             read(GetTickCount64()); window_.update(last_);
             context_.show(window_, OpenSystem);
+            return true;
+        case ToggleWarnings:
+            if (!last_.battery.present) { context_.host.extrasNotice(L"This computer has no battery.", false); return true; }
+            options_.batteryWarnings = !options_.batteryWarnings; save();
+            context_.host.extrasNotice(options_.batteryWarnings ? L"A card warns you at 20% and at 10%." : L"No more warnings about the battery.", false);
             return true;
         case ToggleUseInNotch:
             options_.inNotch = !options_.inNotch; save();

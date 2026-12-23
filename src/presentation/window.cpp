@@ -5,6 +5,7 @@
 #include "prayer_window.h"
 #include "power_window.h"
 #include "shelf_window.h"
+#include "settings_window.h"
 #include "task_editor.h"
 #include "theme.h"
 #include "logo.h"
@@ -30,7 +31,10 @@ using namespace ui;
 enum Feature { About = 104, OpenStopwatch = 303, OpenPower = 305, OpenLocalCalendar, OpenPrayer, ComposeTask, OpenShelf,
                ToggleNotch = 501, ToggleNotchPrayer, ToggleStartup, BackupCommand, ImportCommand, ExportCommand, OpenDataFolder, QuickCapture,
                OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ShowFeatures, ToggleAdhan, ToggleNotchMedia, ToggleNotchFollow,
-               ShortcutBase = 520, AppearanceBase = 540, ListBase = 560 };
+               AppearanceBase = 540, ListBase = 560, OpenNotchSettings = 580, OpenReminderSettings, OpenDataSettings, ReminderLead, ToggleKahf };
+constexpr UINT hideNotchCommand = 6503; // posted, because hiding destroys the card that was clicked
+int extra(ExtraSetting setting) { return static_cast<int>(setting); }
+bool isOn(const NotchFeature& feature) { return feature.state == L"On" || feature.state == L"Shown in Ramadan"; }
 const int captureHotkey = 1;
 const Filter taskListFilters[] = {Filter::All, Filter::Today, Filter::Upcoming, Filter::Important, Filter::Completed};
 constexpr int taskListCount = 5;
@@ -83,11 +87,44 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     std::wstring status;
     bool failed = false;
     Extras extras;
+    SettingsWindow general,notchSettings,reminderSettings,dataSettings;
+    AboutWindow about;
+    ExitQuestion exitQuestion{[this]{PostMessageW(window,WM_COMMAND,exitPerchCommand,0);}};
+    int backedUp=0; // the day of a copy saved by hand since Perch started
     Impl(SqliteRepository& tasks, std::wstring directory, AppOptions appOptions)
         : repository(tasks), service(tasks), options(appOptions),
           googleClock(appOptions.synchronizeClock), localCalendar(googleClock), prayers(googleClock,directory), settings(directory),
           dataDirectory(std::move(directory)),
-          extras(*this,dataDirectory,prayers,ExtrasOptions{appOptions.controlSystem,appOptions.network}) { appearance()=settings.appearance; themeMenusNow(); shelf.load(dataDirectory); }
+          extras(*this,dataDirectory,prayers,ExtrasOptions{appOptions.controlSystem,appOptions.network}),
+          general(L"Perch.GeneralSettings",L"General",3,{
+              {SettingItem::Option,AppearanceBase+2,Icon::Dark,L"Dark"},{SettingItem::Option,AppearanceBase+1,Icon::Light,L"Light"},{SettingItem::Option,AppearanceBase,Icon::MatchWindows,L"Match Windows"},
+              {SettingItem::Toggle,ToggleStartup,Icon::Startup,L"Start with Windows",appOptions.installed?L"":L"Not for portable copies"},
+              {SettingItem::Choice,FeatureShortcut,Icon::Keyboard,L"Quick capture shortcut",L"Captures a task from any app",shortcutNames()},
+              {SettingItem::Danger,ExitWindow,Icon::Exit,L"Exit Perch"}},[this]{return settingStates();},[this](int id,int choice){changeSetting(general,id,choice);}),
+          notchSettings(L"Perch.NotchSettings",L"Notch",5,{
+              {SettingItem::Toggle,ToggleNotch,Icon::Window,L"Stay on screen",L"When off, the Perch icon near the clock opens the notch"},
+              {SettingItem::Toggle,ToggleNotchFollow,Icon::FollowScreen,L"Follow screen",L"Moves the notch to the screen you are using"},
+              {SettingItem::Toggle,ToggleNotchMedia,Icon::NotchMedia,L"Now playing",L"The music or video that plays, with its controls"},
+              {SettingItem::Toggle,extra(ExtraSetting::LyricsInNotch),Icon::NotchLyrics,L"Lyrics",L"The line being sung"},
+              {SettingItem::Toggle,ToggleNotchPrayer,Icon::NotchPrayer,L"Next prayer",L"The next prayer and the time left"},
+              {SettingItem::Toggle,extra(ExtraSetting::Ramadan),Icon::Ramadan,L"Ramadan",L"Suhoor and iftar times during Ramadan"},
+              {SettingItem::Toggle,extra(ExtraSetting::WeatherInNotch),Icon::NotchWeather,L"Weather",L"The temperature, when nothing else is going on"},
+              {SettingItem::Toggle,extra(ExtraSetting::SystemInNotch),Icon::NotchSystem,L"System use",L"Processor and memory, when nothing else is going on"},
+              {SettingItem::Toggle,extra(ExtraSetting::Bird),Icon::NotchBird,L"Perch bird",L"A small companion that reacts to what the notch shows"},
+              {SettingItem::Toggle,extra(ExtraSetting::PrivacyDot),Icon::MuteMic,L"Mic dot",L"A dot while an app uses the microphone or camera"},
+              {SettingItem::Card,extra(ExtraSetting::BirdOptions),Icon::Bird,L"Bird options"}},[this]{return settingStates();},[this](int id,int choice){changeSetting(notchSettings,id,choice);}),
+          reminderSettings(L"Perch.ReminderSettings",L"Reminders",3,{
+              {SettingItem::Toggle,ToggleAdhan,Icon::Adhan,L"Prayer time reminders",L"A card and the Adhan at each prayer"},
+              {SettingItem::Choice,ReminderLead,Icon::Clock,L"When to remind",L"",PrayerWindow::reminderLeads()},
+              {SettingItem::Toggle,ToggleKahf,Icon::Alarm,L"Al-Kahf on Fridays",L"Reminds you to read Surat Al-Kahf every Friday at 09:00"},
+              {SettingItem::Toggle,extra(ExtraSetting::Water),Icon::Water,L"Drink water",L"The Water tool sets how often"},
+              {SettingItem::Toggle,extra(ExtraSetting::Downloads),Icon::Download,L"Finished downloads",L"A card with ways to open the file, find it or keep it on the shelf"},
+              {SettingItem::Toggle,extra(ExtraSetting::BatteryWarnings),Icon::Battery,L"Low battery",L"At 20% and at 10%"}},[this]{return settingStates();},[this](int id,int choice){changeSetting(reminderSettings,id,choice);}),
+          dataSettings(L"Perch.DataSettings",L"Your data",2,{
+              {SettingItem::Card,BackupCommand,Icon::Save,L"Back up tasks",L"Saves a copy where you choose. Perch also keeps a daily copy by itself."},
+              {SettingItem::Card,OpenDataFolder,Icon::Folder,L"Open data folder"},{SettingItem::Card,ImportCommand,Icon::Import,L"Import tasks",L"From a Perch or Tandone file. Nothing here is replaced."},
+              {SettingItem::Card,ExportCommand,Icon::Table,L"Export to a spreadsheet"}},[this]{return settingStates();},[this](int id,int choice){changeSetting(dataSettings,id,choice);}),
+          about(dataDirectory) { appearance()=settings.appearance; themeMenusNow(); shelf.load(dataDirectory); }
     static void themeMenusNow() {Palette palette;palette.update();themeMenus(palette);}
     // Reads what the closed notch needs, then lets the open view follow.
     void refresh() {
@@ -293,7 +330,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             NotchFeature f;f.id=id;f.icon=static_cast<int>(icon);f.category=place;f.name=name;f.words=words;f.state=std::move(state);return f;
         };
         auto onOff=[](bool on){return std::wstring(on?L"On":L"Off");};
-        static const wchar_t* looks[]={L"Same as Windows",L"Light",L"Dark"};
+        static const wchar_t* looks[]={L"Matches Windows",L"Light theme",L"Dark theme"};
         const std::wstring current=L"Current";
         auto now=GetTickCount64();
         bool focusing=focusTimer.active(),timing=stopwatch.running();
@@ -313,10 +350,13 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             entry(OpenPrayer,Icon::Prayer,Place::Prayer,L"Prayer times",L"adhan azan city salah kahf friday الكهف الجمعة صلاة الصلاة اذان مواقيت",nextPrayer()).tile(1,L"Prayer times",true,true),
             entry(OpenShelf,Icon::Shelf,Place::Files,L"File shelf",L"files drop drag keep tray documents later ملفات رف",shelf.count()?dayapp::number(shelf.count())+(shelf.count()==1?L" file":L" files"):L"Empty").tile(1,L"Shelf",true),
             entry(OpenPower,Icon::Power,Place::Pc,L"Power schedule",L"shut down shutdown restart computer off اغلاق ايقاف الجهاز",powerWindow.scheduled()?L"Scheduled":L"Not set").tile(7,L"Power",true,powerWindow.scheduled()),
-            entry(FeatureAppearance,Icon::Theme,Place::Settings,L"Theme",L"appearance mode colors مظهر",looks[settings.appearance]).tile(1,L"Theme"),
-            entry(FeatureSettings,Icon::Settings,Place::Settings,L"Settings & data",L"options preferences اعدادات",L"Every option").tile(2,L"Settings"),
-            entry(BackupCommand,Icon::Save,Place::Settings,L"Back up tasks",L"backup save copy database نسخة احتياطية",L"Save a copy").tile(5,L"Back up"),
-            entry(About,Icon::Info,Place::Settings,L"About & shortcuts",L"help keyboard version مساعدة",L"Version 2.0").tile(6,L"About"),
+            entry(FeatureAppearance,Icon::Theme,Place::Settings,L"Theme",L"appearance mode colors مظهر",looks[settings.appearance]),
+            entry(FeatureSettings,Icon::Theme,Place::Settings,L"General settings",L"options preferences theme startup shortcut اعدادات",looks[settings.appearance]).tile(1,L"General",true),
+            entry(OpenNotchSettings,Icon::NotchHide,Place::Settings,L"Notch settings",L"options preferences what the closed notch shows اعدادات").tile(2,L"Notch",true),
+            entry(OpenReminderSettings,Icon::Alarm,Place::Settings,L"Reminder settings",L"options preferences notifications cards alerts اعدادات تذكير").tile(3,L"Reminders",true),
+            entry(OpenDataSettings,Icon::Save,Place::Settings,L"Your data",L"backup import export folder copy settings بيانات",savedText()).tile(5,L"Your data",true),
+            entry(BackupCommand,Icon::Save,Place::Settings,L"Back up tasks",L"backup save copy database نسخة احتياطية",L"Save a copy"),
+            entry(About,Icon::Info,Place::Settings,L"About & shortcuts",L"help keyboard version مساعدة",L"Version 2.0").tile(6,L"About",true),
             entry(ImportCommand,Icon::Import,Place::Settings,L"Import tasks",L"restore backup tandone load استيراد"),
             entry(ExportCommand,Icon::Table,Place::Settings,L"Export to a spreadsheet",L"csv excel save tasks تصدير"),
             entry(OpenDataFolder,Icon::Folder,Place::Settings,L"Open data folder",L"files backups location مجلد"),
@@ -325,6 +365,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             entry(AppearanceBase,Icon::MatchWindows,Place::Settings,L"Match Windows theme",L"system automatic mode appearance",settings.appearance==0?current:L""),
             entry(FeatureShortcut,Icon::Keyboard,Place::Settings,L"Quick capture shortcut",L"hotkey global keyboard اختصار",captureShortcuts()[settings.shortcut].name),
             entry(ToggleAdhan,Icon::Adhan,Place::Settings,L"Prayer time reminders",L"adhan azan turn off on disable mute silence deactivate تذكير الصلاة اذان ايقاف",onOff(prayers.adhanOn())),
+            entry(ToggleKahf,Icon::Alarm,Place::Settings,L"Surat Al-Kahf on Fridays",L"friday reminder kahf الكهف الجمعة",onOff(prayers.kahfOn())),
             entry(ToggleNotchPrayer,Icon::NotchPrayer,Place::Settings,L"Next prayer in the notch",L"show times صلاة",onOff(settings.notchPrayer)),
             entry(ToggleNotchMedia,Icon::NotchMedia,Place::Settings,L"What's playing in the notch",L"media video audio music song time now playing فيديو صوت موسيقى",onOff(settings.notchMedia)),
             entry(ToggleNotchFollow,Icon::FollowScreen,Place::Settings,L"Notch follows your screen",L"monitor display multiple screens move second شاشة",onOff(settings.notchFollow)),
@@ -332,7 +373,63 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             entry(ToggleNotch,settings.notch?Icon::NotchHide:Icon::Window,Place::Settings,settings.notch?L"Hide the notch":L"Keep the notch visible",L"show notch turn off اخفاء"),
             entry(ExitWindow,Icon::Exit,Place::Settings,L"Exit Perch",L"quit close stop خروج")};
         extras.features(list);
+        for(auto& f:list) { // how many of the settings on these screens are on
+            if(f.id==OpenNotchSettings)f.state=dayapp::number((settings.notch?1:0)+countOn(list,{ToggleNotchFollow,ToggleNotchMedia,ToggleNotchPrayer,extra(ExtraSetting::LyricsInNotch),extra(ExtraSetting::Ramadan),
+                extra(ExtraSetting::WeatherInNotch),extra(ExtraSetting::SystemInNotch),extra(ExtraSetting::Bird),extra(ExtraSetting::PrivacyDot)}))+L" on";
+            else if(f.id==OpenReminderSettings)f.state=dayapp::number(countOn(list,{ToggleAdhan,ToggleKahf,extra(ExtraSetting::Water),extra(ExtraSetting::Downloads),extra(ExtraSetting::BatteryWarnings)}))+L" on";
+        }
         return list;
+    }
+    static int countOn(const std::vector<NotchFeature>& list,const std::vector<int>& ids) {
+        return static_cast<int>(std::count_if(list.begin(),list.end(),[&](const NotchFeature& f){return isOn(f)&&std::find(ids.begin(),ids.end(),f.id)!=ids.end();}));
+    }
+    // Settings screens ---------------------------------------------------------------------
+    static std::vector<std::wstring> shortcutNames() {
+        std::vector<std::wstring> names;for(int i=0;i<captureShortcutCount;++i)names.push_back(captureShortcuts()[i].name);return names;
+    }
+    // The copies Perch keeps by itself: how many, and the day of the last one.
+    std::pair<int,int> dailyCopies() const {
+        int count=0,last=0;WIN32_FIND_DATAW found{};HANDLE search=FindFirstFileW((dataDirectory+L"\\backups\\tasks-????-??-??.db").c_str(),&found);
+        if(search==INVALID_HANDLE_VALUE)return {0,0};
+        do {
+            int y=0,m=0,d=0;if(swscanf_s(found.cFileName,L"tasks-%d-%d-%d.db",&y,&m,&d)!=3||m<1||m>12||d<1||d>31)continue;
+            ++count;last=std::max(last,civil::gregorianDay({y,m,d}));
+        } while(FindNextFileW(search,&found));
+        FindClose(search);return {count,last};
+    }
+    std::wstring savedText() const {
+        int last=std::max(backedUp,dailyCopies().second),today=civil::gregorianDay(civilDate(localTaskTime(currentTime())));
+        if(!last)return L"Not saved yet";
+        if(last>=today)return L"Saved today";
+        if(last==today-1)return L"Saved yesterday";
+        auto date=civil::gregorianDate(last);return L"Saved "+dayapp::number(date.day)+L" "+std::wstring(civil::monthName(date.month)).substr(0,3);
+    }
+    SettingsWindow::States settingStates() {
+        SettingsWindow::States all;
+        for(auto& f:notchFeatures()){auto& s=all[f.id];s.on=isOn(f);s.enabled=f.state!=L"No battery";}
+        for(int i=0;i<3;++i)all[AppearanceBase+i].on=settings.appearance==i;
+        all[ToggleNotch].on=settings.notch;all[ToggleStartup].enabled=options.installed;
+        all[FeatureShortcut].choice=settings.shortcut;
+        all[ReminderLead].choice=prayers.reminderLead();all[ReminderLead].enabled=prayers.adhanOn();
+        all[ExitWindow].line=L"Asks first if a timer runs";all[extra(ExtraSetting::BirdOptions)].line=L"Its moods";
+        int copies=dailyCopies().first;
+        all[BackupCommand].line=savedText();all[OpenDataFolder].line=copies?dayapp::number(copies)+(copies==1?L" daily copy":L" daily copies"):L"Tasks and settings";
+        all[ImportCommand].line=L"From a backup";all[ExportCommand].line=L"CSV";
+        return all;
+    }
+    // The card itself shows that a setting changed, so only problems and results are said in words.
+    void changeSetting(SettingsWindow& screen,int id,int choice) {
+        if(id==ToggleNotch&&settings.notch){PostMessageW(window,WM_COMMAND,hideNotchCommand,0);return;}
+        status.clear();running=true;bool wrong=false;
+        try {
+            if(id==FeatureShortcut)chooseShortcut(choice);
+            else if(id==ReminderLead)prayers.chooseReminderLead(choice);
+            else if(!extras.run(id,POINT{}))settingsCommand(id);
+        } catch(const std::exception& error) {report(error);wrong=true;}
+        running=false;
+        bool tells=id==FeatureShortcut||id==BackupCommand||id==ImportCommand||id==ExportCommand;
+        if(!wrong&&!tells&&notch.showing(screen.handle()))status.clear();
+        answer();
     }
     std::wstring nextPrayer() const { // the tile says Asr 14:42; the closed notch says Next Asr 14:42
         auto text=prayers.summary();return text.compare(0,5,L"Next ")?text:text.substr(5);
@@ -346,29 +443,18 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         try {
             if(id>=ListBase&&id<ListBase+taskListCount)notch.showList(taskListFilters[id-ListBase],window);
             else switch(id) {
-            case FeatureAppearance:
-                settingsCommand(chooseFrom({L"Same as Windows",L"Light",L"Dark"},AppearanceBase,settings.appearance,menuAt));break;
-            case FeatureShortcut: {
-                std::vector<std::wstring> names;
-                for(int i=0;i<captureShortcutCount;++i)names.push_back(captureShortcuts()[i].name);
-                settingsCommand(chooseFrom(names,ShortcutBase,settings.shortcut,menuAt));break;}
-            case FeatureSettings:settingsMenu(menuAt,notch.handle());break;
+            case FeatureShortcut:openTool(FeatureSettings);general.focus(FeatureShortcut);break;
+            case FeatureAppearance:openTool(FeatureSettings);break;
             case FeatureUndo:if(service.canUndo()){notchUndo();notice(L"Last change undone.");}break;
             case ToggleStartup:if(options.installed)settingsCommand(id);break;
             case ComposeTask:notchCompose(NewTask());break;
-            case About:aboutDialog();break;
+            case FeatureSettings:case OpenNotchSettings:case OpenReminderSettings:case OpenDataSettings:case About:
             case FeatureFocus:case OpenStopwatch:case OpenPower:case OpenLocalCalendar:case OpenPrayer:case OpenShelf:openTool(id);break;
             default:if(!extras.run(id,menuAt))settingsCommand(id);
             }
         } catch(const std::exception& error) {report(error);}
         running=false;
         if(IsWindow(window))answer();
-    }
-    int chooseFrom(const std::vector<std::wstring>& names,int base,int current,POINT at) {
-        HMENU menu=CreatePopupMenu();if(!menu)return 0;
-        for(int i=0;i<static_cast<int>(names.size());++i)AppendMenuW(menu,MF_STRING|(current==i?MF_CHECKED:0),base+i,names[i].c_str());
-        int choice=TrackPopupMenu(menu,TPM_RETURNCMD,at.x,at.y,0,notch.handle(),nullptr);DestroyMenu(menu);
-        return choice;
     }
     void afterChange() {endFocusIfGone();refresh();}
     void notchDelete(TaskId id) override {service.remove(id);if(editor.handle()&&editing()==id)editor.clear();afterChange();}
@@ -403,6 +489,11 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         case OpenPower:focus=powerWindow.show(parent);notch.showTool(powerWindow.handle(),focus,id);break;
         case OpenShelf:focus=shelf.show(parent);notch.showTool(shelf.handle(),focus,id);break;
         case OpenLocalCalendar:showCalendar(false);break;
+        case FeatureSettings:focus=general.show(parent);notch.showTool(general.handle(),focus,id);break;
+        case OpenNotchSettings:focus=notchSettings.show(parent);notch.showTool(notchSettings.handle(),focus,id);break;
+        case OpenReminderSettings:focus=reminderSettings.show(parent);notch.showTool(reminderSettings.handle(),focus,id);break;
+        case OpenDataSettings:focus=dataSettings.show(parent);notch.showTool(dataSettings.handle(),focus,id);break;
+        case About:focus=about.show(parent);notch.showTool(about.handle(),focus,id);break;
         }
     }
     void openFocus(TaskId task,const std::wstring& title) {
@@ -529,18 +620,6 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         if(!on&&!tray.active()&&!tray.add(window))throw std::runtime_error("The tray icon is not available, so the notch must stay visible.");
         settings.notch=on;notch.enable(on,window);settings.save();
     }
-    void aboutDialog() {
-        std::wstring text=L"Perch 2.0\nA quiet place for what's next.\n\n"
-            L"Everything happens in the notch at the top of your screen. Click it for your tasks, or the four dots for every feature.\n\n"
-            L"While the notch is closed\nCtrl, with the pointer on it  See through it and click what's underneath\n\n"
-            L"Anywhere in the notch\nCtrl+K  Find any feature, setting or task\nCtrl+N  New task with every detail\nCtrl+Shift+N  Quick capture\nCtrl+Shift+T  Stopwatch\nCtrl+Shift+R  First reminder card\nEscape  Back, then close\n\n"
-            L"In a task list\nUp / Down  Move between tasks\nEnter or F2  Open the task\nSpace  Complete, reopen or mark the chosen button\nCtrl+S  Mark or unmark important\nDelete  Delete the task\nCtrl+Z  Undo the last change\nPage Up / Page Down  More tasks\n\n"
-            L"While typing a task\nEnter  Add it\nCtrl+Enter  Open it with every detail\n\n"
-            L"Quick capture understands phrases such as \"Meeting tomorrow at 3pm #important\" in English and Arabic. Nothing is saved until you accept it.\n\n"
-            L"Reminders, focus, the stopwatch and power schedules continue while the notch is closed. Choose Exit Perch to stop them.\n\n"
-            L"Your tasks are saved offline in:\n"+dataDirectory+L"\n\nNo account is needed. No tracking.";
-        ui::showMessage(dialogOwner(),L"About Perch",L"About & shortcuts",text);
-    }
     // Dialogs open over the notch. Without one they appear in the middle of the screen.
     HWND dialogOwner() const {HWND owner=notch.handle();return owner&&IsWindowVisible(owner)?owner:nullptr;}
     bool translate(MSG& message) {
@@ -555,7 +634,8 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         }
         // A tool sees its own keys first. Whatever it leaves moves the focus around the whole notch.
         if(editor.translate(message)||prayers.translate(message)||localCalendar.translate(message)||powerWindow.translate(message)||
-           stopwatch.translate(message)||focusWindow.translate(message)||shelf.translate(message)||extras.translate(message))return true;
+           stopwatch.translate(message)||focusWindow.translate(message)||general.translate(message)||notchSettings.translate(message)||reminderSettings.translate(message)||
+           dataSettings.translate(message)||about.translate(message)||exitQuestion.translate(message)||shelf.translate(message)||extras.translate(message))return true;
         return notch.translate(message);
     }
     // Tray, settings and data --------------------------------------------------------------
@@ -563,7 +643,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         refresh();prayers.restore();extras.start();
         bool reachable=tray.add(window);
         if(settings.shortcut&&!registerShortcut(settings.shortcut))
-            notice(std::wstring(captureShortcuts()[settings.shortcut].name)+L" is used by another app. Choose another in Settings & data.",true);
+            notice(std::wstring(captureShortcuts()[settings.shortcut].name)+L" is used by another app. Choose another in Settings.",true);
         if(!reachable)settings.notch=true; // never run unreachable
         if(settings.notch)notch.enable(true,window);
         if(options.installed&&!settings.importOffered)offerImport();
@@ -645,7 +725,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     void backupData() {
         std::wstring path=L"Perch backup "+localDate()+L".db";
         if(!chooseFile(true,L"Back up tasks",L"Task database (*.db)\0*.db\0",L"db",path))return;
-        repository.backup(path);notice(L"Backup saved to "+path);
+        repository.backup(path);backedUp=civil::gregorianDay(civilDate(localTaskTime(currentTime())));notice(L"Backup saved to "+path);
     }
     void importData() {
         std::wstring path;
@@ -662,49 +742,30 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         if(std::fclose(file)||!written)throw std::runtime_error("Could not finish writing the export. Check free space and try again.");
         notice(L"Tasks exported to "+path);
     }
-    // One menu for the notch and the tray icon, so neither can fall behind.
-    void settingsMenu(POINT point,HWND fromNotch=nullptr) {
-        HWND owner=fromNotch?fromNotch:window;
-        HMENU menu=CreatePopupMenu(),shortcuts=CreatePopupMenu(),looks=CreatePopupMenu();
-        if(!menu||!shortcuts||!looks)return;
-        auto item=[&](int id,const wchar_t* text,bool checked=false,bool enabled=true) {
-            AppendMenuW(menu,MF_STRING|(checked?MF_CHECKED:0)|(enabled?0:MF_GRAYED),id,text);
-        };
-        auto separator=[&]{AppendMenuW(menu,MF_SEPARATOR,0,nullptr);};
-        if(!fromNotch) {
-            item(OpenNotch,L"Open Perch");SetMenuDefaultItem(menu,OpenNotch,FALSE);
-            item(QuickCapture,L"Quick capture");item(ShowFeatures,L"All tools and settings");separator();
-        }
-        item(ToggleNotch,L"Keep the notch on screen",settings.notch);
-        item(ToggleAdhan,L"Prayer time reminders",prayers.adhanOn());
-        item(ToggleNotchPrayer,L"Show next prayer in the notch",settings.notchPrayer);
-        item(ToggleNotchMedia,L"Show what's playing in the notch",settings.notchMedia);
-        item(ToggleNotchFollow,L"Move the notch to the screen in use",settings.notchFollow);
-        for(int i=0;i<captureShortcutCount;++i)AppendMenuW(shortcuts,MF_STRING|(settings.shortcut==i?MF_CHECKED:0),ShortcutBase+i,captureShortcuts()[i].name);
-        AppendMenuW(menu,MF_POPUP|MF_STRING,reinterpret_cast<UINT_PTR>(shortcuts),L"Quick capture shortcut");
-        static const wchar_t* looksNames[]={L"Same as Windows",L"Light",L"Dark"};
-        for(int i=0;i<3;++i)AppendMenuW(looks,MF_STRING|(settings.appearance==i?MF_CHECKED:0),AppearanceBase+i,looksNames[i]);
-        AppendMenuW(menu,MF_POPUP|MF_STRING,reinterpret_cast<UINT_PTR>(looks),L"Theme");
-        item(ToggleStartup,options.installed?L"Start with Windows":L"Start with Windows (not for portable copies)",options.installed&&startup.enabled(currentExecutable()),options.installed);
-        separator();
-        item(BackupCommand,L"Back up tasks...");item(ImportCommand,L"Import tasks...");item(ExportCommand,L"Export to a spreadsheet...");item(OpenDataFolder,L"Open data folder");
-        separator();item(About,L"About && shortcuts");item(ExitWindow,L"Exit Perch");
-        SetForegroundWindow(owner);
-        int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,0,owner,nullptr);
-        DestroyMenu(menu);PostMessageW(owner,WM_NULL,0,0);
+    // The tray icon's menu. Everything else is in the notch.
+    void trayMenu(POINT point) {
+        HMENU menu=CreatePopupMenu();if(!menu)return;
+        AppendMenuW(menu,MF_STRING,OpenNotch,L"Open Perch");SetMenuDefaultItem(menu,OpenNotch,FALSE);
+        AppendMenuW(menu,MF_STRING,QuickCapture,L"Quick capture");AppendMenuW(menu,MF_STRING,FeatureSettings,L"Settings");
+        AppendMenuW(menu,MF_SEPARATOR,0,nullptr);AppendMenuW(menu,MF_STRING,ExitWindow,L"Exit Perch");
+        SetForegroundWindow(window);
+        int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,0,window,nullptr);
+        DestroyMenu(menu);PostMessageW(window,WM_NULL,0,0);
         settingsCommand(choice);
     }
     void settingsCommand(int choice) {
         switch(choice) {
         case OpenNotch:notch.showTasks(window);break;
         case QuickCapture:notch.capture(window);break;
-        case ShowFeatures:notch.showFeatures(window);break;
-        case About:aboutDialog();break;
+        case FeatureSettings:openTool(FeatureSettings);break;
         case ToggleNotch:if(settings.notch)notchHide();else {setNotch(true);notice(L"The notch is at the top of this screen.");}break;
         case ToggleAdhan:{
             bool on=!prayers.adhanOn();
             if(!prayers.turnAdhan(on)){openTool(OpenPrayer);notice(L"Set your city to get prayer time reminders.");break;}
             notch.refresh();notice(on?L"Prayer time reminders are on.":L"Prayer time reminders are off.");break;}
+        case ToggleKahf:
+            if(!prayers.turnKahf(!prayers.kahfOn())){openTool(OpenPrayer);notice(L"Set your city to be reminded on Fridays.");break;}
+            notice(prayers.kahfOn()?L"Perch reminds you of Surat Al-Kahf on Fridays.":L"No more reminders on Fridays.");break;
         case ToggleNotchPrayer:
             settings.notchPrayer=!settings.notchPrayer;settings.save();notch.refresh();
             if(settings.notchPrayer&&!prayers.remindersConfigured()){openTool(OpenPrayer);notice(L"Set your city to show the next prayer.");}
@@ -722,20 +783,22 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         case ImportCommand:importData();break;
         case ExportCommand:exportData();break;
         case OpenDataFolder:ShellExecuteW(nullptr,L"open",dataDirectory.c_str(),nullptr,nullptr,SW_SHOWNORMAL);break;
-        case ExitWindow:askToExit();break;
-        default:if(choice>=ShortcutBase&&choice<ShortcutBase+captureShortcutCount)chooseShortcut(choice-ShortcutBase);
+        case ExitWindow:PostMessageW(window,WM_COMMAND,askToExitCommand,0);break;
         }
     }
     static BOOL CALLBACK announceTheme(HWND target,LPARAM) {SendMessageW(target,WM_SETTINGCHANGE,0,0);return TRUE;}
     void applyAppearance() {appearance()=settings.appearance;EnumThreadWindows(GetCurrentThreadId(),announceTheme,0);}
     void askToExit() {
-        std::wstring active;
-        if(powerWindow.scheduled())active+=L"The scheduled "+std::wstring(powerWindow.restart()?L"restart":L"shutdown")+L" will be canceled.\n";
-        if(focusTimer.active())active+=L"Your focus session will end.\n";
-        if(stopwatch.running())active+=L"The stopwatch will stop and its laps will be lost.\n";
-        if(editor.handle()&&editor.unsaved())active+=L"The task you are editing has not been saved.\n";
-        active+=extras.running();
-        if(!active.empty()&&!ui::confirmMessage(dialogOwner(),L"Exit Perch",L"Exit and stop what's running?",active+L"\nTask and Adhan reminders pause until you open Perch again.",L"Exit Perch"))return;
+        ExitQuestion::Losses losses;
+        if(focusTimer.active())losses.running.push_back(L"a focus session");
+        if(stopwatch.running())losses.running.push_back(L"the stopwatch");
+        for(auto& one:extras.running())losses.running.push_back(one);
+        if(powerWindow.scheduled())losses.scheduled=powerWindow.restart()?L"restart":L"shutdown";
+        losses.unsaved=editor.handle()&&editor.unsaved();
+        if(losses.any()) {
+            HWND parent=notch.prepare(window);exitQuestion.prepare(std::move(losses));
+            HWND focus=exitQuestion.show(parent);notch.showTool(exitQuestion.handle(),focus,0);return;
+        }
         exitNow();
     }
     void exitNow() {powerWindow.cancelForExit();DestroyWindow(window);}
@@ -747,11 +810,12 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             if(!SetTimer(window,4,1000,nullptr))throw std::runtime_error("Could not start reminders and automatic clock synchronization.");
             started();return 0;
         case WM_SETTINGCHANGE:themeMenusNow();return 0;
-        case WM_COMMAND:if(LOWORD(w)==exitPerchCommand)exitNow();else if(LOWORD(w)==askToExitCommand)askToExit();return 0;
+        case WM_COMMAND:if(LOWORD(w)==exitPerchCommand)exitNow();else if(LOWORD(w)==askToExitCommand)askToExit();
+            else if(LOWORD(w)==hideNotchCommand&&settings.notch)notchHide();return 0;
         case restorePerchMessage:notch.showTasks(window);return 0;
         case trayMessage:
             if(LOWORD(l)==NIN_SELECT||LOWORD(l)==NIN_KEYSELECT)notch.showTasks(window);
-            else if(LOWORD(l)==WM_CONTEXTMENU){POINT point{};GetCursorPos(&point);settingsMenu(point);}
+            else if(LOWORD(l)==WM_CONTEXTMENU){POINT point{};GetCursorPos(&point);trayMenu(point);}
             return 0;
         case WM_HOTKEY:if(w==captureHotkey)notch.capture(window);return 0;
         case WM_TIMER:

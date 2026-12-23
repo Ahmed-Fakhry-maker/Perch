@@ -71,10 +71,10 @@ bool Extras::translate(MSG& message) {
     for (auto& part : impl_->parts) if (part->translate(message)) return true;
     return false;
 }
-std::wstring Extras::running() const {
-    std::wstring text;
-    for (auto& part : impl_->parts) text += part->running();
-    return text;
+std::vector<std::wstring> Extras::running() const {
+    std::vector<std::wstring> all;
+    for (auto& part : impl_->parts) for (auto& one : part->running()) all.push_back(one);
+    return all;
 }
 void Extras::stop() {
     for (auto& part : impl_->parts) { try { part->stop(); } catch (...) {} }

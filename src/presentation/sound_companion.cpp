@@ -4,7 +4,8 @@
 
 namespace dayapp {
 namespace {
-enum Feature { OpenSound = 1000, ToggleMute, ToggleMicrophone, ChooseOutput };
+enum Feature { OpenSound = 1000, ToggleMute, ToggleMicrophone, ChooseOutput, TogglePrivacy };
+static_assert(TogglePrivacy == static_cast<int>(ExtraSetting::PrivacyDot), "the settings screens use these numbers");
 constexpr UINT audioMessage = WM_APP + 200;
 constexpr std::uint64_t peekLength = 1500, privacyEvery = 2000;
 class SoundCompanion : public Companion {
@@ -41,6 +42,8 @@ public:
         list.push_back(feature(ToggleMicrophone, ui::Icon::MuteMic, NotchCategory::Pc, L"Mute microphone",
             L"mic unmute meeting call privacy \u0643\u062A\u0645 \u0627\u0644\u0645\u064A\u0643\u0631\u0648\u0641\u0648\u0646",
             audio.hasMicrophone() ? onOff(audio.microphoneMuted()) : L"No microphone"));
+        list.push_back(feature(TogglePrivacy, ui::Icon::Video, NotchCategory::Settings, L"Microphone and camera dot",
+            L"mic privacy notch listening watching", onOff(options_.privacyDot)));
         list.push_back(feature(ChooseOutput, ui::Icon::SoundOutput, NotchCategory::Pc, L"Sound output",
             L"device speakers headphones headset bluetooth switch default playback \u0645\u062E\u0631\u062C \u0627\u0644\u0635\u0648\u062A", output));
     }

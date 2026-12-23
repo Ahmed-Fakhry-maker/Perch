@@ -7,6 +7,9 @@
 namespace dayapp {
 class CardStack;
 class PrayerWindow;
+// The companions' settings that Perch's settings screens show too.
+enum class ExtraSetting { Ramadan = 702, Water = 804, SystemInNotch = 902, BatteryWarnings, PrivacyDot = 1004, Downloads = 1300, WeatherInNotch = 1501,
+                          LyricsInNotch = 1601, BirdOptions = 1700, Bird, Dock = 1800 };
 // What the companion features need from the window that keeps Perch running.
 struct ExtrasHost {
     virtual ~ExtrasHost() = default;
@@ -38,7 +41,7 @@ public:
     void tick();                                         // every second
     void snapshot(NotchSnapshot& snapshot);              // what the closed notch may show
     bool translate(MSG& message);
-    std::wstring running() const;                        // what exiting would stop, one line each
+    std::vector<std::wstring> running() const;           // what exiting would stop, such as "2 timers"
     void stop();                                         // before exit: gives back everything it changed
 };
 }

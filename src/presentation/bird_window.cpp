@@ -2,73 +2,45 @@
 #include "bird.h"
 
 namespace dayapp {
+using ui::Canvas; using ui::Icon; using ui::Type;
 namespace {
 struct Mood { BirdMood mood; const wchar_t* name; const wchar_t* when; };
-const Mood moods[] = {
+const Mood list[] = {
     {BirdMood::Perched, L"Perched", L"Nothing is going on"},
     {BirdMood::Listening, L"Listening", L"Music or a video plays"},
-    {BirdMood::Alert, L"Alert", L"A task is due or the power is about to go"},
+    {BirdMood::Alert, L"Alert", L"Something is due or needs you now"},
     {BirdMood::Cheering, L"Cheering", L"You finished a task"},
     {BirdMood::Asleep, L"Asleep", L"At night, or after 20 minutes away"},
 };
 }
 BirdWindow::BirdWindow(Options& options, std::function<void(int)> changed)
-    : Panel(L"Perch.Bird", L"Perch bird"), options_(options), changed_(std::move(changed)) {}
-
-void BirdWindow::build() {
-    title_ = label(L"Perch bird", Font::Title);
-    on_ = check(L"Show Perch's bird on the closed notch", On, options_.on);
-    about_ = label(L"Perch's bird sits at the left of the closed notch and reacts to what the notch shows. Everything it reacts to is shown in words too.", Font::Small);
-    std::wstring name;
-    for (const auto& m : moods) name += std::wstring(m.name) + L": " + m.when + L". ";
-    moods_ = art(Moods, name); // for screen readers
-    sleeps_ = check(L"Let it sleep at night and while I am away", Sleeps, options_.sleeps);
-    status_ = label(L"", Font::Small);
-    useStatus(status_);
+    : Board(L"Perch.Bird", L"Perch bird"), options_(options), changed_(std::move(changed)) {}
+void BirdWindow::make() {
+    on_ = parts.toggle(On, Icon::NotchBird, L"Bird on the notch", options_.on);
+    sleeps_ = parts.toggle(Sleeps, Icon::ClearNight, L"Let it sleep", options_.sleeps); parts.tip(sleeps_, L"At night, and while you are away");
+    about_ = parts.picture(L"Perch's bird sits at the left of the closed notch and reacts to what the notch shows. Everything it reacts to is shown in words too.", [this](Canvas& c) {
+        c.card(); float size = static_cast<float>(px(44));
+        drawBird(c.dc, static_cast<float>(px(18)), static_cast<float>(px(24)), size, BirdMood::Perched, c.accent(), c.p.accentText, c.accent());
+        c.text(L"A small companion", 80, 13, c.width - 14, Type::Body, c.text());
+        c.lines(L"It sits at the left of the closed notch and reacts to what the notch shows. Everything it reacts to is shown in words too.", 80, 42, c.width - 14, 2, 18, Type::Small, c.muted());
+    });
+    for (int i = 0; i < moods; ++i) mood_[i] = parts.picture(std::wstring(list[i].name) + L": " + list[i].when, [this, i](Canvas& c) { // each mood, on or off, so it can be known before turning it on
+        c.card(); drawBird(c.dc, static_cast<float>(px(12)), static_cast<float>(px(9)), static_cast<float>(px(32)), list[i].mood, c.accent(), c.p.accentText, c.accent());
+        c.text(list[i].name, 54, 17, c.width - 6, Type::SmallStrong, c.text()); c.lines(list[i].when, 12, 51, c.width - 8, 2, 17, Type::Small, c.muted());
+    });
 }
-int BirdWindow::arrange(int width) {
-    int y = 8;
-    place(title_, 0, y, width, 32); y += 42;
-    place(on_, 0, y, width, 32); y += 36;
-    place(about_, 0, y, width, 58); y += 66;
-    int rows = static_cast<int>(sizeof(moods) / sizeof(moods[0]));
-    place(moods_, 0, y, width, rows * 52 + 12); y += rows * 52 + 20;
-    place(sleeps_, 0, y, width, 32); y += 40;
-    place(status_, 0, y, width, 40);
-    return y + 44;
+void BirdWindow::compose(int from) {
+    if (from) { for (int i = 0; i < moods; ++i) put(mood_[i], 145.6 * i, 0, 137.6, 96); return; }
+    put(on_, 0, 0, 234.67, 44); put(sleeps_, 0, 52, 234.67, 44); put(about_, 242.67, 0, 477.33, 96);
 }
 void BirdWindow::update() {
     if (!window_) return;
-    setChecked(on_, options_.on); setChecked(sleeps_, options_.sleeps);
-    EnableWindow(sleeps_, options_.on);
-    redraw(moods_);
-}
-bool BirdWindow::draw(const DRAWITEMSTRUCT& item) {
-    if (item.CtlID != Moods) return false;
-    HDC dc = item.hDC; RECT r = item.rcItem;
-    ui::fill(dc, r, palette.canvas);
-    ui::rounded(dc, r, static_cast<float>(px(10)), palette.surface, palette.line);
-    int row = px(52), top = r.top + px(6);
-    int i = 0;
-    for (const auto& m : moods) {
-        RECT line{r.left + px(14), top + i * row, r.right - px(14), top + (i + 1) * row};
-        float size = static_cast<float>(px(36));
-        drawBird(dc, static_cast<float>(line.left), static_cast<float>((line.top + line.bottom) / 2) - size / 2, size,
-                 m.mood, palette.accent, palette.accentText, palette.accent); // each mood, on or off, so it can be known before turning it on
-        RECT name = line; name.left += px(54); name.right = name.left + px(104);
-        ui::label(dc, m.name, name, font(Font::Strong), palette.text);
-        RECT when = line; when.left = name.right + px(6);
-        ui::label(dc, m.when, when, font(Font::Small), palette.muted);
-        ++i;
-    }
-    return true;
+    parts.turn(on_, options_.on); parts.turn(sleeps_, options_.sleeps);
+    if ((IsWindowEnabled(sleeps_) != FALSE) != options_.on) EnableWindow(sleeps_, options_.on);
 }
 void BirdWindow::command(int id, int code) {
     if (code != BN_CLICKED) return;
-    if (id == On) options_.on = checked(on_);
-    else if (id == Sleeps) options_.sleeps = checked(sleeps_);
-    else return;
-    changed_(id);
-    update();
+    if (id == On) options_.on = ui::Parts::on(on_); else if (id == Sleeps) options_.sleeps = ui::Parts::on(sleeps_); else return;
+    changed_(id); update();
 }
 }

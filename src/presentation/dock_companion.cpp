@@ -1,6 +1,6 @@
 #include "companions.h"
 #include "dock_window.h"
-#include "panel.h"
+#include "settings_window.h"
 #include "theme.h"
 #include "../platform/taskbar.h"
 
@@ -10,71 +10,33 @@ enum Feature { OpenDock = 1800, ToggleDock, ToggleTaskbar };
 enum Control { DockOn = 1811, TaskbarOff, Previews, MakeRoom };
 struct DockState { bool dock = false, taskbar = false; DockWindow::Options options; };
 
-class DockSettings : public ui::Panel {
-    DockState& state_;
-    std::function<void(int)> changed_;
-    HWND title_ = nullptr, on_ = nullptr, about_ = nullptr, taskbar_ = nullptr, promise_ = nullptr, previews_ = nullptr, room_ = nullptr, status_ = nullptr;
-    std::wstring note_;
-public:
-    DockSettings(DockState& state, std::function<void(int)> changed) : Panel(L"Perch.DockSettings", L"Dock"), state_(state), changed_(std::move(changed)) {}
-    void update(const std::wstring& note) {
-        note_ = note;
-        if (!window_) return;
-        setChecked(on_, state_.dock); setChecked(taskbar_, state_.taskbar);
-        setChecked(previews_, state_.options.previews); setChecked(room_, state_.options.makeRoom);
-        for (HWND box : {taskbar_, previews_, room_}) EnableWindow(box, state_.dock);
-        say(note_);
-    }
-private:
-    void build() override {
-        title_ = label(L"Dock", Font::Title);
-        on_ = check(L"Show the dock at the bottom of the screen", DockOn, state_.dock);
-        about_ = label(L"The programs you keep and the ones that are open, with previews of their windows. Click one to switch to it; right-click to keep it in the dock or close it.", Font::Small);
-        taskbar_ = check(L"Hide the Windows taskbar while the dock shows", TaskbarOff, state_.taskbar);
-        promise_ = label(L"Perch puts the taskbar back when the dock goes, when Perch closes, and if Perch stops unexpectedly. The Windows key and Alt+Tab keep working.", Font::Small);
-        previews_ = check(L"Show previews of windows", Previews, state_.options.previews);
-        room_ = check(L"Step aside when a window needs the space", MakeRoom, state_.options.makeRoom);
-        status_ = label(L"", Font::Small);
-        useStatus(status_);
-    }
-    int arrange(int width) override {
-        int y = 8;
-        place(title_, 0, y, width, 32); y += 42;
-        place(on_, 0, y, width, 32); y += 36;
-        place(about_, 0, y, width, 58); y += 66;
-        place(taskbar_, 0, y, width, 32); y += 36;
-        place(promise_, 0, y, width, 58); y += 66;
-        place(previews_, 0, y, width, 32); y += 36;
-        place(room_, 0, y, width, 32); y += 40;
-        place(status_, 0, y, width, 40);
-        return y + 44;
-    }
-    HWND first() override { return on_; }
-    void opened() override { update(note_); }
-    void command(int id, int code) override {
-        if (code != BN_CLICKED) return;
-        if (id == DockOn) state_.dock = checked(on_);
-        else if (id == TaskbarOff) state_.taskbar = checked(taskbar_);
-        else if (id == Previews) state_.options.previews = checked(previews_);
-        else if (id == MakeRoom) state_.options.makeRoom = checked(room_);
-        else return;
-        changed_(id);
-    }
-};
-
 class DockCompanion : public Companion {
     DockState state_;
     DockModel model_;
     std::unique_ptr<WindowList> list_;
     std::unique_ptr<TaskbarControl> taskbar_;
-    DockSettings panel_;
+    SettingsWindow panel_;
     std::unique_ptr<DockWindow> dock_;
     std::wstring problem_;
     bool restorePending_ = false; // the taskbar is to be put back once Windows has one again
 public:
     explicit DockCompanion(CompanionContext& context)
         : Companion(context), list_(makeWindowList(context.options.controlSystem)), taskbar_(makeTaskbarControl(context.options.controlSystem)),
-          panel_(state_, [this](int id) { changed(id); }) {}
+          panel_(L"Perch.DockSettings", L"Dock", 2, {
+              {SettingItem::Toggle, DockOn, ui::Icon::ShowDock, L"Show the dock", L"The programs you keep and the ones that are open, at the bottom of the screen. Click one to switch to it; right-click to keep it or close it."},
+              {SettingItem::Toggle, TaskbarOff, ui::Icon::HideTaskbar, L"Hide the Windows taskbar", L"While the dock shows. Perch puts it back when the dock goes, when Perch closes, and if Perch stops unexpectedly."},
+              {SettingItem::Toggle, Previews, ui::Icon::Window, L"Show previews of windows"},
+              {SettingItem::Toggle, MakeRoom, ui::Icon::Dock, L"Step aside for windows", L"The dock hides when a window needs its place"}},
+              [this] { return states(); }, [this](int id, int) { change(id); }) {}
+    SettingsWindow::States states() const {
+        return {{DockOn, {state_.dock}}, {TaskbarOff, {state_.taskbar, state_.dock}}, {Previews, {state_.options.previews}}, {MakeRoom, {state_.options.makeRoom}}};
+    }
+    void change(int id) {
+        bool& on = id == DockOn ? state_.dock : id == TaskbarOff ? state_.taskbar : id == Previews ? state_.options.previews : state_.options.makeRoom;
+        on = !on; changed(id);
+        if (id == DockOn || id == TaskbarOff) panel_.report(note(), !problem_.empty());
+    }
+    void showPanel() { context_.show(panel_, OpenDock); if (!problem_.empty()) panel_.report(problem_, true); }
     void start() override {
         auto& store = context_.store;
         state_.dock = store.flag(L"Dock", false);
@@ -113,7 +75,7 @@ public:
                 if (pin) model_.pin(path); else model_.unpin(path);
                 context_.store.set(L"DockPinned", model_.saved());
             };
-            actions.settings = [this] { context_.show(panel_, OpenDock); panel_.update(note()); };
+            actions.settings = [this] { showPanel(); };
             actions.taskbarCreated = [this] { if (state_.dock && state_.taskbar) hideTaskbar(); }; // Explorer started again
             dock_.reset(new DockWindow(*list_, model_, state_.options, actions));
         }
@@ -133,7 +95,7 @@ public:
             if (state_.dock && state_.taskbar) hideTaskbar(); else { restoreTaskbar(); problem_.clear(); }
         }
         if (dock_ && state_.dock) dock_->refresh();
-        panel_.update(note());
+        panel_.update();
         context_.host.extrasChanged();
     }
     void features(std::vector<NotchFeature>& list) const override {
@@ -142,14 +104,14 @@ public:
         list.push_back(feature(ToggleTaskbar, ui::Icon::HideTaskbar, NotchCategory::Settings, L"Hide the taskbar", L"taskbar windows bar bottom full screen", state_.dock ? onOff(state_.taskbar) : L"Needs the dock"));
     }
     bool run(int id) override {
-        if (id == OpenDock) { context_.show(panel_, OpenDock); panel_.update(note()); return true; }
+        if (id == OpenDock) { showPanel(); return true; }
         if (id == ToggleDock) {
             state_.dock = !state_.dock; changed(DockOn);
             context_.host.extrasNotice(state_.dock ? L"The dock is at the bottom of the screen." : state_.taskbar ? L"The dock is off, and the taskbar is back." : L"The dock is off.", false);
             return true;
         }
         if (id == ToggleTaskbar) {
-            if (!state_.dock) { context_.show(panel_, OpenDock); panel_.update(L"Turn the dock on first: the taskbar only hides while the dock shows."); return true; }
+            if (!state_.dock) { context_.show(panel_, OpenDock); panel_.report(L"Turn the dock on first: the taskbar only hides while the dock shows.", false); return true; }
             state_.taskbar = !state_.taskbar; changed(TaskbarOff);
             context_.host.extrasNotice(state_.taskbar ? (problem_.empty() ? L"The taskbar is hidden while the dock shows." : problem_) : L"The taskbar is back.", !problem_.empty());
             return true;

@@ -84,7 +84,7 @@ HWND best(HWND notch) {
 void categories(MainWindow& application,HWND notch) {
     auto key=[&](HWND target,WPARAM code){PostMessageW(target,WM_KEYDOWN,code,0);pump(application,60);};
     click(notch,3002);pump(application,320);click(notch,3026);pump(application,320);
-    const int tiles[]={5,6,4,5,7,5};
+    const int tiles[]={5,6,4,5,7,6};
     for(int i=0;i<6;++i) {
         click(notch,3130+i);pump(application,200);
         expect(SendDlgItemMessageW(notch,3130+i,BM_GETCHECK,0,0)==BST_CHECKED,"the category is chosen");
@@ -107,6 +107,32 @@ void categories(MainWindow& application,HWND notch) {
     key(GetFocus(),VK_ESCAPE);pump(application,320);expect(IsWindowVisible(GetDlgItem(notch,3006))&&!IsWindowVisible(GetDlgItem(notch,3131)),"Escape returns to the tasks");
     click(notch,3003);pump(application,320);
 }
+// The settings screens, through the tabs of their category.
+void settingsScreens(MainWindow& application,HWND notch,const std::wstring& directory) {
+    click(notch,3002);pump(application,320);click(notch,3026);pump(application,320);click(notch,3135);pump(application,200);snapshot(notch,L"category-settings");
+    expect(windowText(GetDlgItem(notch,3101)).find(L" on")!=std::wstring::npos,"the tile says how many settings are on");
+    const std::pair<const wchar_t*,const wchar_t*> screens[]={{L"General",L"Perch.GeneralSettings"},{L"Notch",L"Perch.NotchSettings"},{L"Reminders",L"Perch.ReminderSettings"},
+        {L"Dock",L"Perch.DockSettings"},{L"Your data",L"Perch.DataSettings"},{L"About",L"Perch.About"}};
+    click(notch,3100);pump(application,320);
+    for(int i=0;i<6;++i) {
+        if(i){click(notch,3150+i);pump(application,320);}
+        HWND screen=panel(notch,screens[i].second);
+        expect(screen&&windowText(GetDlgItem(notch,3150+i))==screens[i].first,"each settings screen has its tab");
+        checkFit(notch,"settings");snapshot(notch,(L"settings-"+number(i+1)).c_str());
+        for(int page=0;page<2;++page){PostMessageW(screen,WM_KEYDOWN,VK_NEXT,0);pump(application,60);checkFit(notch,"settings, further on");if(i==1||i==5)snapshot(notch,(L"settings-"+number(i+1)+L"-"+number(page+2)).c_str());}
+    }
+    click(notch,3150);pump(application,320);HWND screen=panel(notch,L"Perch.GeneralSettings");
+    int look=AppSettings(directory).appearance;
+    click(screen,541);pump(application,60);expect(AppSettings(directory).appearance==1&&chosen(screen,541)&&!chosen(screen,542),"the theme changes at once");
+    snapshot(notch,L"settings-light");click(screen,540+look);pump(application,60);expect(AppSettings(directory).appearance==look,"and back");
+    expect(!IsWindowEnabled(GetDlgItem(screen,503)),"a portable copy cannot start with Windows");
+    click(notch,3151);pump(application,320);screen=panel(notch,L"Perch.NotchSettings");
+    bool follow=AppSettings(directory).notchFollow;expect(chosen(screen,519)==follow,"a card shows its setting");
+    click(screen,519);pump(application,60);expect(AppSettings(directory).notchFollow!=follow&&chosen(screen,519)!=follow&&windowText(notch)==L"Perch notch","it changes in place, without a message");
+    click(screen,519);pump(application,60);expect(AppSettings(directory).notchFollow==follow,"and back");
+    click(screen,1501);pump(application,320);expect(panel(notch,L"Perch.Weather")!=nullptr,"a setting that needs the weather opens it first");
+    click(notch,3003);pump(application,320);
+}
 // Every feature, opened the way a person would.
 void features(MainWindow& application,SqliteRepository& repository,HWND window,HWND notch,const std::wstring& directory) {
     auto open=[&]{for(int tries=0;tries<4&&(!tries||!IsWindowVisible(GetDlgItem(notch,3030)));++tries){click(notch,3002);pump(application,320);click(notch,3039);pump(application,320);}};
@@ -114,7 +140,7 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
     open();HWND finder=GetDlgItem(notch,3030);
     expect(IsWindowVisible(finder)!=FALSE,"the search opens");checkFit(notch,"search");
     const wchar_t* names[]={L"Today & overdue",L"Focus session",L"Stopwatch",L"File shelf",L"Calendar",L"Prayer times",L"Power schedule",L"New task",L"Theme",
-        L"Back up tasks",L"Settings & data",L"About & shortcuts",L"Quick capture",L"All tasks",L"Upcoming tasks",L"Important tasks",L"Completed tasks",L"Undo last change",L"Import tasks",
+        L"Back up tasks",L"General settings",L"Notch settings",L"Reminder settings",L"Your data",L"Low battery warnings",L"Surat Al-Kahf on Fridays",L"Microphone and camera dot",L"About & shortcuts",L"Quick capture",L"All tasks",L"Upcoming tasks",L"Important tasks",L"Completed tasks",L"Undo last change",L"Import tasks",
         L"Export to a spreadsheet",L"Open data folder",L"Dark theme",L"Light theme",L"Match Windows theme",L"Quick capture shortcut",L"Prayer time reminders",L"Next prayer in the notch",L"What's playing in the notch",L"Notch follows your screen",L"Start with Windows",L"Hide the notch",L"Exit Perch"};
     for(auto name:names) {
         SetWindowTextW(finder,name);
@@ -356,6 +382,7 @@ void app(const std::wstring& directory) {
     expect(repository.get(task.id).snoozeUntil>currentTime()&&repository.get(other.id).completed,"snooze and done");
     expect(!find(L"Perch.Card"),"answered cards close");
     categories(application,find(L"Perch.Notch"));
+    settingsScreens(application,find(L"Perch.Notch"),directory);
     features(application,repository,window,find(L"Perch.Notch"),directory);
     SendMessageW(window,RegisterWindowMessageW(L"TaskbarCreated"),0,0);
     // Hidden on purpose: still one click on the tray icon away.
@@ -366,12 +393,11 @@ void app(const std::wstring& directory) {
     // A running focus session must be confirmed before the Exit button ends anything.
     startFocus(notch);pump(application,320);focus=panel(notch,L"Perch.Focus");click(focus,3020);pump(application,320);
     click(notch,3031);pump(application,320);click(notch,3039);pump(application,320);SetDlgItemTextW(notch,3030,L"exit perch");
-    static bool asked;asked=false;
-    SetTimer(nullptr,0,200,[](HWND,UINT,UINT_PTR id,DWORD){
-        if(HWND dialog=find(L"#32770")){asked=true;KillTimer(nullptr,id);EndDialog(dialog,IDCANCEL);}
-    });
-    click(notch,GetDlgCtrlID(best(notch)));pump(application,700);
-    expect(asked&&IsWindow(window),"Exit asks first while focus runs, and Cancel keeps Perch open");
+    click(notch,GetDlgCtrlID(best(notch)));pump(application,400);
+    HWND question=panel(notch,L"Perch.Exit");
+    expect(question&&IsWindow(window)&&GetFocus()==GetDlgItem(question,1901)&&windowText(GetDlgItem(question,1902)).find(L"Exit and stop")==0,"Exit asks first while focus runs");
+    checkFit(notch,"exit");snapshot(notch,L"exit");
+    click(question,1901);pump(application,400);expect(IsWindow(window)&&!panel(notch,L"Perch.Exit"),"and staying keeps Perch open");
     click(focus,3022);pump(application,320);
     // Nothing to do yet, with long and Arabic titles after it.
     for(auto& kept:repository.page(Query{},0,200))repository.remove(kept.id);
