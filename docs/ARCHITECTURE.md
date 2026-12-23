@@ -26,7 +26,7 @@ domain/Task, Query, Counts, validation: independent of the UI and database
 platform/windows_util.h: text conversion and Windows path helpers
 ```
 
-Perch normally runs in one process. Manual Windows clock sync can briefly start a second copy for administrator approval. Optional Google sign-in temporarily opens a loopback callback listener and the system browser. Calendar publishing uses one lazy network worker. While the dock hides the taskbar, a second copy started with `--taskbar-guard` waits for the first and puts the taskbar back if it stops. Search uses a short-lived debounce timer. Pending reminders arm one timer for the next reminder, capped at 60 seconds to accommodate clock changes and resume. No reminder timer runs when none are pending. Only one due task is read and displayed at a time. The native dialog uses a reentrancy guard, records delivery after dismissal, and leaves completion and undo history unchanged. Errors remain visible and retry after a minute.
+Perch normally runs in one process. Manual Windows clock sync can briefly start a second copy for administrator approval. While the dock hides the taskbar, a second copy started with `--taskbar-guard` waits for the first and puts the taskbar back if it stops. Search uses a short-lived debounce timer. Pending reminders arm one timer for the next reminder, capped at 60 seconds to accommodate clock changes and resume. No reminder timer runs when none are pending. Only one due task is read and displayed at a time. The native dialog uses a reentrancy guard, records delivery after dismissal, and leaves completion and undo history unchanged. Errors remain visible and retry after a minute.
 
 ## Layers
 
@@ -68,8 +68,6 @@ Do not trim the working set to manufacture a low RAM reading. Record both privat
 ## Adding features
 
 For a new task property: extend the model, add a versioned migration and focused queries, add a service action with Undo, then its controls. Test storage and rules separately from drawing.
-
-Calendar publishing uses a separate sync service, so networking stays outside local saves and UI callbacks. See [Google Calendar integration](GOOGLE_CALENDAR_INTEGRATION.md) and [setup](GOOGLE_CALENDAR_SETUP.md). Credentials stay in Windows Credential Manager.
 
 Keep reads synchronous only while their measured latency remains appropriate for the bounded local workload. If future queries or features become slow, use one bounded worker and marshal results to the UI thread; do not create a thread per task or introduce an unbounded event queue.
 

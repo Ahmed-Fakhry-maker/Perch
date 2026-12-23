@@ -44,8 +44,7 @@ try {
         & ./tools/verify-hardening.ps1 -Path build/Perch.exe
     }
     if ($Package) {
-        $files = @{ 'build/Perch.exe' = 'Perch.exe'; 'resources/QUICKSTART.txt' = 'README.txt'
-            'docs/GOOGLE_CALENDAR_SETUP.md' = 'GOOGLE_CALENDAR_SETUP.txt'; 'resources/THIRD_PARTY_NOTICES.txt' = 'THIRD_PARTY_NOTICES.txt' }
+        $files = @{ 'build/Perch.exe' = 'Perch.exe'; 'resources/QUICKSTART.txt' = 'README.txt'; 'resources/THIRD_PARTY_NOTICES.txt' = 'THIRD_PARTY_NOTICES.txt' }
         foreach ($edition in 'Perch', 'Perch-Portable') {
             New-Item -ItemType Directory -Force -Path "dist/$edition" | Out-Null
             # Windows can rename a running program but not replace it. The running copy keeps working until it is closed.

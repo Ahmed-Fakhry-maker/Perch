@@ -4,7 +4,7 @@
 
 ![The open notch](images/notch.png)
 
-**Since Perch 2.0 the notch is the whole app.** There is no workspace window. Where the plan below says a workspace or an existing window opens, the notch now opens it inside itself: the task editor for details, the stopwatch, calendar, prayer times, power schedule and Google Calendar as panels with a Back button, and messages as a sheet. **Show more** lists eight tasks, search lists every match, and a pin keeps a tool open beside other apps. [Architecture](ARCHITECTURE.md#notch-and-reminder-cards) explains how.
+**Since Perch 2.0 the notch is the whole app.** There is no workspace window. Where the plan below says a workspace or an existing window opens, the notch now opens it inside itself: the task editor for details, the stopwatch, calendar, prayer times and power schedule as panels with a Back button, and messages as a sheet. **Show more** lists eight tasks, search lists every match, and a pin keeps a tool open beside other apps. [Architecture](ARCHITECTURE.md#notch-and-reminder-cards) explains how.
 
 What differs from the plan:
 
@@ -76,7 +76,7 @@ Offer an optional, configurable **Ctrl+Alt+N** global shortcut while the workspa
 1. **Parse locally.** Start with today and tomorrow, explicit Gregorian dates, 12- and 24-hour times, Arabic and Western digits, and the two importance tags above. Preserve mixed-direction text and the original draft. Run after a short typing pause and defer parsing during input composition.
 2. **Review.** Show the proposed title and removable date/time and importance controls. Activate a suggestion to edit it. Removing a suggestion restores its words to the title. **Keep original text** saves the sentence literally. Ask for a missing date or time, conflicting dates or an unavailable local time before scheduling. Show the resolved date and time in the review controls. Never infer a reminder.
 3. **Check duplicates.** Look for a matching unfinished title and due time across the full database with a bounded query. On a match offer **Open existing** or **Add anyway**. Treat a match as advice. Preserve the draft until the user decides.
-4. **Save once.** Enter accepts the visible preview. Validate the final title and use the existing local-to-UTC conversion. Extend the add path to insert importance, title and schedule together. A single Undo must remove the new task. Notify calendar publishing once under its existing opt-in rules. Keep all parsing offline.
+4. **Save once.** Enter accepts the visible preview. Validate the final title and use the existing local-to-UTC conversion. Extend the add path to insert importance, title and schedule together. A single Undo must remove the new task. Keep all parsing offline.
 
 ### 4. All features
 

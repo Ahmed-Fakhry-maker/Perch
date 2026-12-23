@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>sync</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="line" d="M19.6 10.3 C18.82 7.38 16.46 5.15 13.49 4.53 C10.53 3.92 7.48 5.03 5.6 7.4 L4 9.2" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M4 4.6 L4 9.2 L8.6 9.2" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-3" data-name="line" d="M4.4 13.7 C5.18 16.62 7.54 18.85 10.51 19.47 C13.47 20.08 16.52 18.97 18.4 16.6 L20 14.8" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-4" data-name="line" d="M20 19.4 L20 14.8 L15.4 14.8" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

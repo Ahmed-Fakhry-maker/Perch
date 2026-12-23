@@ -3,7 +3,7 @@
 namespace dayapp {
 ui::Icon weatherIcon(int code, bool day) {
     if (code == 0 || code == 1) return day ? ui::Icon::Sun : ui::Icon::Moon;
-    return rainy(code) ? ui::Icon::Drop : ui::Icon::Cloud;
+    return rainy(code) ? ui::Icon::Water : ui::Icon::Cloud;
 }
 WeatherWindow::WeatherWindow(Options& options, std::function<void(int)> changed)
     : Panel(L"Perch.Weather", L"Weather"), options_(options), changed_(std::move(changed)) {}

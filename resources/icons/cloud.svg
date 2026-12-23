@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>cloud</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M7.4 18.3 C5.45 18.3 3.86 16.75 3.8 14.8 C3.75 12.85 5.25 11.21 7.2 11.11 C7.2 9.1 8.3 7.26 10.07 6.33 C11.84 5.39 13.99 5.51 15.64 6.64 C17.3 7.77 18.19 9.72 17.97 11.71 C19.52 12.27 20.44 13.87 20.15 15.49 C19.86 17.12 18.45 18.3 16.8 18.3 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M7.4 18.3 C5.45 18.3 3.86 16.75 3.8 14.8 C3.75 12.85 5.25 11.21 7.2 11.11 C7.2 9.1 8.3 7.26 10.07 6.33 C11.84 5.39 13.99 5.51 15.64 6.64 C17.3 7.77 18.19 9.72 17.97 11.71 C19.52 12.27 20.44 13.87 20.15 15.49 C19.86 17.12 18.45 18.3 16.8 18.3 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -15,14 +15,6 @@ using namespace dayapp;
 namespace {
 int checks = 0;
 void expect(bool ok, const char* message) { ++checks; if (!ok) throw std::runtime_error(message); }
-struct OfflineGateway : CalendarGateway {
-    CalendarConnection authorize(const CalendarConfig&, const CalendarConnection&) override { return {}; }
-    CalendarResult synchronize(const CalendarConfig&, const CalendarWork&, std::int64_t) override { return {}; }
-    void disconnect(const CalendarConfig&, const CalendarConnection&) override {}
-    void cancel() override {}
-    void reset() override {}
-    bool hasCredentials(const CalendarConfig&, const CalendarConnection&) override { return false; }
-};
 HWND find(const wchar_t* className) {
     for (HWND w = GetTopWindow(nullptr); w; w = GetWindow(w, GW_HWNDNEXT)) {
         if (GetWindowThreadProcessId(w, nullptr) != GetCurrentThreadId()) continue;
@@ -122,6 +114,10 @@ struct Notch {
     void close() { click(notch, 3003); pump(app, 320); }
 };
 void prayerTools(Notch& n, const std::wstring& directory) {
+    // All features at first: a picture of the tiles and their icons, with the new tools after the core ones.
+    for (int tries = 0; tries < 4 && (tries == 0 || !IsWindowVisible(n.finder())); ++tries) { click(n.notch, 3002); pump(n.app, 320); click(n.notch, 3026); pump(n.app, 320); }
+    expect(windowText(GetDlgItem(n.notch, 3100 + 12)) == L"Tasbih" && windowText(GetDlgItem(n.notch, 3100 + 18)) == L"Weather", "the new tools' tiles follow the core ones");
+    snapshot(n.notch, L"tiles");
     HWND dhikr = n.open(L"Tasbih", L"Perch.Dhikr");
     checkFit(dhikr, "tasbih");
     snapshot(n.notch, L"tasbih");
@@ -166,8 +162,9 @@ void timerTools(Notch& n, const std::wstring& directory) {
     expect(!IsWindowVisible(GetDlgItem(timers, 1031)), "Stop removes it");
     n.close();
     snapshot(n.notch, L"closed-timer");
-    pump(n.app, 2600);
-    HWND card = find(L"Perch.Card");
+    pump(n.app, 2000); // the timer ends two seconds after it started, and is checked each second
+    HWND card = nullptr;
+    settle(n.app, [&] { return (card = find(L"Perch.Card")) != nullptr; });
     snapshot(card, L"timer-card");
     expect(card != nullptr && windowText(card).find(L"Tea is done") != std::wstring::npos, "a card says when a timer ends, with the notch closed");
     expect(extra(directory, L"Timers").empty(), "and it is no longer saved");
@@ -326,8 +323,9 @@ void downloadTools(Notch& n, const std::wstring& directory) {
     n.open(L"Download notices", nullptr);
     expect(extra(directory, L"DownloadNotices") == L"1", "download notices turn on");
     writeTextFile(folder + L"\\report.pdf", L"stand-in download");
-    pump(n.app, 3800); // checked each second; a new file waits two seconds to settle
-    HWND card = cardWith(L"report.pdf");
+    pump(n.app, 2500); // checked each second; a new file waits two seconds to settle, so up to four
+    HWND card = nullptr;
+    settle(n.app, [&] { return (card = cardWith(L"report.pdf")) != nullptr; });
     snapshot(card, L"download-card");
     expect(card != nullptr, "a card says when a download finishes");
     click(card, 2102); pump(n.app, 320); // Keep on shelf
@@ -474,7 +472,7 @@ int main() {
         for (int i = 0; i < prayer::Count; ++i) prayer::savePrayerDelivery(directory + L"\\prayer.ini", i, currentTime() + 3 * 86400);
         {
             SqliteRepository repository(directory + L"\\tasks.db");
-            MainWindow application(repository, directory, std::unique_ptr<CalendarGateway>(new OfflineGateway));
+            MainWindow application(repository, directory);
             HWND window = application.create(GetModuleHandleW(nullptr), true);
             expect(IsWindow(window) != FALSE, "Perch starts");
             pump(application, 50);

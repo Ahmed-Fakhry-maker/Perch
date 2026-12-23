@@ -1315,12 +1315,6 @@ struct NotchWindow::Impl {
             ui::label(dc,std::wstring(1,value[i]),r,font,color,DT_CENTER|DT_NOCLIP);x+=w;
         }
     }
-    void clockIcon(HDC dc,float x,float y,float size,COLORREF c) {
-        Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        Gdiplus::Pen pen(ui::color(c),std::max(1.3f,size/10));pen.SetStartCap(Gdiplus::LineCapRound);pen.SetEndCap(Gdiplus::LineCapRound);
-        g.DrawEllipse(&pen,x+size*.08f,y+size*.08f,size*.84f,size*.84f);
-        g.DrawLine(&pen,x+size*.5f,y+size*.28f,x+size*.5f,y+size*.52f);g.DrawLine(&pen,x+size*.5f,y+size*.52f,x+size*.66f,y+size*.6f);
-    }
     // Amber while an app uses the microphone and green for the camera, at the notch's far end.
     void privacyDots(HDC dc,int w) {
         Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
@@ -1346,7 +1340,7 @@ struct NotchWindow::Impl {
         case NotchActivity::MediaPaused:ui::icon(dc,ui::Icon::Pause,ix,iy,s,tint);break;
         case NotchActivity::Shelved:case NotchActivity::Drop:ui::icon(dc,ui::Icon::Shelf,ix,iy,s,tint);break;
         case NotchActivity::Extra:ui::icon(dc,static_cast<ui::Icon>(value.icon),ix,iy,s,tint);break;
-        default:clockIcon(dc,ix,iy,s,tint);
+        default:ui::icon(dc,ui::Icon::Focus,ix,iy,s,tint);
         }
         int tx=x+size+10,lw=textWidth(value.label,labelFont);
         bool timed=!value.value.empty();
@@ -1389,7 +1383,7 @@ struct NotchWindow::Impl {
                 if(task.dueAt) {
                     text(dc,task.title,4,5,w-8,24,normal,done?shell.silver:shell.mist);
                     auto now=currentTime();bool late=task.dueAt<now&&!task.completed;COLORREF c=task.completed?shell.silver:late?shell.amber:shell.seafoam;
-                    clockIcon(dc,static_cast<float>(px(4)),static_cast<float>(px(30)),static_cast<float>(px(13)),c);
+                    ui::icon(dc,ui::Icon::Focus,static_cast<float>(px(4)),static_cast<float>(px(30)),static_cast<float>(px(13)),c);
                     text(dc,(late?L"Overdue, ":L"")+friendlyTaskTime(task.dueAt,now)+(task.repeat?L", repeats":L""),22,27,w-26,20,smallFont,c);
                 } else text(dc,task.title,4,0,w-8,h,normal,done?shell.silver:shell.mist);
             }
@@ -1442,11 +1436,7 @@ struct NotchWindow::Impl {
             text(dc,listHeading(),x,0,nameWidth+2,h,heading,shell.mist);x+=nameWidth+9;
             text(dc,listTotal(),x,1,totalWidth+2,h,action,shell.silver);x+=totalWidth+6;
             ui::icon(dc,ui::Icon::Chevron,static_cast<float>(px(x)),static_cast<float>(px((h-13)/2.+1)),static_cast<float>(px(13)),shell.silver);break;}
-        case AllFeatures: {
-            soft(10);Gdiplus::Graphics g(dc);g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);Gdiplus::SolidBrush dot(ui::color(shell.silver));
-            float cell=static_cast<float>(px(6)),gap=static_cast<float>(px(9)),left=(r.right-cell-gap)/2.f,top=(r.bottom-cell-gap)/2.f;
-            for(int i=0;i<4;++i)g.FillEllipse(&dot,left+(i%2)*gap,top+(i/2)*gap,cell,cell);
-            break;}
+        case AllFeatures:soft(10);glyph(ui::Icon::Grid,22,shell.silver);break;
         case PageUp:case PageDown:soft(10);glyph(id==PageUp?ui::Icon::ChevronUp:ui::Icon::Chevron,16,disabled?(shell.highContrast?GetSysColor(COLOR_GRAYTEXT):shell.divider):shell.silver);break;
         case Main: {
             int left=12;
@@ -1463,7 +1453,7 @@ struct NotchWindow::Impl {
             ui::icon(dc,ui::Icon::Plus,static_cast<float>(px(13)),static_cast<float>(px((targetHeight-18)/2.)),static_cast<float>(px(18)),ui::blend(shell.seafoam,shell.mist,heat));break;
         case Close:soft(10);glyph(view==View::Tasks||view==View::Focus||view==View::Features||view==View::Tool?ui::Icon::ChevronUp:ui::Icon::Close,18,shell.silver);break;
         case ShowTasks:soft(10);glyph(ui::Icon::List,18,shell.silver);break;
-        case NewFocus:soft(10);clockIcon(dc,static_cast<float>(px(9)),static_cast<float>(px(9)),static_cast<float>(px(18)),shell.silver);break;
+        case NewFocus:soft(10);ui::icon(dc,ui::Icon::Focus,static_cast<float>(px(9)),static_cast<float>(px(9)),static_cast<float>(px(18)),shell.silver);break;
         case EntryAdd:ui::rounded(dc,r,static_cast<float>(px(16)),pressed?blend(shell.seafoam,shell.charcoal,30):ui::blend(shell.seafoam,shell.mist,.25*heat),shell.seafoam,false);glyph(ui::Icon::Plus,18,shell.ink);break;
         case More: {
             soft(10);auto name=moreText();text(dc,name,8,0,124,h,action,shell.seafoam);

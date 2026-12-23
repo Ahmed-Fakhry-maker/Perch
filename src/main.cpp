@@ -3,7 +3,6 @@
 #include "platform/tray.h"
 #include "platform/taskbar.h"
 #include "infrastructure/sqlite_repository.h"
-#include "infrastructure/google_calendar_gateway.h"
 #include "presentation/window.h"
 #include "presentation/message_dialog.h"
 #include <shellapi.h>
@@ -128,7 +127,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int) {
             app.installed=!options.explicitDirectory&&!options.portable;
             app.synchronizeClock=true;
             app.readMedia=true;
-            dayapp::MainWindow application(repository,directory,std::unique_ptr<dayapp::CalendarGateway>(new dayapp::GoogleCalendarGateway),app);
+            dayapp::MainWindow application(repository,directory,app);
             HWND window=application.create(instance,options.background);
             if(!SetPropW(window,name.c_str(),reinterpret_cast<HANDLE>(1)))throw std::runtime_error("Could not enable reopening Perch from its shortcut.");
             MSG message{};BOOL next;

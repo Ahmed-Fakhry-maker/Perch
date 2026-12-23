@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>bird</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M3.35 13.02 C6.7 12.09 8.37 4.47 14.14 4.47 C16.37 4.47 17.86 5.77 18.23 7.63 C18.98 8.19 19.72 8.56 20.65 9.12 C19.72 9.67 18.98 10.05 18.23 10.23 C18.05 14.14 15.07 16.74 11.35 16.74 C8 16.74 5.21 15.44 3.35 13.02 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M3.35 13.02 C6.7 12.09 8.37 4.47 14.14 4.47 C16.37 4.47 17.86 5.77 18.23 7.63 C18.98 8.19 19.72 8.56 20.65 9.12 C19.72 9.67 18.98 10.05 18.23 10.23 C18.05 14.14 15.07 16.74 11.35 16.74 C8 16.74 5.21 15.44 3.35 13.02 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M16.23 7.91 C16.23 8.6 15.67 9.16 14.98 9.16 C14.29 9.16 13.73 8.6 13.73 7.91 C13.73 7.22 14.29 6.66 14.98 6.66 C15.67 6.66 16.23 7.22 16.23 7.91 Z" fill="#80e5c5"/>
+    <path id="line-2" data-name="line" d="M5.21 19.53 L18.6 19.53" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

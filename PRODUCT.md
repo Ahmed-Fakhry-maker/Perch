@@ -12,7 +12,7 @@ Capture a task quickly, find it when it matters and finish it without distractio
 - Offline quick capture in English and Arabic that always shows its interpretation before saving.
 - Reminders that work while the notch is closed and never block each other.
 - Backup, import and export. A copy of the database before every upgrade.
-- Offline calendar and prayer times. Optional one-way Google Calendar publishing.
+- Offline calendar and prayer times.
 - Weather and lyrics from free services that need no account, off until turned on and clear about what they send.
 - A portable edition that keeps its data beside the executable.
 

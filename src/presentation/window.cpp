@@ -1,6 +1,5 @@
 #include "window.h"
 #include "stopwatch_window.h"
-#include "calendar_window.h"
 #include "local_calendar_window.h"
 #include "prayer_window.h"
 #include "power_window.h"
@@ -25,7 +24,7 @@
 namespace dayapp {
 namespace {
 using namespace ui;
-enum Feature { About = 104, OpenStopwatch = 303, OpenCalendar, OpenPower, OpenLocalCalendar, OpenPrayer, ComposeTask, OpenShelf,
+enum Feature { About = 104, OpenStopwatch = 303, OpenPower = 305, OpenLocalCalendar, OpenPrayer, ComposeTask, OpenShelf,
                ToggleNotch = 501, ToggleNotchPrayer, ToggleStartup, BackupCommand, ImportCommand, ExportCommand, OpenDataFolder, QuickCapture,
                OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ShowFeatures, ToggleAdhan, ToggleNotchMedia, ToggleNotchFollow,
                ShortcutBase = 520, AppearanceBase = 540, ListBase = 560 };
@@ -46,8 +45,6 @@ std::wstring addedDate(const Task& task) {
 struct MainWindow::Impl : NotchHost, ExtrasHost {
     SqliteRepository& repository;
     TaskService service;
-    CalendarSyncService calendarSync;
-    CalendarWindow calendarWindow;
     AppOptions options;
     GoogleClock googleClock;
     LocalCalendarWindow localCalendar;
@@ -74,7 +71,6 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     std::wstring focusDate,pendingCreditDate;
     int pendingCreditMinutes=0;
     const UINT taskbarCreated=RegisterWindowMessageW(L"TaskbarCreated");
-    CalendarSyncRepository& calendarRepository;
     std::wstring dataDirectory;
     HWND window = nullptr;
     Counts counts;
@@ -82,16 +78,15 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     std::wstring status;
     bool failed = false;
     Extras extras;
-    Impl(SqliteRepository& tasks, std::wstring directory, std::unique_ptr<CalendarGateway> gateway, AppOptions appOptions)
-        : repository(tasks), service(tasks), calendarSync(tasks,std::move(gateway)), calendarWindow(calendarSync), options(appOptions),
+    Impl(SqliteRepository& tasks, std::wstring directory, AppOptions appOptions)
+        : repository(tasks), service(tasks), options(appOptions),
           googleClock(appOptions.synchronizeClock), localCalendar(googleClock), prayers(googleClock,directory), settings(directory),
-          calendarRepository(tasks), dataDirectory(std::move(directory)),
+          dataDirectory(std::move(directory)),
           extras(*this,dataDirectory,prayers,ExtrasOptions{appOptions.controlSystem,appOptions.network}) { appearance()=settings.appearance; themeMenusNow(); shelf.load(dataDirectory); }
     static void themeMenusNow() {Palette palette;palette.update();themeMenus(palette);}
     // Reads what the closed notch needs, then lets the open view follow.
     void refresh() {
         dayEnd=localDayEnd(currentTime());counts=repository.counts(dayEnd);
-        calendarWindow.update();
         armReminder();
         tasksChanged();
     }
@@ -149,7 +144,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         } catch(...) { SetTimer(window,2,60000,nullptr); throw; }
     }
     void answerReminder(const Task& task,int action) {
-        if(action==0) {service.toggleCompleted(task.id);calendarSync.changed();endFocusIfGone();doneUntil=GetTickCount64()+900;}
+        if(action==0) {service.toggleCompleted(task.id);endFocusIfGone();doneUntil=GetTickCount64()+900;}
         else if(action==1)repository.snooze(task,currentTime()+600);
         else repository.markReminderDelivered(task,currentTime());
         refresh();
@@ -302,7 +297,6 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             entry(OpenLocalCalendar,Icon::Calendar,L"Calendar",L"hijri gregorian month date clock تقويم هجري ميلادي تاريخ",L"",L"Calendar"),
             entry(OpenPrayer,Icon::Moon,L"Prayer times",L"adhan azan city salah kahf friday الكهف الجمعة صلاة الصلاة اذان مواقيت",prayers.summary(),L"Prayer"),
             entry(OpenPower,Icon::Power,L"Power schedule",L"shut down shutdown restart computer off اغلاق ايقاف الجهاز",powerWindow.scheduled()?L"Scheduled":L"",L"Power"),
-            entry(OpenCalendar,Icon::Sync,L"Google Calendar",L"sync publish connect account جوجل مزامنة",L"",L"Google"),
             entry(ComposeTask,Icon::Plus,L"New task",L"add create details date reminder repeat editor اضافة مهمة جديدة",L"",L"New task"),
             entry(FeatureAppearance,Icon::Theme,L"Theme",L"appearance mode colors مظهر",looks[settings.appearance],L"Theme"),
             entry(BackupCommand,Icon::Save,L"Back up tasks",L"backup save copy database نسخة احتياطية",L"",L"Back up"),
@@ -348,7 +342,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             case ToggleStartup:if(options.installed)settingsCommand(id);break;
             case ComposeTask:notchCompose(NewTask());break;
             case About:aboutDialog();break;
-            case OpenStopwatch:case OpenCalendar:case OpenPower:case OpenLocalCalendar:case OpenPrayer:case OpenShelf:openTool(id);break;
+            case OpenStopwatch:case OpenPower:case OpenLocalCalendar:case OpenPrayer:case OpenShelf:openTool(id);break;
             default:if(!extras.run(id,menuAt))settingsCommand(id);
             }
         } catch(const std::exception& error) {report(error);}
@@ -361,7 +355,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         int choice=TrackPopupMenu(menu,TPM_RETURNCMD,at.x,at.y,0,notch.handle(),nullptr);DestroyMenu(menu);
         return choice;
     }
-    void afterChange() {calendarSync.changed();endFocusIfGone();refresh();}
+    void afterChange() {endFocusIfGone();refresh();}
     void notchDelete(TaskId id) override {service.remove(id);if(editor.handle()&&editing()==id)editor.clear();afterChange();}
     void notchComplete(TaskId id) override {
         auto next=service.toggleCompleted(id);
@@ -392,8 +386,6 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         case OpenPrayer:focus=prayers.show(parent);notch.showTool(prayers.handle(),focus,540);break;
         case OpenPower:focus=powerWindow.show(parent);notch.showTool(powerWindow.handle(),focus,560);break;
         case OpenShelf:focus=shelf.show(parent);notch.showTool(shelf.handle(),focus,520);break;
-        // Signing in happens in the browser, so this one stays while another app is used.
-        case OpenCalendar:focus=calendarWindow.show(parent);notch.showTool(calendarWindow.handle(),focus,560,true);break;
         case OpenLocalCalendar:showCalendar(false);break;
         }
     }
@@ -435,9 +427,6 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         draft.starred=task.starred;draft.completed=task.completed;draft.detail=addedDate(task);
         if(!task.completed&&task.snoozeUntil)draft.detail+=L"  \u00b7  Reminder snoozed until "+friendlyTaskTime(task.snoozeUntil,currentTime());
         else if(task.reminderDeliveredAt&&task.reminderMinutes>=0)draft.detail+=L"  \u00b7  Reminder delivered";
-        if(!calendarRepository.calendarConnection().subject.empty()) {
-            auto sync=calendarRepository.calendarTaskStatus(id);if(!sync.empty())draft.detail+=L"  \u00b7  Google Calendar: "+sync;
-        }
         showEditor(editor.show(parent,draft));
     }
     bool notchToolClosed(HWND tool) override {
@@ -528,7 +517,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             L"While typing a task\nEnter  Add it\nCtrl+Enter  Open it with every detail\n\n"
             L"Quick capture understands phrases such as \"Meeting tomorrow at 3pm #important\" in English and Arabic. Nothing is saved until you accept it.\n\n"
             L"Reminders, focus, the stopwatch and power schedules continue while the notch is closed. Choose Exit Perch to stop them.\n\n"
-            L"Your tasks are saved offline in:\n"+dataDirectory+L"\n\nGoogle Calendar is optional. No account is needed for local tasks. No tracking.";
+            L"Your tasks are saved offline in:\n"+dataDirectory+L"\n\nNo account is needed. No tracking.";
         ui::showMessage(dialogOwner(),L"About Perch",L"About & shortcuts",text);
     }
     // Dialogs open over the notch. Without one they appear in the middle of the screen.
@@ -545,7 +534,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         }
         // A tool sees its own keys first. Whatever it leaves moves the focus around the whole notch.
         if(editor.translate(message)||prayers.translate(message)||localCalendar.translate(message)||powerWindow.translate(message)||
-           calendarWindow.translate(message)||stopwatch.translate(message)||shelf.translate(message)||extras.translate(message))return true;
+           stopwatch.translate(message)||shelf.translate(message)||extras.translate(message))return true;
         return notch.translate(message);
     }
     // Tray, settings and data --------------------------------------------------------------
@@ -603,7 +592,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         cards.show(std::move(card));
     }
     void importFrom(const std::wstring& source) {
-        int added=repository.importTasks(source);calendarSync.changed();refresh();
+        int added=repository.importTasks(source);refresh();
         notice(added?L"Copied "+dayapp::number(added)+(added==1?L" task.":L" tasks."):L"Every task in that file is already here.");
     }
     bool chooseFile(bool save,const wchar_t* title,const wchar_t* filter,const wchar_t* extension,std::wstring& path) {
@@ -717,7 +706,6 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         if(taskbarCreated&&message==taskbarCreated){tray.shellRestarted();tray.add(window);return 0;}
         switch(message) {
         case WM_CREATE:
-            calendarSync.attach(window);
             if(options.synchronizeClock)googleClock.sync();
             if(!SetTimer(window,4,1000,nullptr))throw std::runtime_error("Could not start reminders and automatic clock synchronization.");
             started();return 0;
@@ -732,22 +720,20 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         case WM_TIMER:
             if(w==2)checkReminder();
             else if(w==4)everySecond();
-            else if(w==CalendarSyncService::timerId){calendarSync.tick();calendarWindow.update();if(!calendarSync.busy())refresh();}
             return 0;
-        case CalendarSyncService::completedMessage:calendarSync.completed();calendarWindow.update();refresh();return 0;
-        case WM_TIMECHANGE:refresh();calendarSync.changed();if(options.synchronizeClock)googleClock.sync(ClockSync::Refresh);return 0;
+        case WM_TIMECHANGE:refresh();if(options.synchronizeClock)googleClock.sync(ClockSync::Refresh);return 0;
         case WM_POWERBROADCAST:
             if(w==PBT_APMSUSPEND){focusTimer.pause(GetTickCount64());notch.tick();}
             // Windows tells only top-level windows about sleep. The power schedule is a panel.
             if(powerWindow.handle())SendMessageW(powerWindow.handle(),message,w,l);
-            if(w==PBT_APMRESUMEAUTOMATIC){armReminder();calendarSync.changed();if(options.synchronizeClock)googleClock.sync(ClockSync::Refresh);}return TRUE;
+            if(w==PBT_APMRESUMEAUTOMATIC){armReminder();if(options.synchronizeClock)googleClock.sync(ClockSync::Refresh);}return TRUE;
         case WM_CLOSE:notch.collapse(true);return 0;
         case WM_QUERYENDSESSION:return TRUE;
         case WM_ENDSESSION:if(w)exitNow();return 0;
         case WM_DESTROY:
             extras.stop();
             notch.enable(false,nullptr);cards.clear();prayers.stopAdhan();registerShortcut(0);tray.remove();
-            for(UINT_PTR timer:{UINT_PTR(2),UINT_PTR(4),UINT_PTR(CalendarSyncService::timerId)})KillTimer(window,timer);
+            for(UINT_PTR timer:{UINT_PTR(2),UINT_PTR(4)})KillTimer(window,timer);
             PostQuitMessage(0);return 0;
         }
         return DefWindowProcW(window,message,w,l);
@@ -763,8 +749,8 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         }
     }
 };
-MainWindow::MainWindow(SqliteRepository& repository,std::wstring directory,std::unique_ptr<CalendarGateway> gateway,AppOptions options)
-    :impl_(new Impl(repository,std::move(directory),std::move(gateway),options)){}
+MainWindow::MainWindow(SqliteRepository& repository,std::wstring directory,AppOptions options)
+    :impl_(new Impl(repository,std::move(directory),options)){}
 MainWindow::~MainWindow()=default;
 HWND MainWindow::create(HINSTANCE instance,bool background) {
     impl_->startHidden=background;

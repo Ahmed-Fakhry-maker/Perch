@@ -56,10 +56,6 @@ Calendar shows Gregorian and Umm al-Qura Hijri months together. Perch checks
 Google time and corrects the Windows clock when it is off by two seconds or more
 and Windows allows it. Force sync Windows corrects it now and may ask for approval.
 
-GOOGLE CALENDAR (OPTIONAL)
-See GOOGLE_CALENDAR_SETUP.txt. Perch publishes scheduled tasks that have reminders.
-It does not import changes made in Google Calendar.
-
 WHAT'S PLAYING
 The notch shows the title and the minutes and seconds of the video or audio that is
 playing, with Previous, Play/Pause and Next buttons right beside it. No need to

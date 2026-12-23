@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>airplane</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M12 3.2 C12.83 3.2 13.5 4.2 13.5 5.4 L13.5 9.8 L20.4 14 L20.4 15.6 L13.5 13.8 L13.5 17.6 L15.8 19.3 L15.8 20.6 L12 19.7 L8.2 20.6 L8.2 19.3 L10.5 17.6 L10.5 13.8 L3.6 15.6 L3.6 14 L10.5 9.8 L10.5 5.4 C10.5 4.2 11.17 3.2 12 3.2 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M12 3.2 C12.83 3.2 13.5 4.2 13.5 5.4 L13.5 9.8 L20.4 14 L20.4 15.6 L13.5 13.8 L13.5 17.6 L15.8 19.3 L15.8 20.6 L12 19.7 L8.2 20.6 L8.2 19.3 L10.5 17.6 L10.5 13.8 L3.6 15.6 L3.6 14 L10.5 9.8 L10.5 5.4 C10.5 4.2 11.17 3.2 12 3.2 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

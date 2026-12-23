@@ -49,7 +49,7 @@ public:
         list.push_back(feature(OpenTimers, static_cast<int>(ui::Icon::Hourglass), L"Timers",
             L"timer countdown alarm egg tea kitchen minutes count down \u0645\u0624\u0642\u062A \u0639\u062F \u062A\u0646\u0627\u0632\u0644\u064A \u0645\u0646\u0628\u0647",
             count ? number(count) + L" running" : L"", L"Timers"));
-        list.push_back(feature(OpenWater, static_cast<int>(ui::Icon::Drop), L"Water reminders",
+        list.push_back(feature(OpenWater, static_cast<int>(ui::Icon::Water), L"Water reminders",
             L"drink hydrate hydration glass glasses health \u0645\u0627\u0621 \u0634\u0631\u0628 \u062A\u0630\u0643\u064A\u0631", onOff(state_.water.on)));
         list.push_back(feature(ToggleAwake, static_cast<int>(ui::Icon::Cup), L"Keep awake",
             L"caffeine coffee insomnia stay awake no sleep prevent sleep screen on presentation \u0645\u0646\u0639 \u0627\u0644\u0646\u0648\u0645 \u0627\u0644\u0634\u0627\u0634\u0629",

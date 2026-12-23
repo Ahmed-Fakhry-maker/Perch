@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>gauge</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M5.99 19.51 C2.67 16.19 2.67 10.81 5.99 7.49 C9.31 4.17 14.69 4.17 18.01 7.49 C21.33 10.81 21.33 16.19 18.01 19.51 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M5.99 19.51 C2.67 16.19 2.67 10.81 5.99 7.49 C9.31 4.17 14.69 4.17 18.01 7.49 C21.33 10.81 21.33 16.19 18.01 19.51" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M12 13.5 L16.2 9.3" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M13.8 13.5 C13.8 14.49 12.99 15.3 12 15.3 C11.01 15.3 10.2 14.49 10.2 13.5 C10.2 12.51 11.01 11.7 12 11.7 C12.99 11.7 13.8 12.51 13.8 13.5 Z" fill="#80e5c5"/>
+  </g>
+</svg>

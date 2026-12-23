@@ -1,8 +1,6 @@
 #pragma once
 #include "../platform/windows_util.h"
 #include "../application/task_service.h"
-#include "../application/calendar_sync.h"
-#include "../application/calendar_gateway.h"
 #include <commctrl.h>
 #include <memory>
 
@@ -19,7 +17,7 @@ class MainWindow {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 public:
-    MainWindow(SqliteRepository& repository, std::wstring dataDirectory, std::unique_ptr<CalendarGateway> gateway, AppOptions options = {});
+    MainWindow(SqliteRepository& repository, std::wstring dataDirectory, AppOptions options = {});
     ~MainWindow();
     // Starts Perch behind the notch. In the background it waits closed; otherwise the notch opens.
     HWND create(HINSTANCE instance, bool background);

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>hourglass</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M7 3.5 L17 3.5 L17 6 C17 8.8 14.5 10.5 13 12 C14.5 13.5 17 15.2 17 18 L17 20.5 L7 20.5 L7 18 C7 15.2 9.5 13.5 11 12 C9.5 10.5 7 8.8 7 6 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M5.5 3.5 L18.5 3.5 M5.5 20.5 L18.5 20.5" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M7 3.5 L7 6 C7 8.8 9.5 10.5 11 12 C9.5 13.5 7 15.2 7 18 L7 20.5" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-3" data-name="line" d="M17 3.5 L17 6 C17 8.8 14.5 10.5 13 12 C14.5 13.5 17 15.2 17 18 L17 20.5" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M9.4 19.5 C9.9 18.1 10.9 17.3 12 17.1 C13.1 17.3 14.1 18.1 14.6 19.5 Z" fill="#80e5c5"/>
+  </g>
+</svg>

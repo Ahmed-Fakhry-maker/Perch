@@ -28,6 +28,7 @@ Notch colors, sizes and motion are in [the notch plan](docs/NOTCH.md). Panels ar
 - A tool has one header: back, its name, the pin and collapse. Back and Escape always return to the view it was opened from.
 - The notch fits around what a tool needs, and scrolls only when the screen is too short.
 - Unsaved work is never lost by closing the notch or clicking elsewhere.
+- Button icons are one family, drawn in VectorCraft: a 24-unit square, 2-unit round strokes, small solid accents and a soft tint inside closed shapes. They live in `resources/icons`; run `tools/generate-button-icons.py` after changing one. High contrast leaves the tint out.
 - Show focus on every control. Never rely on color alone.
 - Nothing may overlap or be cut off at any width; `tests/app_tests.cpp` and `tests/window_layout_tests.cpp` check this.
 - Passive updates never take focus. Cards stack at the lower right, four at most.

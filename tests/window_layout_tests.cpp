@@ -1,4 +1,3 @@
-#include "../src/presentation/calendar_window.h"
 #include "../src/presentation/local_calendar_window.h"
 #include "../src/presentation/stopwatch_window.h"
 #include "../src/presentation/power_window.h"
@@ -6,7 +5,6 @@
 #include "../src/presentation/task_editor.h"
 #include "../src/presentation/message_dialog.h"
 #include "../src/presentation/responsive_layout.h"
-#include "../src/infrastructure/sqlite_repository.h"
 #include "../src/platform/prayer_location.h"
 #include "../src/platform/google_time.h"
 #include <gdiplus.h>
@@ -17,13 +15,6 @@ using namespace dayapp;
 namespace {
 int checks=0;
 void expect(bool ok,const std::string& message){++checks;if(!ok)throw std::runtime_error(message);}
-struct OfflineGateway : CalendarGateway {
-    CalendarConnection authorize(const CalendarConfig&,const CalendarConnection&) override {return {};}
-    CalendarResult synchronize(const CalendarConfig&,const CalendarWork&,std::int64_t) override {return {};}
-    void disconnect(const CalendarConfig&,const CalendarConnection&) override {}
-    void cancel() override {} void reset() override {}
-    bool hasCredentials(const CalendarConfig&,const CalendarConnection&) override {return false;}
-};
 HWND ownWindow(const wchar_t* className) {
     HWND result=nullptr;
     for(HWND w=GetTopWindow(nullptr);w;w=GetWindow(w,GW_HWNDNEXT)) {
@@ -88,10 +79,7 @@ int main() {
     ShowWindow(owner,SW_SHOWNOACTIVATE); // panels count as visible only inside a visible owner
     int result=0;
     try {
-        SqliteRepository repository(L":memory:");
-        CalendarSyncService service(repository,std::unique_ptr<CalendarGateway>(new OfflineGateway));
         GoogleClock clock(false);
-        {CalendarWindow window(service);window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.Calendar",nullptr),"Google Calendar");}
         {TaskEditor window([](EditorAction){});TaskDraft draft;window.show(owner,draft);check(window.handle(),"New task");
             draft.id=1;draft.title=L"Edit";draft.dueAt=1798761600;draft.detail=L"Added today";window.show(owner,draft);window.fail(L"A message that explains what is missing before this task can be saved.");check(window.handle(),"Edit task");}
         {StopwatchWindow window;window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.Stopwatch",nullptr),"Stopwatch");}

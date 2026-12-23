@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>sun</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M16.2 12 C16.2 14.32 14.32 16.2 12 16.2 C9.68 16.2 7.8 14.32 7.8 12 C7.8 9.68 9.68 7.8 12 7.8 C14.32 7.8 16.2 9.68 16.2 12 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M16.2 12 C16.2 14.32 14.32 16.2 12 16.2 C9.68 16.2 7.8 14.32 7.8 12 C7.8 9.68 9.68 7.8 12 7.8 C14.32 7.8 16.2 9.68 16.2 12 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M18.9 12 L20.7 12 M16.88 16.88 L18.15 18.15 M12 18.9 L12 20.7 M7.12 16.88 L5.85 18.15 M5.1 12 L3.3 12 M7.12 7.12 L5.85 5.85 M12 5.1 L12 3.3 M16.88 7.12 L18.15 5.85" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
