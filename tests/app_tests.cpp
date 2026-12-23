@@ -8,6 +8,7 @@
 #include "../src/presentation/motion.h"
 #include "../src/presentation/tool_panel.h"
 #include "../src/presentation/theme.h"
+#include "snapshot.h"
 #include <gdiplus.h>
 #include <functional>
 #include <iostream>
@@ -60,11 +61,26 @@ void checkFit(HWND content,const char* name) {
         if(!IsWindowVisible(child))continue;
         RECT r{};GetWindowRect(child,&r);MapWindowPoints(nullptr,content,reinterpret_cast<POINT*>(&r),2);
         if(r.left<0||r.top<0||r.right>client.right||r.bottom>client.bottom)throw std::runtime_error(std::string(name)+": a control is cut off");
-        for(auto& other:placed){RECT overlap{};if(IntersectRect(&overlap,&r,&other)&&GetDlgCtrlID(child)!=3007)throw std::runtime_error(std::string(name)+": controls overlap, id "+std::to_string(GetDlgCtrlID(child)));}
-        if(GetDlgCtrlID(child)!=3007)placed.push_back(r);
+        for(auto& other:placed){RECT overlap{};if(IntersectRect(&overlap,&r,&other)&&!EqualRect(&overlap,&r))throw std::runtime_error(std::string(name)+": controls overlap, id "+std::to_string(GetDlgCtrlID(child)));}
+        placed.push_back(r);
         ++checks;
     }
 }
+// Runs SQL on the test database beside the app, to make a save fail on purpose.
+void sql(const std::wstring& file,const char* text) {
+    HMODULE module=LoadLibraryW(L"winsqlite3.dll");expect(module!=nullptr,"SQLite is part of Windows");
+    auto open=reinterpret_cast<int(__stdcall*)(const void*,void**)>(GetProcAddress(module,"sqlite3_open16"));
+    auto run=reinterpret_cast<int(__stdcall*)(void*,const char*,void*,void*,char**)>(GetProcAddress(module,"sqlite3_exec"));
+    auto close=reinterpret_cast<int(__stdcall*)(void*)>(GetProcAddress(module,"sqlite3_close"));
+    void* database=nullptr;bool done=!open(file.c_str(),&database)&&!run(database,text,nullptr,nullptr,nullptr);
+    close(database);FreeLibrary(module);expect(done,"the test database accepts the change");
+}
+// The shortcut that starts a focus session.
+void startFocus(HWND notch) {
+    for(int i=0;i<2;++i)if(windowText(GetDlgItem(notch,3080+i))==L"Start Focus"){click(notch,3080+i);return;}
+    expect(false,"the task view offers a focus session");
+}
+bool chosen(HWND notch,int id){return SendDlgItemMessageW(notch,id,BM_GETCHECK,0,0)==BST_CHECKED;}
 // The search result that Enter opens.
 HWND best(HWND notch) {
     HWND found=GetDlgItem(notch,LOWORD(SendMessageW(notch,DM_GETDEFID,0,0)));return found&&IsWindowVisible(found)?found:nullptr;
@@ -167,27 +183,31 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
 
     open();SetWindowTextW(finder,L"completed tasks");click(notch,GetDlgCtrlID(best(notch)));pump(application,320);
     int done=repository.counts().completed;
-    expect(done>0&&windowText(GetDlgItem(notch,3027)).find(L"Completed")!=std::wstring::npos,"lists open in the notch");checkFit(notch,"completed list");
+    expect(done>0&&chosen(notch,3144)&&!chosen(notch,3140),"lists open in the notch");checkFit(notch,"completed list");
     expect(windowText(GetDlgItem(notch,3050)).find(L"Reopen ")==0,"completed tasks can be reopened");
     click(notch,3050);pump(application,700);expect(repository.counts().completed==done-1,"reopened");
     click(notch,3003);pump(application,320);
 
     std::vector<TaskId> fillers;for(int i=0;i<10;++i)fillers.push_back(repository.insert(NewTask(L"Filler "+number(i))).id);
-    click(notch,3002);pump(application,320);auto top=windowText(GetDlgItem(notch,3060));
-    expect(!IsWindowEnabled(GetDlgItem(notch,3028))&&IsWindowEnabled(GetDlgItem(notch,3029)),"longer lists have pages");checkFit(notch,"pages");
-    click(notch,3029);pump(application,320);expect(windowText(GetDlgItem(notch,3060))!=top,"next tasks");
-    for(int i=0;i<40;++i)click(notch,3029);
-    expect(!IsWindowEnabled(GetDlgItem(notch,3029))&&IsWindowVisible(GetDlgItem(notch,3060)),"the last page has tasks");
-    SendMessageW(notch,WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA),0);pump(application,50);expect(IsWindowEnabled(GetDlgItem(notch,3029))!=FALSE,"the wheel turns pages");
-    for(int i=0;i<40;++i)click(notch,3028);
-    expect(windowText(GetDlgItem(notch,3060))==top,"back to the first page");
+    click(notch,3002);pump(application,320);auto top=windowText(GetDlgItem(notch,3060)),second=windowText(GetDlgItem(notch,3061));
+    HWND track=GetDlgItem(notch,3180);auto place=[&]{SCROLLINFO info{};info.cbSize=sizeof(info);info.fMask=SIF_ALL;GetScrollInfo(track,SB_CTL,&info);return info;};
+    expect(IsWindowVisible(track)&&place().nPos==0&&place().nMax+1==repository.counts().active&&place().nPage==3,"longer lists show where they are");checkFit(notch,"long list");snapshot(notch,L"home-long");
+    SendMessageW(notch,WM_MOUSEWHEEL,MAKEWPARAM(0,-WHEEL_DELTA),0);pump(application,50);expect(windowText(GetDlgItem(notch,3060))==second,"the wheel moves one task at a time");
+    SendMessageW(notch,WM_VSCROLL,SB_PAGEDOWN,reinterpret_cast<LPARAM>(track));expect(place().nPos==4,"the track moves three");
+    for(int i=0;i<40;++i)SendMessageW(notch,WM_VSCROLL,SB_LINEDOWN,reinterpret_cast<LPARAM>(track));
+    expect(place().nPos==repository.counts().active-3&&IsWindowVisible(GetDlgItem(notch,3062)),"the end is full of tasks");
+    SetFocus(GetDlgItem(notch,3060));for(int i=0;i<8;++i)key(GetFocus(),VK_PRIOR);
+    expect(windowText(GetDlgItem(notch,3060))==top,"and back to the first");
     int before=repository.counts().all;SetFocus(GetDlgItem(notch,3060));key(GetFocus(),VK_DELETE);
     expect(repository.counts().all==before-1,"Delete removes a task");click(notch,3009);pump(application,50);expect(repository.counts().all==before,"Undo restores it");
-    HWND more=GetDlgItem(notch,3008);expect(windowText(more)==L"Show more"&&!IsWindowVisible(GetDlgItem(notch,3063)),"three tasks at first");
-    click(notch,3008);pump(application,320);expect(IsWindowVisible(GetDlgItem(notch,3067))&&windowText(more)==L"Show less"&&AppSettings(directory).longList,"eight on request, remembered");checkFit(notch,"long list");
     SetFocus(GetDlgItem(notch,3060));key(GetFocus(),VK_DOWN);expect(GetFocus()==GetDlgItem(notch,3061),"arrows move between tasks");
+    key(GetFocus(),VK_DOWN);key(GetFocus(),VK_DOWN);expect(GetFocus()==GetDlgItem(notch,3062)&&place().nPos==1,"past the last one the list moves on");
     key(GetFocus(),VK_F2);pump(application,320);expect(panel(notch,L"Perch.TaskEditor")!=nullptr,"F2 edits");key(GetFocus(),VK_ESCAPE);pump(application,320);
-    click(notch,3008);pump(application,320);expect(!IsWindowVisible(GetDlgItem(notch,3063)),"and back to three");
+    click(notch,3142);pump(application,200);expect(chosen(notch,3142)&&!chosen(notch,3140),"a tab changes the list");checkFit(notch,"upcoming");
+    SetFocus(GetDlgItem(notch,3142));key(GetFocus(),VK_RIGHT);pump(application,200);expect(GetFocus()==GetDlgItem(notch,3143)&&chosen(notch,3143),"and so do the arrow keys");
+    key(GetFocus(),VK_DOWN);expect(GetFocus()!=GetDlgItem(notch,3143),"down leaves the tabs");
+    SetFocus(GetDlgItem(notch,3006));key(GetFocus(),VK_UP);expect(GetFocus()==GetDlgItem(notch,3143),"up returns to them");
+    click(notch,3003);pump(application,320);click(notch,3002);pump(application,320);expect(chosen(notch,3140),"the next visit starts with every task");
     click(notch,3003);pump(application,320);
     repository.remove(wanted.id);for(auto id:fillers)repository.remove(id);
     while(HWND card=find(L"Perch.Card"))click(card,2100);
@@ -201,13 +221,13 @@ void editing(MainWindow& application,SqliteRepository& repository,HWND window,HW
     expect(editor&&GetFocus()==GetDlgItem(editor,901),"the plus on an empty line starts a task with every detail");checkFit(notch,"editor");checkFit(editor,"new task");
     int before=repository.counts().all;
     click(editor,909);pump(application,50);expect(repository.counts().all==before&&panel(notch,L"Perch.TaskEditor"),"a task needs a name");
-    SetDlgItemTextW(editor,901,L"Renew the licence");expect(!IsWindowVisible(GetDlgItem(editor,902)),"no date unless wanted");
-    click(editor,915);pump(application,320);expect(IsWindowVisible(GetDlgItem(editor,902))&&IsWindowVisible(GetDlgItem(editor,905)),"a day opens date, time, reminder and repeat");checkFit(editor,"scheduled task");
+    SetDlgItemTextW(editor,901,L"Renew the licence");expect(windowText(GetDlgItem(editor,902))==L"Date, None"&&!IsWindowEnabled(GetDlgItem(editor,903))&&chosen(notch,3153),"no date unless wanted");snapshot(notch,L"editor-new");
+    click(notch,3151);pump(application,320);expect(IsWindowEnabled(GetDlgItem(editor,903))&&IsWindowEnabled(GetDlgItem(editor,905))&&chosen(notch,3151),"a day opens time, reminder and repeat");checkFit(editor,"scheduled task");
     SendDlgItemMessageW(editor,904,CB_SETCURSEL,2,0);SendDlgItemMessageW(editor,905,CB_SETCURSEL,RepeatWeekly,0);click(editor,906);
-    click(editor,908);pump(application,320);HWND calendar=panel(notch,L"Perch.LocalCalendar");
+    click(editor,902);pump(application,320);HWND calendar=panel(notch,L"Perch.LocalCalendar");
     expect(calendar&&!panel(notch,L"Perch.TaskEditor"),"the calendar opens for the date");
     key(GetFocus(),VK_ESCAPE);pump(application,320);expect(panel(notch,L"Perch.TaskEditor")&&windowText(GetDlgItem(editor,901))==L"Renew the licence","and returns with nothing lost");
-    click(editor,908);pump(application,320);
+    click(editor,902);pump(application,320);
     for(HWND child=GetWindow(calendar,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))if(windowText(child)==L"Use for task"){click(calendar,GetDlgCtrlID(child));break;}
     pump(application,320);expect(panel(notch,L"Perch.TaskEditor")!=nullptr,"a chosen time returns to the task");
     click(editor,909);pump(application,320);
@@ -216,23 +236,24 @@ void editing(MainWindow& application,SqliteRepository& repository,HWND window,HW
     expect(IsWindowVisible(entry)&&!panel(notch,L"Perch.TaskEditor"),"saving returns to the list");
 
     int row=0;while(row<3&&windowText(GetDlgItem(notch,3060+row)).find(L"Renew the licence")==std::wstring::npos)++row;expect(row<3,"it is listed");
-    click(notch,3060+row);pump(application,320);expect(windowText(editor)==L"Edit task"&&windowText(GetDlgItem(editor,911))==L"Complete","a task opens with its details");checkFit(editor,"edit task");
+    click(notch,3060+row);pump(application,320);expect(windowText(editor)==L"Edit task"&&windowText(GetDlgItem(editor,911))==L"Complete","a task opens with its details");checkFit(editor,"edit task");checkFit(notch,"edit task header");snapshot(notch,L"editor-edit");
+    SetFocus(GetDlgItem(editor,902));auto dayText=windowText(GetDlgItem(editor,902));key(GetFocus(),VK_UP);expect(windowText(GetDlgItem(editor,902))!=dayText,"the up key takes the next day");key(GetFocus(),VK_DOWN);expect(windowText(GetDlgItem(editor,902))==dayText,"and down the one before");
     SetDlgItemTextW(editor,901,L"Renew the driving licence");SetFocus(GetDlgItem(editor,901));
     key(GetFocus(),VK_ESCAPE);expect(panel(notch,L"Perch.TaskEditor")!=nullptr,"the first Escape protects unsaved changes");
     click(notch,3003);pump(application,320);expect(!panel(notch,L"Perch.TaskEditor"),"the notch may close meanwhile");
     click(notch,3001);pump(application,320);expect(panel(notch,L"Perch.TaskEditor")&&windowText(GetDlgItem(editor,901))==L"Renew the driving licence","and opens where the work was left");
-    click(editor,907);click(editor,906);click(editor,909);pump(application,320);
+    click(notch,3153);click(editor,906);click(editor,909);pump(application,320);
     auto changed=repository.get(saved.id);expect(changed.title==L"Renew the driving licence"&&!changed.dueAt&&!changed.starred&&changed.repeat==RepeatNone,"every change is saved together");
     click(notch,3009);pump(application,50);auto back=repository.get(saved.id);
     expect(back.title==saved.title&&back.dueAt==saved.dueAt&&back.starred&&back.repeat==RepeatWeekly&&back.reminderMinutes==saved.reminderMinutes,"and one Undo restores them all");
 
     SetWindowTextW(entry,L"Meeting tomorrow at 3pm #important");SendMessageW(notch,WM_TIMER,4,0);pump(application,320);click(notch,3033);pump(application,320);
-    expect(panel(notch,L"Perch.TaskEditor")&&windowText(GetDlgItem(editor,901))==L"Meeting"&&IsWindowVisible(GetDlgItem(editor,902))&&windowText(entry).empty(),"typed details move to the editor");
+    expect(panel(notch,L"Perch.TaskEditor")&&windowText(GetDlgItem(editor,901))==L"Meeting"&&chosen(notch,3151)&&windowText(entry).empty(),"typed details move to the editor");
     SendMessageW(window,restorePerchMessage,0,0);pump(application,320);expect(panel(notch,L"Perch.TaskEditor")!=nullptr,"the tray returns to unsaved work");
     click(editor,910);pump(application,320);expect(!panel(notch,L"Perch.TaskEditor"),"Cancel discards it");
 
     auto openSaved=[&]{for(int i=0;i<3;++i)if(windowText(GetDlgItem(notch,3060+i)).find(L"Renew the licence")!=std::wstring::npos){click(notch,3060+i);break;}pump(application,320);expect(panel(notch,L"Perch.TaskEditor")!=nullptr,"open the saved task");};
-    openSaved();click(editor,912);pump(application,320);expect(IsWindowVisible(GetDlgItem(notch,3023))!=FALSE,"focus starts from a task");key(GetFocus(),VK_ESCAPE);pump(application,320);
+    openSaved();click(notch,3170);pump(application,320);expect(IsWindowVisible(GetDlgItem(notch,3023))!=FALSE,"focus starts from a task");key(GetFocus(),VK_ESCAPE);pump(application,320);
     openSaved();int all=repository.counts().all;click(editor,913);pump(application,320);expect(repository.counts().all==all-1&&IsWindowVisible(entry),"delete");
     click(notch,3009);pump(application,50);expect(repository.counts().all==all,"and undo");
     openSaved();click(editor,911);pump(application,320);expect(repository.get(saved.id).dueAt>saved.dueAt||repository.get(saved.id).completed||repository.counts().all>all,"completing a repeating task brings the next one");
@@ -259,8 +280,16 @@ void app(const std::wstring& directory) {
 
     click(notch,3002);pump(application,320);
     expect(IsWindowVisible(GetDlgItem(notch,3060))&&!windowText(GetDlgItem(notch,3060)).compare(0,25,L"Send the revised drawings"),"important task first");
-    expect(IsWindowVisible(GetDlgItem(notch,3062))!=FALSE,"three rows");checkFit(notch,"tasks");
+    expect(IsWindowVisible(GetDlgItem(notch,3062))!=FALSE,"three rows");checkFit(notch,"tasks");snapshot(notch,L"home");
+    {RECT size{};GetClientRect(notch,&size);expect(MulDiv(size.bottom,96,ui::windowDpi(notch))<=164,"the task view has the notch's one height");}
     HWND entry=GetDlgItem(notch,3006);
+    // A save that fails keeps the text, says so, and works again with one more Enter.
+    sql(directory+L"\\tasks.db","CREATE TRIGGER refuse BEFORE INSERT ON tasks BEGIN SELECT RAISE(ABORT,'The disk is full.'); END;");
+    SetWindowTextW(entry,L"Call the printer");click(notch,3007);pump(application,50);snapshot(notch,L"home-not-saved");
+    expect(windowText(entry)==L"Call the printer"&&!IsWindowVisible(GetDlgItem(notch,3080))&&repository.counts().active==4,"a failed save keeps the text and says so");checkFit(notch,"not saved");
+    sql(directory+L"\\tasks.db","DROP TRIGGER refuse;");
+    click(notch,3007);pump(application,50);expect(windowText(entry).empty()&&IsWindowVisible(GetDlgItem(notch,3080))&&repository.counts().active==5,"trying again saves it");
+    click(notch,3009);pump(application,50);
     SetWindowTextW(entry,L"Plain errand");click(notch,3007);pump(application,320);
     expect(repository.counts().active==5&&windowText(entry).empty(),"plain text is saved literally and the entry clears");
     expect(IsWindowEnabled(GetDlgItem(notch,3009))!=FALSE,"undo is offered");
@@ -268,14 +297,14 @@ void app(const std::wstring& directory) {
 
     SetWindowTextW(entry,L"Meeting tomorrow at 3pm #important");SendMessageW(notch,WM_TIMER,4,0);pump(application,320);
     expect(IsWindowVisible(GetDlgItem(notch,3010))&&IsWindowVisible(GetDlgItem(notch,3011))&&IsWindowVisible(GetDlgItem(notch,3012)),"time, importance and reminder chips");
-    checkFit(notch,"capture");
+    checkFit(notch,"capture");snapshot(notch,L"capture");
     click(notch,3012);click(notch,3017);pump(application,320);
     auto meeting=repository.page(Query{},0,1).front();
     expect(meeting.title==L"Meeting"&&meeting.starred&&meeting.reminderMinutes==0&&localTaskTime(meeting.dueAt).wHour==15,"reviewed capture is saved in one step");
     SetWindowTextW(entry,L"Meeting tomorrow at 3pm #important");click(notch,3017);pump(application,320);
-    expect(IsWindowVisible(GetDlgItem(notch,3018))&&repository.counts().active==5,"a duplicate asks first");checkFit(notch,"duplicate");
+    expect(IsWindowVisible(GetDlgItem(notch,3018))&&repository.counts().active==5,"a duplicate asks first");checkFit(notch,"duplicate");snapshot(notch,L"capture-duplicate");
     click(notch,3019);pump(application,320);expect(repository.counts().active==6,"add anyway");
-    SetWindowTextW(entry,L"Lunch tomorrow");SendMessageW(notch,WM_TIMER,4,0);pump(application,320);checkFit(notch,"missing time");
+    SetWindowTextW(entry,L"Lunch tomorrow");SendMessageW(notch,WM_TIMER,4,0);pump(application,320);checkFit(notch,"missing time");snapshot(notch,L"capture-missing");
     click(notch,3017);expect(repository.counts().active==6&&windowText(entry)==L"Lunch tomorrow","a missing time blocks saving and keeps the text");
     click(notch,3013);pump(application,50);expect(windowText(entry)==L"Lunch tomorrow 9:00","a suggestion completes the time");
     click(notch,3016);pump(application,320);expect(repository.findDuplicate(L"Lunch tomorrow 9:00",0)!=0,"keep original text saves every word");
@@ -284,7 +313,7 @@ void app(const std::wstring& directory) {
     expect(!IsWindowVisible(entry)&&windowText(entry)==L"Draft that stays","collapsing keeps the draft");
     SetWindowTextW(entry,L"");
 
-    click(notch,3002);pump(application,320);click(notch,3005);pump(application,320);
+    click(notch,3002);pump(application,320);startFocus(notch);pump(application,320);
     expect(IsWindowVisible(GetDlgItem(notch,3023))!=FALSE,"focus durations");
     HWND fieldLabel=GetWindow(GetDlgItem(notch,3023),GW_HWNDPREV);
     expect(windowText(fieldLabel)==L"Focus minutes"&&IsWindowVisible(fieldLabel),"duration fields are labelled");checkFit(notch,"focus setup");
@@ -335,9 +364,9 @@ void app(const std::wstring& directory) {
     click(notch,3002);pump(application,320);click(notch,3039);pump(application,320);SetDlgItemTextW(notch,3030,L"hide the notch");click(notch,GetDlgCtrlID(best(notch)));pump(application,320);
     expect(!find(L"Perch.Notch")&&!AppSettings(directory).notch,"the notch can be hidden");
     SendMessageW(window,restorePerchMessage,0,0);pump(application,320);notch=find(L"Perch.Notch");expect(notch&&IsWindowVisible(GetDlgItem(notch,3006)),"the tray still opens everything");
-    checkFit(notch,"exit button");
+    checkFit(notch,"back again");
     // A running focus session must be confirmed before the Exit button ends anything.
-    click(notch,3005);pump(application,320);click(notch,3020);pump(application,320);
+    startFocus(notch);pump(application,320);click(notch,3020);pump(application,320);
     expect(IsWindowVisible(GetDlgItem(notch,3034))!=FALSE,"the focus view has an Exit button");checkFit(notch,"focus exit");
     static bool asked;asked=false;
     SetTimer(nullptr,0,200,[](HWND,UINT,UINT_PTR id,DWORD){
@@ -346,10 +375,17 @@ void app(const std::wstring& directory) {
     click(notch,3034);pump(application,700);
     expect(asked&&IsWindow(window),"Exit asks first while focus runs, and Cancel keeps Perch open");
     click(notch,3022);pump(application,320);
-    SendMessageW(window,restorePerchMessage,0,0);pump(application,320);
-    notch=find(L"Perch.Notch");
-    expect(IsWindowVisible(GetDlgItem(notch,3034))&&windowText(GetDlgItem(notch,3034))==L"Exit Perch","the task view has an Exit button");
-    SendMessageW(notch,WM_COMMAND,MAKEWPARAM(3034,BN_CLICKED),0);
+    // Nothing to do yet, with long and Arabic titles after it.
+    for(auto& kept:repository.page(Query{},0,200))repository.remove(kept.id);
+    SendMessageW(window,restorePerchMessage,0,0);pump(application,320);notch=find(L"Perch.Notch");
+    click(notch,3141);click(notch,3140);pump(application,200);
+    expect(!IsWindowVisible(GetDlgItem(notch,3060))&&!IsWindowVisible(GetDlgItem(notch,3180))&&windowText(GetDlgItem(notch,3140))==L"All","an empty list");checkFit(notch,"empty");snapshot(notch,L"home-empty");
+    repository.insert(NewTask(L"Send the revised drawings for the second floor and the garden to the contractor",currentTime()+86400,-1,true));
+    repository.insert(NewTask(L"\u0627\u062C\u062A\u0645\u0627\u0639 \u0645\u0639 \u0627\u0644\u0645\u0642\u0627\u0648\u0644 \u0644\u0645\u0631\u0627\u062C\u0639\u0629 \u0627\u0644\u0631\u0633\u0648\u0645\u0627\u062A",currentTime()+2*86400,-1,false));
+    repository.insert(NewTask(L"Pick up coffee beans"));
+    click(notch,3141);click(notch,3140);pump(application,200);checkFit(notch,"long titles");snapshot(notch,L"home-long-titles");
+    click(notch,3039);pump(application,320);SetDlgItemTextW(notch,3030,L"exit perch");expect(best(notch)&&windowText(best(notch))==L"Exit Perch","Exit is one search away");
+    PostMessageW(notch,WM_COMMAND,MAKEWPARAM(GetDlgCtrlID(best(notch)),BN_CLICKED),0);
     for(MSG message{};IsWindow(window)&&GetMessageW(&message,nullptr,0,0)>0;)DispatchMessageW(&message);
     expect(!IsWindow(window)&&!find(L"Perch.Notch"),"the Exit button releases everything");
 }

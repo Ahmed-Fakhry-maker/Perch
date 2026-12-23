@@ -91,6 +91,7 @@ void Panel::place(HWND child, int x, int y, int width, int height) {
 }
 void Panel::relayout() { if (window_) layout(); }
 void Panel::say(const std::wstring& text, bool error) {
+    if (compact()) { sayInNotch(window_, text, error); return; }
     if (!status_) return;
     statusError_ = error; setText(status_, text); InvalidateRect(status_, nullptr, TRUE);
 }
@@ -106,7 +107,7 @@ void Panel::makeBrushes() {
     palette = Palette{}; palette.update();
     if (canvas_) DeleteObject(canvas_);
     if (surface_) DeleteObject(surface_);
-    canvas_ = CreateSolidBrush(palette.canvas); surface_ = CreateSolidBrush(palette.surface);
+    canvas_ = CreateSolidBrush(palette.canvas); surface_ = CreateSolidBrush(compact() ? palette.field : palette.surface);
     if (window_) { parts.attach(window_, palette, dpi_); RedrawWindow(window_, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN); }
 }
 void Panel::layout() {
@@ -170,6 +171,8 @@ LRESULT Panel::dispatch(UINT message, WPARAM w, LPARAM l) {
     case WM_SETTINGCHANGE: case WM_THEMECHANGED: makeBrushes(); return 0;
     case WM_COMMAND: if (l) command(LOWORD(w), HIWORD(w)); return 0;
     case WM_TIMER: timer(w); return 0;
+    case toolHeaderMessage: return header(*reinterpret_cast<ToolHeader*>(l));
+    case toolPickMessage: picked(static_cast<int>(w)); return 0;
     case WM_VSCROLL: if (l) scrolled(reinterpret_cast<HWND>(l), Parts::scrolled(reinterpret_cast<HWND>(l), w)); return 0;
     case WM_DRAWITEM: {
         auto& item = *reinterpret_cast<DRAWITEMSTRUCT*>(l);
@@ -185,7 +188,7 @@ LRESULT Panel::dispatch(UINT message, WPARAM w, LPARAM l) {
         SetTextColor(dc, text); SetBkColor(dc, palette.canvas); return reinterpret_cast<LRESULT>(canvas_);
     }
     case WM_CTLCOLOREDIT: case WM_CTLCOLORLISTBOX: {
-        auto dc = reinterpret_cast<HDC>(w); SetTextColor(dc, palette.text); SetBkColor(dc, palette.surface);
+        auto dc = reinterpret_cast<HDC>(w); SetTextColor(dc, palette.text); SetBkColor(dc, compact() ? palette.field : palette.surface);
         return reinterpret_cast<LRESULT>(surface_);
     }
     case WM_ERASEBKGND: { RECT r{}; GetClientRect(window_, &r); FillRect(reinterpret_cast<HDC>(w), &r, canvas_); return 1; }

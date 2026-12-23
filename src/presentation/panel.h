@@ -3,6 +3,7 @@
 #include "compact_parts.h"
 #include "responsive_layout.h"
 #include "theme.h"
+#include "tool_panel.h"
 #include <vector>
 
 namespace dayapp { namespace ui {
@@ -33,6 +34,8 @@ protected:
     virtual bool draw(const DRAWITEMSTRUCT& item) { (void)item; return false; } // owner-drawn controls other than buttons
     virtual void scrolled(HWND track, int position) { (void)track; (void)position; } // a page track asks for another position
     virtual bool compact() const { return false; } // true: arrange() gets the whole width, with no margins
+    virtual bool header(ToolHeader& header) { (void)header; return false; } // its own tabs and buttons, in place of its category's
+    virtual void picked(int tab) { (void)tab; }                             // one of them was chosen; firstToolButton and up are buttons
     virtual bool primary(int id) const { (void)id; return false; } // buttons drawn in the accent color
     virtual LRESULT message(UINT message, WPARAM w, LPARAM l, bool& handled) { (void)message; (void)w; (void)l; handled = false; return 0; }
 

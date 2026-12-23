@@ -30,8 +30,6 @@ public:
     virtual bool notchCompose(const NewTask& task)=0; // the same for a task that is not saved yet; false when unsaved work came first
     virtual bool notchResume()=0;                     // reopens unsaved details, if there are any
     virtual bool notchToolClosed(HWND tool)=0;        // true when something else was opened instead
-    virtual bool notchExpanded()=0;                   // the long task list
-    virtual void notchExpand(bool on)=0;
     virtual void notchOpenActivity(NotchActivity activity)=0;
     virtual void notchOpenExtra(int id){(void)id;}       // a click on what a feature shows in the notch
     virtual FocusTimer& notchFocus()=0;

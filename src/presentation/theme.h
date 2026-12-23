@@ -104,7 +104,7 @@ inline void rounded(HDC dc, const RECT& rect, float radius, COLORREF background,
     if (outline) { Gdiplus::Pen pen(color(border), 1); graphics.DrawPath(&pen, &path); }
 }
 inline void outlined(HDC dc, const RECT& rect, float radius, COLORREF c, float thickness) {
-    Gdiplus::Graphics graphics(dc); graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    Gdiplus::Graphics graphics(dc); graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias); graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
     float half = thickness / 2, x = rect.left + half, y = rect.top + half, w = rect.right - rect.left - thickness, h = rect.bottom - rect.top - thickness;
     float d = std::min(radius * 2, std::min(w, h)); if (d <= 0) return;
     Gdiplus::GraphicsPath path; path.AddArc(x, y, d, d, 180.f, 90.f); path.AddArc(x+w-d, y, d, d, 270.f, 90.f);

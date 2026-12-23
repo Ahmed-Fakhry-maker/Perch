@@ -31,8 +31,15 @@ public:
     HWND toggle(int id, Icon icon, const std::wstring& title, bool on);
     HWND card(int id, Icon icon, const std::wstring& title, const std::wstring& state = L"", bool arrow = false, bool danger = false);
     HWND action(int id, const std::wstring& text, Look look, bool onCard = false);
-    HWND headerButton(int id, Icon icon, const std::wstring& name);
+    HWND headerButton(int id, Icon icon, const std::wstring& name, bool onCard = false);
     HWND row(int id, Icon icon, const std::wstring& title, const std::wstring& state = L""); // one line, 36 high, with its state at the right
+    // A detail with its name above its value: a button that opens something, a drop-down list, or a 24-hour time.
+    // The last two are the native controls, drawn as a card, so typing and the arrow keys work in them as usual.
+    HWND value(int id, Icon icon, const std::wstring& title, const std::wstring& text);
+    HWND choice(int id, Icon icon, const std::wstring& title, const std::vector<std::wstring>& items, int selected);
+    HWND time(int id, Icon icon, const std::wstring& title, const std::wstring& none); // none: what it says while disabled
+    // A rounded text field. reserve leaves room for a button inside its right end.
+    HWND field(int id, const std::wstring& name, const std::wstring& hint, int limit, int reserve = 0);
     HWND ring(int id, Icon icon, const std::wstring& name, bool onCard = false);
     HWND track(int id, const std::wstring& name); // sends WM_VSCROLL to the parent, as every scroll bar does
 
@@ -40,6 +47,8 @@ public:
     void state(HWND part, const std::wstring& text, bool active = false);
     void title(HWND part, const std::wstring& text);
     void picture(HWND part, Icon icon);
+    void wrong(HWND part, bool on); // a red outline on a field
+    void tip(HWND part, const std::wstring& text); // shown on hover; empty text removes it
     static bool on(HWND part) { return SendMessageW(part, BM_GETCHECK, 0, 0) == BST_CHECKED; }
     void turn(HWND toggle, bool on);
     void choose(HWND part); // selects a tab or option and clears the others in its row
@@ -56,14 +65,15 @@ public:
     bool draw(const DRAWITEMSTRUCT& item);
 
 private:
-    enum class Kind { Tab, Category, Option, Tile, Toggle, Card, Row, Action, Header, Ring, Track };
+    enum class Kind { Tab, Category, Option, Tile, Toggle, Card, Row, Value, Choice, Time, Field, Action, Header, Ring, Track };
     struct Part {
         Kind kind; Icon icon; std::wstring title, state;
         bool active, arrow, danger, onCard; Look look;
         int grip; // where the pointer holds a track's thumb, or -1
+        int reserve; // room inside the right end of a field
     };
     std::map<HWND, Part> parts_;
-    HWND parent_ = nullptr;
+    HWND parent_ = nullptr, tips_ = nullptr;
     Palette palette_;
     int dpi_ = 96;
     HFONT normal_ = nullptr, small_ = nullptr, smallStrong_ = nullptr;
@@ -78,6 +88,10 @@ private:
     void write(HDC dc, const std::wstring& text, double x, double y, int right, HFONT font, COLORREF c) const;
     void paint(HDC dc, HWND control, const Part& part, UINT state);
     void paintRing(HDC dc, HWND control, const Part& part, const RECT& r) const;
+    static bool native(Kind k) { return k == Kind::Choice || k == Kind::Time || k == Kind::Field; }
+    void dress(HWND control, Part& part);
+    void paintNative(HWND control, const Part& part, HDC dc, const RECT& whole) const;
+    bool paintInside(HWND control, const Part& part, WPARAM w, UINT message);
     void paintTrack(HDC dc, HWND control, const RECT& r) const;
     void show(HWND control, bool now = false) const;
     bool trackMouse(HWND control, Part& part, UINT message, LPARAM l);

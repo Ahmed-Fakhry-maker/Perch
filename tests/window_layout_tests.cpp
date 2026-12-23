@@ -43,7 +43,8 @@ void check(HWND window,const char* name) {
             expect(r.left>=0&&r.right<=client.right,std::string(name)+": horizontal overflow: "+describe(child));
             for(std::size_t i=0;i<children.size();++i) {
                 RECT overlap{};
-                expect(!IntersectRect(&overlap,&r,&bounds[i]),std::string(name)+": overlap: "+describe(child)+" / "+describe(children[i]));
+                // A button may sit wholly inside a text field, such as the star of a task.
+                expect(!IntersectRect(&overlap,&r,&bounds[i])||EqualRect(&overlap,&r)||EqualRect(&overlap,&bounds[i]),std::string(name)+": overlap: "+describe(child)+" / "+describe(children[i]));
             }
             children.push_back(child);bounds.push_back(r);++checked;
         }

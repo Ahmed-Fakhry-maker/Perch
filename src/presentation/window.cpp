@@ -497,8 +497,6 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         shelvedCount=kept;shelvedUntil=GetTickCount64()+2500;notch.tick();
     }
     bool notchFollowsScreen() override {return settings.notchFollow;}
-    bool notchExpanded() override {return settings.longList;}
-    void notchExpand(bool on) override {settings.longList=on;guard([&]{settings.save();});}
     FocusTimer& notchFocus() override {return focusTimer;}
     FocusDurations notchDurations() override {return settings.focus;}
     FocusDay notchFocusToday() override {

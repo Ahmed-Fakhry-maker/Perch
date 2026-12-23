@@ -130,6 +130,7 @@ class ResponsiveLayout {
         EndPaint(combo, &state); return true;
     }
     static void themeChild(HWND child) {
+        if (GetPropW(child, L"Perch.Part")) return;
         Palette palette; palette.update();
         if (isClass(child, WC_COMBOBOXW) || isClass(child, WC_EDITW)) {
             SetWindowTheme(child, palette.dark ? L"DarkMode_CFD" : nullptr, nullptr);
@@ -151,6 +152,10 @@ class ResponsiveLayout {
     }
     static LRESULT CALLBACK childProcedure(HWND child, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR data) {
         auto self = reinterpret_cast<ResponsiveLayout*>(data);
+        if (GetPropW(child, L"Perch.Part")) { // the compact parts draw themselves
+            if (message == WM_NCDESTROY) RemoveWindowSubclass(child, childProcedure, 42);
+            return DefSubclassProc(child, message, w, l);
+        }
         if (message == WM_PAINT && dateField(child) && paintDate(child)) return 0;
         if (message == WM_PAINT && isClass(child, WC_EDITW) && paintHint(child)) return 0;
         if (message == WM_PAINT && isClass(child, WC_COMBOBOXW) && paintCombo(child)) return 0;

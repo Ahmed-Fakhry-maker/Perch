@@ -23,7 +23,6 @@ class AppSettings {
 public:
     bool notch=true,notchPrayer=false,notchMedia=true,notchFollow=true;
     int shortcut=0,appearance=2; // 0 follows Windows, 1 light, 2 dark
-    bool longList=false;
     FocusDurations focus;
     bool importOffered=false,startupOffered=false;
     explicit AppSettings(const std::wstring& directory):file_(directory+L"\\settings.ini") {
@@ -39,12 +38,11 @@ public:
         // Until 1.2 "Appearance" colored the window and the notch was always dark. Only a chosen light theme carries over.
         appearance=read(L"Theme",read(L"Appearance",2)==1?1:2);
         if(appearance<0||appearance>2)appearance=2;
-        longList=read(L"LongList",0)!=0;
         importOffered=read(L"ImportOffered",0)!=0;
         startupOffered=read(L"StartupOffered",0)!=0;
     }
     void save() const {
-        write(L"Theme",appearance);write(L"LongList",longList);
+        write(L"Theme",appearance);
         write(L"Notch",notch);write(L"NotchPrayer",notchPrayer);write(L"NotchMedia",notchMedia);write(L"NotchFollow",notchFollow);write(L"CaptureShortcut",shortcut);
         write(L"FocusMinutes",focus.focus);write(L"BreakMinutes",focus.rest);write(L"LongBreakMinutes",focus.longRest);
         write(L"ImportOffered",importOffered);write(L"StartupOffered",startupOffered);

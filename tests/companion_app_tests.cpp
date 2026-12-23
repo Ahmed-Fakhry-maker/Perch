@@ -6,6 +6,7 @@
 #include "../src/infrastructure/sqlite_repository.h"
 #include "../src/presentation/window.h"
 #include "../src/presentation/motion.h"
+#include "snapshot.h"
 #include <gdiplus.h>
 #include <commctrl.h>
 #include <psapi.h>
@@ -66,23 +67,6 @@ void checkFit(HWND content, const std::string& name) {
         for (auto& other : placed) { RECT overlap{}; if (IntersectRect(&overlap, &r, &other)) throw std::runtime_error(name + ": controls overlap, id " + std::to_string(GetDlgCtrlID(child))); }
         placed.push_back(r); ++checks;
     }
-}
-// With PERCH_SNAPSHOTS set to a folder, saves a picture of a window there, to look at by eye.
-void snapshot(HWND window, const wchar_t* name) {
-    wchar_t folder[MAX_PATH]{};
-    if (!window || !GetEnvironmentVariableW(L"PERCH_SNAPSHOTS", folder, MAX_PATH)) return;
-    UINT count = 0, size = 0; Gdiplus::GetImageEncodersSize(&count, &size);
-    std::vector<BYTE> buffer(size); auto encoders = reinterpret_cast<Gdiplus::ImageCodecInfo*>(buffer.data());
-    if (!size || Gdiplus::GetImageEncoders(count, size, encoders) != Gdiplus::Ok) return;
-    const CLSID* png = nullptr;
-    for (UINT i = 0; i < count; ++i) if (std::wstring(encoders[i].MimeType) == L"image/png") png = &encoders[i].Clsid;
-    RECT r{}; GetWindowRect(window, &r);
-    HDC screen = GetDC(nullptr), dc = CreateCompatibleDC(screen);
-    HBITMAP bitmap = CreateCompatibleBitmap(screen, r.right - r.left, r.bottom - r.top); auto old = SelectObject(dc, bitmap);
-    PrintWindow(window, dc, 2); // PW_RENDERFULLCONTENT: this window only, never what is behind it
-    SelectObject(dc, old);
-    if (png) { Gdiplus::Bitmap image(bitmap, nullptr); image.Save((std::wstring(folder) + L"\\" + name + L".png").c_str(), png); }
-    DeleteObject(bitmap); DeleteDC(dc); ReleaseDC(nullptr, screen);
 }
 std::wstring extra(const std::wstring& directory, const wchar_t* key) {
     wchar_t value[2048]{}; GetPrivateProfileStringW(L"Extras", key, L"", value, 2048, (directory + L"\\settings.ini").c_str()); return value;

@@ -254,9 +254,33 @@ void behavior(HWND host) {
     f.all().scroll(f.track, 3, 3, 0); expect(!(GetWindowLongPtrW(f.track, GWL_STYLE) & WS_VISIBLE), "no track when everything fits");
     f.all().scroll(f.track, 4, 3, 1); expect((GetWindowLongPtrW(f.track, GWL_STYLE) & WS_VISIBLE) && IsWindowEnabled(f.track), "it comes back when it does not");
 }
+// Native controls that look like cards: a text field with a button inside, a drop-down list and a time.
+void details(Screen& s) {
+    auto& p = s.all(); int i = 0; s.tabs.push_back(p.tab(Screen::Tab + i, L"Details", true, true));
+    s.cards = {p.field(200, L"Task", L"What needs doing?", 40, 40), p.value(201, Icon::Calendar, L"Date", L"None"), p.time(202, Icon::Clock, L"Time", L"None"),
+        p.choice(203, Icon::Alarm, L"Remind me", {L"Never", L"At task time", L"One hour before"}, 1)};
+}
+void natives(HWND host) {
+    ui::Palette dark; dark.useDark();
+    for (int dpi : {96, 120, 144, 192}) {
+        auto class_ = L"Perch.PartsNative" + std::to_wstring(dpi); Screen s(class_.c_str()); open(s, host, details, dark, dpi); auto where = " at " + std::to_string(dpi);
+        for (HWND c : s.cards) {
+            RECT r = bounds(c); int wanted = MulDiv(compact::rowHeight, dpi, 96), height = r.bottom - r.top;
+            expect(std::abs(height - wanted) <= 1, "a detail is one row high, not " + std::to_string(height) + " of " + std::to_string(wanted) + ", id " + std::to_string(GetDlgCtrlID(c)) + where);
+        }
+        std::wstring name; expect(role(s.cards[3], name) == ROLE_SYSTEM_COMBOBOX && name == L"Remind me", "a list says what it is for" + where);
+        role(s.cards[0], name); expect(name == L"Task", "and so does a field" + where);
+        expect(SendMessageW(s.cards[3], CB_GETCURSEL, 0, 0) == 1, "a list keeps its choice" + where);
+        RECT inner{}; GetClientRect(s.cards[0], &inner); expect(inner.bottom < MulDiv(24, dpi, 96), "one line of text, in the middle of its card" + where);
+        RECT outer = bounds(s.cards[0]); POINT from{0, 0}; MapWindowPoints(s.cards[0], s.handle(), &from, 1);
+        int left = from.x - outer.left, right = outer.right - from.x - inner.right, asked = MulDiv(14, dpi, 96), kept = MulDiv(54, dpi, 96);
+        expect(std::abs(left - asked) <= 1 && std::abs(right - kept) <= 2, "the text leaves room for the button: " + std::to_string(left) + ", " + std::to_string(right) + " of " + std::to_string(kept) + where);
+    }
+}
 void upkeep(HWND host) {
     ui::Palette dark; dark.useDark(); Picture shot(720, 140);
-    auto round = [&] { Screen s(L"Perch.PartsUpkeep"); open(s, host, notchSettings, dark, 96); for (int dpi : {144, 96}) s.look(dark, dpi); draw(s.handle(), shot, dark.canvas); };
+    auto round = [&] { Screen s(L"Perch.PartsUpkeep"); open(s, host, notchSettings, dark, 96); for (int dpi : {144, 96}) s.look(dark, dpi); draw(s.handle(), shot, dark.canvas);
+        Screen d(L"Perch.PartsUpkeepDetails"); open(d, host, details, dark, 96); for (int dpi : {144, 96}) d.look(dark, dpi); };
     for (int i = 0; i < 3; ++i) round();
     DWORD gdi = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS), user = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
     for (int i = 0; i < 20; ++i) round();
@@ -266,7 +290,7 @@ void upkeep(HWND host) {
 int wmain(int count, wchar_t** arguments) {
     CoInitialize(nullptr); INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
     Gdiplus::GdiplusStartupInput input; ULONG_PTR token = 0; Gdiplus::GdiplusStartup(&token, &input, nullptr); int result = 0;
-    try { Host host; colors(); looks(host.window, count > 1 ? arguments[1] : L""); behavior(host.window); upkeep(host.window);
+    try { Host host; colors(); looks(host.window, count > 1 ? arguments[1] : L""); behavior(host.window); natives(host.window); upkeep(host.window);
         std::cout << "PASS: " << checks << " compact part checks (colors, tabs, tiles, cards, switches, rings, tracks; light, dark and high contrast at three scales).\n"; }
     catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
     Gdiplus::GdiplusShutdown(token); CoUninitialize(); return result;
