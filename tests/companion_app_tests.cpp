@@ -8,6 +8,7 @@
 #include "../src/presentation/motion.h"
 #include <gdiplus.h>
 #include <commctrl.h>
+#include <psapi.h>
 #include <iostream>
 
 using namespace dayapp;
@@ -492,6 +493,10 @@ int main() {
             birdTools(n, directory);
             dockTools(n, directory);
             expect(!IsWindowVisible(window), "no other window is ever shown");
+            // With every tool opened and kept, Perch with these tests must stay within its 50 MB budget.
+            PROCESS_MEMORY_COUNTERS memory{}; memory.cb = sizeof(memory);
+            expect(GetProcessMemoryInfo(GetCurrentProcess(), &memory, sizeof(memory)) && memory.PeakWorkingSetSize < 50000000, "every tool opened, the working set stays under 50 MB");
+            std::cout << "Peak working set with every tool opened: " << memory.PeakWorkingSetSize / 100000 / 10.0 << " MB (limit 50 MB).\n";
             DestroyWindow(window); pump(application, 50);
         }
         std::cout << "PASS: " << checks << " companion checks in the real notch (tasbih, prayer log, Ramadan, timers, water, keeping awake, system, sound, brightness, wireless, clipboard, downloads, capture, weather, lyrics, bird, dock).\n";
