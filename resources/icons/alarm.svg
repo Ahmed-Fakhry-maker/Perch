@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>alarm</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M19.3 13.2 C19.3 17.23 16.03 20.5 12 20.5 C7.97 20.5 4.7 17.23 4.7 13.2 C4.7 9.17 7.97 5.9 12 5.9 C16.03 5.9 19.3 9.17 19.3 13.2 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M19.3 13.2 C19.3 17.23 16.03 20.5 12 20.5 C7.97 20.5 4.7 17.23 4.7 13.2 C4.7 9.17 7.97 5.9 12 5.9 C16.03 5.9 19.3 9.17 19.3 13.2 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M12 9.4 L12 13.4 L14.7 15" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-3" data-name="line" d="M3.2 6.6 L6.4 3.6 M20.8 6.6 L17.6 3.6" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

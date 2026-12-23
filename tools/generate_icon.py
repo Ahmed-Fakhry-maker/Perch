@@ -1,39 +1,60 @@
-"""Generate the app icon: a small bird on a perch. No image or package dependencies.
+"""Make every copy of the Perch logo from resources/logo.svg, which is drawn in VectorCraft.
 
-The same shape is drawn by brandMark in src/presentation/theme.h. Change both together.
+Writes resources/app.ico, src/presentation/logo_path.h, website/images/bird.svg and the
+large bird on both website pages. No image or package dependencies.
 """
+from functools import lru_cache
 from pathlib import Path
+import re
 import struct
+import xml.etree.ElementTree as ET
 
-# Unit coordinates, y pointing down. Start point, then cubic curves (control, control, end).
-BODY = [(.04, .60), [(.22, .55), (.31, .14), (.62, .14)], [(.74, .14), (.82, .21), (.84, .31)],
-        [(.88, .34), (.92, .36), (.97, .39)], [(.92, .42), (.88, .44), (.84, .45)],
-        [(.83, .66), (.67, .80), (.47, .80)], [(.29, .80), (.14, .73), (.04, .60)]]
-EYE = (.665, .325, .048)
-WING = [(.30, .55), [(.40, .68), (.56, .64), (.60, .50)]]
-PERCH = (.14, .905, .86, .905)
+ROOT = Path(__file__).resolve().parents[1]
+SHAPES = {item.get('id'): item for item in ET.parse(ROOT/'resources/logo.svg').getroot().iter() if item.get('d')}
 MINT, CHARCOAL = (128, 229, 197), (16, 23, 25)
 
 
-def flatten(shape, steps=24):
-    points = [shape[0]]
-    for a, b, c in shape[1:]:
-        x, y = points[-1]
-        for i in range(1, steps+1):
-            t, u = i/steps, 1-i/steps
-            points.append(tuple(u**3*p+3*u*u*t*q+3*u*t*t*r+t**3*s for p, q, r, s in zip((x, y), a, b, c)))
+def curve(name):
+    """Points on a 100 x 100 square: a start, then control, control, end for each curve."""
+    points = []
+    for op, body in re.findall(r'([MLCZ])([^MLCZ]*)', SHAPES[name].get('d')):
+        values = [float(v) for v in re.findall(r'-?[\d.]+', body)]
+        pairs = list(zip(values[::2], values[1::2]))
+        points += [points[-1], *pairs, *pairs] if op == 'L' else pairs
     return points
 
 
-BODY_POINTS, WING_POINTS = flatten(BODY), flatten(WING)
+BIRD, NOTCH, WING = curve('bird'), curve('notch'), curve('wing')
+_eye = curve('eye')
+EYE = (sum(p[0] for p in _eye[:-1:6])/2, _eye[0][1], abs(_eye[0][0]-_eye[6][0])/2)
+WING_WIDTH = float(SHAPES['wing'].get('stroke-width'))
+
+
+def flatten(points, steps=24):
+    out = [points[0]]
+    for i in range(0, len(points)-1, 3):
+        (x, y), a, b, c = points[i:i+4]
+        for k in range(1, steps+1):
+            t, u = k/steps, 1-k/steps
+            out.append(tuple(u**3*p+3*u*u*t*q+3*u*t*t*r+t**3*s for p, q, r, s in zip((x, y), a, b, c)))
+    return tuple(out)
+
+
+BIRD_POINTS, NOTCH_POINTS, WING_POINTS = flatten(BIRD), flatten(NOTCH), flatten(WING)
+
+
+@lru_cache(maxsize=None)
+def crossings(points, y):
+    """Where the shape's edge crosses this height, so a row of samples works it out once."""
+    return [(bx-ax)*(y-ay)/(by-ay)+ax for (ax, ay), (bx, by) in zip(points, points[1:]+points[:1]) if (ay > y) != (by > y)]
+
+
+WING_BOX = (min(p[0] for p in WING_POINTS)-WING_WIDTH, max(p[0] for p in WING_POINTS)+WING_WIDTH,
+            min(p[1] for p in WING_POINTS)-WING_WIDTH, max(p[1] for p in WING_POINTS)+WING_WIDTH)
 
 
 def inside(points, x, y):
-    result = False
-    for (ax, ay), (bx, by) in zip(points, points[1:]+points[:1]):
-        if (ay > y) != (by > y) and x < (bx-ax)*(y-ay)/(by-ay)+ax:
-            result = not result
-    return result
+    return sum(x < at for at in crossings(points, y)) % 2 == 1
 
 
 def distance(x, y, ax, ay, bx, by):
@@ -43,15 +64,16 @@ def distance(x, y, ax, ay, bx, by):
 
 
 def marked(x, y, size):
-    """True where the mark is drawn. Small sizes drop the wing and thicken the perch."""
-    bar = .045 if size > 24 else .06
-    if distance(x, y, *PERCH) < bar:
+    """True where the logo is drawn. Small sizes drop the wing and enlarge the eye."""
+    if inside(NOTCH_POINTS, x, y):
         return True
-    if not inside(BODY_POINTS, x, y):
+    if not inside(BIRD_POINTS, x, y):
         return False
-    if (x-EYE[0])**2+(y-EYE[1])**2 < (EYE[2] if size > 24 else .07)**2:
+    if (x-EYE[0])**2+(y-EYE[1])**2 < (EYE[2] if size > 24 else 7)**2:
         return False
-    return size < 40 or min(distance(x, y, *a, *b) for a, b in zip(WING_POINTS, WING_POINTS[1:])) > .02
+    if size < 40 or not WING_BOX[0] < x < WING_BOX[1] or not WING_BOX[2] < y < WING_BOX[3]:
+        return True
+    return min(distance(x, y, *a, *b) for a, b in zip(WING_POINTS, WING_POINTS[1:])) > WING_WIDTH/2
 
 
 def pixels(size, samples=5):
@@ -69,7 +91,7 @@ def pixels(size, samples=5):
                     if dx*dx+dy*dy > .22*.22:
                         continue
                     scale = 1-2*margin
-                    c = MINT if marked((xx-margin)/scale, (yy-margin+.01)/scale, size) else CHARCOAL
+                    c = MINT if marked(100*(xx-margin)/scale, 100*(yy-margin+.02)/scale, size) else CHARCOAL
                     for i in range(3):
                         total[i] += c[i]
                     total[3] += 1
@@ -85,7 +107,7 @@ def icon_image(size):
     return struct.pack('<IiiHHIIiiII', 40, size, size*2, 1, 32, 0, len(data)+len(mask), 0, 0, 0, 0)+data+mask
 
 
-if __name__ == '__main__':
+def write_icon():
     sizes = (16, 20, 24, 32, 40, 48, 64, 128)
     images = [icon_image(s) for s in sizes]
     offset = 6+len(images)*16
@@ -93,6 +115,42 @@ if __name__ == '__main__':
     for size, image in zip(sizes, images):
         directory.extend(struct.pack('<BBBBHHII', size, size, 0, 0, 1, 32, len(image), offset))
         offset += len(image)
-    output = Path(__file__).resolve().parents[1]/'resources'/'app.ico'
-    output.write_bytes(bytes(directory)+b''.join(images))
-    print(output)
+    (ROOT/'resources/app.ico').write_bytes(bytes(directory)+b''.join(images))
+
+
+def write_header():
+    def floats(values):
+        return ', '.join(f'{v:.5g}f' if '.' in f'{v:.5g}' else f'{v:.5g}.f' for v in values)
+    lines = ['// Made by tools/generate_icon.py from resources/logo.svg. Do not edit by hand.', '#pragma once', '',
+             'namespace dayapp { namespace ui { namespace logo {', '// Curves on a 100 x 100 square: a start, then control, control, end.']
+    for name, points in (('Bird', BIRD), ('Notch', NOTCH), ('Wing', WING)):
+        lines.append(f"const float {name}[][2] = {{{', '.join('{'+floats(p)+'}' for p in points)}}};")
+    lines += [f'const float Eye[] = {{{floats(EYE)}}}; // center and radius', f'const float WingWidth = {floats([WING_WIDTH])};', '} } }', '']
+    (ROOT/'src/presentation/logo_path.h').write_text('\n'.join(lines), encoding='utf-8', newline='\n')
+
+
+def drawing(foreground, behind):
+    d = {name: SHAPES[name].get('d') for name in SHAPES}
+    return (f'<path fill="{foreground}" d="{d["bird"]}"/><path fill="{foreground}" d="{d["notch"]}"/>'
+            f'<circle cx="{EYE[0]:g}" cy="{EYE[1]:g}" r="{EYE[2]:g}" fill="{behind}"/>'
+            f'<path d="{d["wing"]}" fill="none" stroke="{behind}" stroke-width="{WING_WIDTH:g}" stroke-linecap="round"/>')
+
+
+def write_website():
+    (ROOT/'website/images/bird.svg').write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#101719"/>'
+        f'<g transform="translate(14 12) scale(.72)">{drawing("#80e5c5", "#101719")}</g></svg>\n', encoding='utf-8', newline='\n')
+    for name in ('index.html', 'ar/index.html'):
+        page = ROOT/'website'/name
+        text, count = re.subn(rb'(<svg class="perched" viewBox=")[^"]*("[^>]*>).*?(</svg>)',
+                              lambda m: m[1]+b'0 5 100 92'+m[2]+drawing('currentColor', '#9fc6cc').encode()+m[3], page.read_bytes())
+        if count != 1:
+            raise SystemExit(f'{name}: the large bird was not found')
+        page.write_bytes(text)
+
+
+if __name__ == '__main__':
+    write_icon()
+    write_header()
+    write_website()
+    print('Logo written to the app icon, the app and the website.')

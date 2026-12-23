@@ -53,7 +53,7 @@ struct MessageDialog {
         RECT mark={px(28),px(28),px(72),px(72)};
         if(error) {
             rounded(dc,mark,static_cast<float>(px(11)),palette.danger,palette.danger,false);
-            icon(dc,Icon::Info,static_cast<float>(px(38)),static_cast<float>(px(38)),static_cast<float>(px(24)),palette.accentText);
+            icon(dc,Icon::Alert,static_cast<float>(px(38)),static_cast<float>(px(38)),static_cast<float>(px(24)),palette.accentText);
         } else brandMark(dc,static_cast<float>(mark.left),static_cast<float>(mark.top),static_cast<float>(px(44)),palette.highContrast?palette.text:palette.mint,palette.rail);
         RECT title={px(88),px(22),r.right-px(28),px(78)};
         auto old=SelectObject(dc,headingFont);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,palette.railText);

@@ -1,4 +1,4 @@
-// Every button icon draws, and stays inside its square, at the sizes Perch uses.
+// The logo and every button icon draw, and stay inside their square, at the sizes Perch uses.
 #include "../src/presentation/theme.h"
 #include <iostream>
 #include <stdexcept>
@@ -18,12 +18,21 @@ struct Canvas {
     ~Canvas(){SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);}
     int draw(ui::Icon kind,int size,bool solid,bool& outside) {
         std::fill(pixels,pixels+side*side,0);
-        ui::icon(dc,kind,static_cast<float>(margin),static_cast<float>(margin),static_cast<float>(size),RGB(255,255,255),solid);GdiFlush();
-        int inked=0;outside=false;
+        ui::icon(dc,kind,static_cast<float>(margin),static_cast<float>(margin),static_cast<float>(size),RGB(255,255,255),solid);
+        return inked(size,outside);
+    }
+    int logo(int size,bool& outside) {
+        std::fill(pixels,pixels+side*side,0);
+        ui::brandMark(dc,static_cast<float>(margin),static_cast<float>(margin),static_cast<float>(size),RGB(255,255,255),RGB(0,0,0));
+        return inked(size,outside);
+    }
+    int inked(int size,bool& outside) {
+        GdiFlush();
+        int count=0;outside=false;
         for(int y=0;y<side;++y)for(int x=0;x<side;++x)if(pixels[y*side+x]&0xFFFFFF) {
-            ++inked;if(x<margin||y<margin||x>=margin+size||y>=margin+size)outside=true;
+            ++count;if(x<margin||y<margin||x>=margin+size||y>=margin+size)outside=true;
         }
-        return inked;
+        return count;
     }
 };
 void run() {
@@ -32,6 +41,10 @@ void run() {
         auto name="icon "+std::to_string(kind)+" at "+std::to_string(size);
         expect(canvas.draw(static_cast<ui::Icon>(kind),size,false,outside)>=size,name+" is drawn");
         expect(!outside,name+" stays inside its square");
+    }
+    for(int size:{22,24,30,44}) {
+        expect(canvas.logo(size,outside)>=size*size/4,"the logo is drawn at "+std::to_string(size));
+        expect(!outside,"the logo stays inside its square at "+std::to_string(size));
     }
     int hollow=canvas.draw(ui::Icon::Star,18,false,outside),filled=canvas.draw(ui::Icon::Star,18,true,outside);
     expect(filled>hollow&&!outside,"a chosen star is filled in");

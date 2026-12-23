@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>completed</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="line" d="M20.4 11.2 C20.72 15.05 18.43 18.64 14.81 19.98 C11.19 21.32 7.12 20.08 4.86 16.95 C2.6 13.82 2.7 9.56 5.11 6.54 C7.52 3.53 11.65 2.49 15.2 4" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M8 11.6 L11.6 15.2 L20.4 5.2" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

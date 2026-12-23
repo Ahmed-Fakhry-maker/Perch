@@ -2,8 +2,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
   <title>table</title>
   <g id="Layer_1" data-name="Layer 1">
-    <path id="tint" d="M3.8 9.6 L3.8 7.5 C3.8 5.84 5.14 4.5 6.8 4.5 L17.2 4.5 C18.86 4.5 20.2 5.84 20.2 7.5 L20.2 9.6 Z" fill="#80e5c5" opacity="0.22"/>
-    <path id="line" d="M6.8 4.5 L17.2 4.5 C18.86 4.5 20.2 5.84 20.2 7.5 L20.2 16.5 C20.2 18.16 18.86 19.5 17.2 19.5 L6.8 19.5 C5.14 19.5 3.8 18.16 3.8 16.5 L3.8 7.5 C3.8 5.84 5.14 4.5 6.8 4.5 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <path id="line-2" data-name="line" d="M3.8 9.6 L20.2 9.6 M3.8 14.5 L20.2 14.5 M10 9.6 L10 19.5" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="tint" d="M3.5 9.6 L3.5 7 C3.5 5.56 4.66 4.4 6.1 4.4 L17.9 4.4 C19.34 4.4 20.5 5.56 20.5 7 L20.5 9.6 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M20.5 10.6 L20.5 7 C20.5 5.56 19.34 4.4 17.9 4.4 L6.1 4.4 C4.66 4.4 3.5 5.56 3.5 7 L3.5 17 C3.5 18.44 4.66 19.6 6.1 19.6 L10.4 19.6" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M3.5 9.6 L20.5 9.6 M9.4 9.6 L9.4 19.6" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-3" data-name="line" d="M13.6 16.6 L21.4 16.6 M18.4 13.4 L21.6 16.6 L18.4 19.8" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 </svg>

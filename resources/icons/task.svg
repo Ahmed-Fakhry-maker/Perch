@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>task</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M9.6 12 C9.6 13.88 8.08 15.4 6.2 15.4 C4.32 15.4 2.8 13.88 2.8 12 C2.8 10.12 4.32 8.6 6.2 8.6 C8.08 8.6 9.6 10.12 9.6 12 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M9.6 12 C9.6 13.88 8.08 15.4 6.2 15.4 C4.32 15.4 2.8 13.88 2.8 12 C2.8 10.12 4.32 8.6 6.2 8.6 C8.08 8.6 9.6 10.12 9.6 12 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M13 9.6 L21 9.6 M13 14.4 L18 14.4" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

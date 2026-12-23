@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>notch-prayer</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="line" d="M6 4 L18 4 C19.66 4 21 5.34 21 7 L21 17 C21 18.66 19.66 20 18 20 L6 20 C4.34 20 3 18.66 3 17 L3 7 C3 5.34 4.34 4 6 4 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M8 4 L16 4 L16 5.6 C16 6.93 14.93 8 13.6 8 L10.4 8 C9.07 8 8 6.93 8 5.6 Z" fill="#80e5c5"/>
+    <path id="solid-2" data-name="solid" d="M15.1 15.7 C14.39 17.17 12.75 17.94 11.17 17.55 C9.58 17.16 8.49 15.71 8.55 14.08 C8.6 12.45 9.79 11.08 11.4 10.8 C10.69 11.96 10.77 13.43 11.58 14.51 C12.4 15.59 13.79 16.06 15.1 15.7 Z" fill="#80e5c5"/>
+  </g>
+</svg>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>adhan</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M5.5 20.5 L5.5 9.2 L8.3 4.2 L11.1 9.2 L11.1 20.5 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M5.5 20.5 L5.5 9.2 L8.3 4.2 L11.1 9.2 L11.1 20.5" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M4.2 12.4 L12.4 12.4 M3 20.5 L13.6 20.5" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-3" data-name="line" d="M15.3 8.6 C16.78 10.32 16.78 12.88 15.3 14.6 M18.3 5.8 C21.3 9.08 21.3 14.12 18.3 17.4" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
