@@ -32,7 +32,7 @@ Notch colors, sizes and motion are in [the notch plan](docs/NOTCH.md). Panels ar
 - Show focus on every control. Never rely on color alone.
 - Nothing may overlap or be cut off at any width; `tests/app_tests.cpp` and `tests/window_layout_tests.cpp` check this.
 - Passive updates never take focus. Cards stack at the lower right, four at most.
-- Motion explains a change and never delays it: the notch grows, cards slide in, and a tool grows out of the view it came from. Nothing lasts longer than 260 ms. `motion.h` draws one frame per display refresh, rests when nothing moves and is skipped when Windows animations are off.
+- Motion explains a change and never delays it: the notch grows, cards slide in, and a tool grows out of the view it came from. Nothing lasts longer than 260 ms, except the logo's own short flight (see [branding](docs/BRANDING.md)). `motion.h` draws one frame per display refresh, rests when nothing moves and is skipped when Windows animations are off.
 - Draw off screen, then show the finished picture. Nothing may flicker while the notch changes size.
 - Show actions where they apply. Date fields appear after **Schedule**, and task actions after a task is selected.
 - Say what happened and what to do next. Keep drafts when a save fails.

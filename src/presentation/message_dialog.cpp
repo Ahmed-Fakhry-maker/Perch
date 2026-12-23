@@ -1,5 +1,6 @@
 #include "message_dialog.h"
 #include "theme.h"
+#include "logo.h"
 #include "responsive_layout.h"
 #include <vector>
 #include <cstring>
@@ -11,7 +12,7 @@ struct MessageDialog {
     const std::wstring& caption;
     const std::wstring& heading;
     const std::wstring& body;
-    bool error,question;
+    bool error,question,flying=false;
     bool sheet=false; // opened from the notch: a borderless sheet that hangs from it
     Palette palette;
     HFONT normal=nullptr, headingFont=nullptr, buttonFont=nullptr;
@@ -68,7 +69,7 @@ struct MessageDialog {
             self=reinterpret_cast<MessageDialog*>(l);SetWindowLongPtrW(window,DWLP_USER,l);
             self->dpi=windowDpi(window);self->fonts();
             self->background=CreateSolidBrush(self->palette.canvas);themeFrame(window,self->palette);
-            SetWindowTextW(window,self->caption.c_str());
+            SetWindowTextW(window,self->caption.c_str());SetTimer(window,1,LogoFrame,nullptr);
             SendMessageW(window,WM_SETICON,ICON_SMALL,reinterpret_cast<LPARAM>(LoadIconW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(1))));
             std::wstring bodyText;
             for(wchar_t c:self->body) { if(c==L'\n'&&(bodyText.empty()||bodyText.back()!=L'\r'))bodyText+=L'\r'; bodyText+=c; }
@@ -104,6 +105,8 @@ struct MessageDialog {
         if(!self)return FALSE;
         switch(message) {
         case WM_COMMAND:if(LOWORD(w)==IDOK||LOWORD(w)==IDYES||LOWORD(w)==IDCANCEL){EndDialog(window,self->question?LOWORD(w):IDOK);return TRUE;}break;
+        case WM_TIMER:if(!self->error&&(logoFlying()||self->flying)) {
+            self->flying=logoFlying();RECT mark={self->px(28),self->px(28),self->px(72)+1,self->px(72)+1};InvalidateRect(window,&mark,FALSE);}return TRUE;
         case WM_CLOSE:EndDialog(window,self->question?IDCANCEL:IDOK);return TRUE;
         case WM_SIZE:if(w!=SIZE_MINIMIZED)self->layout(window);return TRUE;
         case WM_GETMINMAXINFO:minimumClientSize(window,l,self->dpi,360,240);return TRUE;
@@ -126,7 +129,11 @@ struct MessageDialog {
             rounded(item->hDC,item->rcItem,static_cast<float>(self->px(9)),bg,secondary?self->palette.line:bg,secondary);
             label(item->hDC,windowText(item->hwndItem),item->rcItem,self->buttonFont,secondary?self->palette.text:self->palette.accentText,DT_CENTER);
             if(item->itemState&ODS_FOCUS){RECT r=item->rcItem;InflateRect(&r,-self->px(3),-self->px(3));DrawFocusRect(item->hDC,&r);}return TRUE;}
-        case WM_PAINT: {PAINTSTRUCT state{};HDC dc=BeginPaint(window,&state);self->paint(window,dc);EndPaint(window,&state);return TRUE;}
+        case WM_PAINT: {
+            PAINTSTRUCT state{};HDC target=BeginPaint(window,&state);RECT r{};GetClientRect(window,&r);
+            HDC dc=CreateCompatibleDC(target);HBITMAP bitmap=CreateCompatibleBitmap(target,std::max(1L,r.right),std::max(1L,r.bottom));auto old=SelectObject(dc,bitmap);
+            self->paint(window,dc);BitBlt(target,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
+            SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);EndPaint(window,&state);return TRUE;}
         case WM_ERASEBKGND:return TRUE;
         }
         return FALSE;

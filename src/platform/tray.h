@@ -1,6 +1,7 @@
 #pragma once
 #include "windows_util.h"
 #include <shellapi.h>
+#include <vector>
 
 namespace dayapp {
 constexpr UINT trayMessage=WM_APP+70;
@@ -50,8 +51,11 @@ public:
 class TrayIcon {
     NOTIFYICONDATAW icon{};
     bool added=false;
+    static constexpr std::size_t still=static_cast<std::size_t>(-1); // the program's own icon
+    std::size_t shown=still;
+    std::vector<HICON> frames;
 public:
-    ~TrayIcon(){remove();}
+    ~TrayIcon(){remove();for(HICON frame:frames)if(frame)DestroyIcon(frame);}
     bool active()const{return added;}
     bool add(HWND window) {
         if(added)return true;
@@ -64,7 +68,16 @@ public:
         if(added){icon.uVersion=NOTIFYICON_VERSION_4;Shell_NotifyIconW(NIM_SETVERSION,&icon);}
         return added;
     }
-    void remove(){if(added)Shell_NotifyIconW(NIM_DELETE,&icon);added=false;}
+    // Shows one picture of a movement. Each is drawn the first time and kept.
+    template<class Draw> void show(std::size_t frame,Draw draw) {
+        if(!added||frame==shown)return;
+        if(frames.size()<=frame)frames.resize(frame+1);
+        if(!frames[frame])frames[frame]=draw();
+        if(!frames[frame])return;
+        shown=frame;icon.hIcon=frames[frame];
+        auto flags=icon.uFlags;icon.uFlags=NIF_ICON;Shell_NotifyIconW(NIM_MODIFY,&icon);icon.uFlags=flags;
+    }
+    void remove(){if(added)Shell_NotifyIconW(NIM_DELETE,&icon);added=false;shown=still;}
     void shellRestarted(){remove();} // adding an icon that somehow survived would fail
 };
 }
