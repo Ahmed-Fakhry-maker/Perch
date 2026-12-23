@@ -236,7 +236,9 @@ public:
     int offset() const { return offset_; }
     void place(HWND child, int x, int y, int width, int height) const {
         RECT next{MulDiv(x, dpi_, 96), MulDiv(y - offset_, dpi_, 96),
-            MulDiv(std::max(1, width), dpi_, 96), MulDiv(std::max(1, height), dpi_, 96)}, now{};
+            0, 0}, now{};
+        // Both edges are rounded the same way, so neighbors keep their gap and nothing passes the end.
+        next.right = std::max(1, MulDiv(x + width, dpi_, 96) - static_cast<int>(next.left)); next.bottom = std::max(1, MulDiv(y - offset_ + height, dpi_, 96) - static_cast<int>(next.top));
         GetWindowRect(child, &now); MapWindowPoints(nullptr, GetParent(child), reinterpret_cast<POINT*>(&now), 2);
         // Most controls keep their place while a window is resized. Leave those alone.
         if (now.left != next.left || now.top != next.top || now.right - now.left != next.right || now.bottom - now.top != next.bottom)

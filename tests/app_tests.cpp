@@ -8,6 +8,7 @@
 #include "../src/presentation/motion.h"
 #include "../src/presentation/tool_panel.h"
 #include "../src/presentation/theme.h"
+#include "fit.h"
 #include "snapshot.h"
 #include <gdiplus.h>
 #include <functional>
@@ -55,16 +56,10 @@ void startupEntry() {
     } catch(...) {RegDeleteKeyW(HKEY_CURRENT_USER,path.c_str());throw;}
     RegDeleteKeyW(HKEY_CURRENT_USER,path.c_str());
 }
-void checkFit(HWND content,const char* name) {
-    RECT client{};GetClientRect(content,&client);std::vector<RECT> placed;
-    for(HWND child=GetWindow(content,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
-        if(!IsWindowVisible(child))continue;
-        RECT r{};GetWindowRect(child,&r);MapWindowPoints(nullptr,content,reinterpret_cast<POINT*>(&r),2);
-        if(r.left<0||r.top<0||r.right>client.right||r.bottom>client.bottom)throw std::runtime_error(std::string(name)+": a control is cut off");
-        for(auto& other:placed){RECT overlap{};if(IntersectRect(&overlap,&r,&other)&&!EqualRect(&overlap,&r))throw std::runtime_error(std::string(name)+": controls overlap, id "+std::to_string(GetDlgCtrlID(child)));}
-        placed.push_back(r);
-        ++checks;
-    }
+void checkFit(HWND content,const char* name){checks+=checkControls(content,name);}
+bool hasText(HWND parent,const wchar_t* part) {
+    for(HWND child=GetWindow(parent,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))if(IsWindowVisible(child)&&windowText(child).find(part)!=std::wstring::npos)return true;
+    return false;
 }
 // Runs SQL on the test database beside the app, to make a save fail on purpose.
 void sql(const std::wstring& file,const char* text) {
@@ -114,7 +109,7 @@ void categories(MainWindow& application,HWND notch) {
 }
 // Every feature, opened the way a person would.
 void features(MainWindow& application,SqliteRepository& repository,HWND window,HWND notch,const std::wstring& directory) {
-    auto open=[&]{click(notch,3002);pump(application,320);click(notch,3039);pump(application,320);};
+    auto open=[&]{for(int tries=0;tries<4&&(!tries||!IsWindowVisible(GetDlgItem(notch,3030)));++tries){click(notch,3002);pump(application,320);click(notch,3039);pump(application,320);}};
     auto key=[&](HWND target,WPARAM code){PostMessageW(target,WM_KEYDOWN,code,0);pump(application,60);};
     open();HWND finder=GetDlgItem(notch,3030);
     expect(IsWindowVisible(finder)!=FALSE,"the search opens");checkFit(notch,"search");
@@ -138,13 +133,13 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
     SetWindowTextW(finder,L"");key(finder,VK_ESCAPE);pump(application,320);expect(IsWindowVisible(GetDlgItem(notch,3006))&&!IsWindowVisible(finder),"Escape returns to the tasks");
     click(notch,3003);pump(application,320);
 
-    const std::pair<const wchar_t*,const wchar_t*> tools[]={{L"Stopwatch",L"Perch.Stopwatch"},{L"Calendar",L"Perch.LocalCalendar"},{L"Prayer times",L"Perch.PrayerTimes"},
+    const std::pair<const wchar_t*,const wchar_t*> tools[]={{L"Focus session",L"Perch.Focus"},{L"Stopwatch",L"Perch.Stopwatch"},{L"Calendar",L"Perch.LocalCalendar"},{L"Prayer times",L"Perch.PrayerTimes"},
         {L"Power schedule",L"Perch.PowerSchedule"},{L"File shelf",L"Perch.Shelf"}};
     for(auto& tool:tools) {
         open();SetWindowTextW(finder,tool.first);SetFocus(finder);key(finder,VK_RETURN);pump(application,320);
         HWND opened=panel(notch,tool.second);
         expect(opened!=nullptr,"a tool opens inside the notch");
-        expect(!IsWindowVisible(finder)&&IsWindowVisible(GetDlgItem(notch,3031)),"with a way back");checkFit(notch,"tool");
+        expect(!IsWindowVisible(finder)&&IsWindowVisible(GetDlgItem(notch,3031)),"with a way back");checkFit(notch,"tool");checkFit(opened,"tool");snapshot(notch,tool.first);
         expect(opened==GetFocus()||IsChild(opened,GetFocus()),"and the keyboard goes to it");
         if(std::wstring(tool.second)==L"Perch.Shelf") {
             HWND share=nullptr;
@@ -228,7 +223,7 @@ void editing(MainWindow& application,SqliteRepository& repository,HWND window,HW
     expect(calendar&&!panel(notch,L"Perch.TaskEditor"),"the calendar opens for the date");
     key(GetFocus(),VK_ESCAPE);pump(application,320);expect(panel(notch,L"Perch.TaskEditor")&&windowText(GetDlgItem(editor,901))==L"Renew the licence","and returns with nothing lost");
     click(editor,902);pump(application,320);
-    for(HWND child=GetWindow(calendar,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))if(windowText(child)==L"Use for task"){click(calendar,GetDlgCtrlID(child));break;}
+    for(HWND child=GetWindow(calendar,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT))if(windowText(child)==L"Use this date"){click(calendar,GetDlgCtrlID(child));break;}
     pump(application,320);expect(panel(notch,L"Perch.TaskEditor")!=nullptr,"a chosen time returns to the task");
     click(editor,909);pump(application,320);
     auto saved=repository.page(Query{Filter::All,L"Renew the licence"},0,1).at(0);auto day=localTaskTime(saved.dueAt);
@@ -253,7 +248,7 @@ void editing(MainWindow& application,SqliteRepository& repository,HWND window,HW
     click(editor,910);pump(application,320);expect(!panel(notch,L"Perch.TaskEditor"),"Cancel discards it");
 
     auto openSaved=[&]{for(int i=0;i<3;++i)if(windowText(GetDlgItem(notch,3060+i)).find(L"Renew the licence")!=std::wstring::npos){click(notch,3060+i);break;}pump(application,320);expect(panel(notch,L"Perch.TaskEditor")!=nullptr,"open the saved task");};
-    openSaved();click(notch,3170);pump(application,320);expect(IsWindowVisible(GetDlgItem(notch,3023))!=FALSE,"focus starts from a task");key(GetFocus(),VK_ESCAPE);pump(application,320);
+    openSaved();click(notch,3170);pump(application,320);expect(windowText(GetDlgItem(panel(notch,L"Perch.Focus"),3020))==L"Start"&&hasText(panel(notch,L"Perch.Focus"),L"Renew the licence"),"focus starts from a task");key(GetFocus(),VK_ESCAPE);pump(application,320);
     openSaved();int all=repository.counts().all;click(editor,913);pump(application,320);expect(repository.counts().all==all-1&&IsWindowVisible(entry),"delete");
     click(notch,3009);pump(application,50);expect(repository.counts().all==all,"and undo");
     openSaved();click(editor,911);pump(application,320);expect(repository.get(saved.id).dueAt>saved.dueAt||repository.get(saved.id).completed||repository.counts().all>all,"completing a repeating task brings the next one");
@@ -314,16 +309,19 @@ void app(const std::wstring& directory) {
     SetWindowTextW(entry,L"");
 
     click(notch,3002);pump(application,320);startFocus(notch);pump(application,320);
-    expect(IsWindowVisible(GetDlgItem(notch,3023))!=FALSE,"focus durations");
-    HWND fieldLabel=GetWindow(GetDlgItem(notch,3023),GW_HWNDPREV);
-    expect(windowText(fieldLabel)==L"Focus minutes"&&IsWindowVisible(fieldLabel),"duration fields are labelled");checkFit(notch,"focus setup");
-    SetDlgItemTextW(notch,3023,L"0");click(notch,3020);pump(application,50);
-    expect(IsWindowVisible(GetDlgItem(notch,3023))!=FALSE,"invalid minutes are refused");
-    SetDlgItemTextW(notch,3023,L"30");click(notch,3020);pump(application,320);
-    expect(windowText(GetDlgItem(notch,3020))==L"Pause","focus starts");checkFit(notch,"focus");
-    click(notch,3020);expect(windowText(GetDlgItem(notch,3020))==L"Resume","pause");
+    HWND focus=panel(notch,L"Perch.Focus");
+    expect(focus&&IsWindowVisible(GetDlgItem(focus,3023))&&chosen(notch,3150)&&GetFocus()==GetDlgItem(focus,3020),"focus opens beside the other tools of the day");checkFit(notch,"focus tool");checkFit(focus,"focus setup");snapshot(notch,L"focus-ready");
+    SetDlgItemTextW(focus,3023,L"0");click(focus,3020);pump(application,50);
+    expect(windowText(GetDlgItem(focus,3020))==L"Start"&&windowText(notch)==L"Choose whole minutes from 1 to 120.","invalid minutes are refused");
+    SetDlgItemTextW(focus,3023,L"29");SetFocus(GetDlgItem(focus,3023));PostMessageW(GetFocus(),WM_KEYDOWN,VK_UP,0);pump(application,50);
+    expect(windowText(GetDlgItem(focus,3023))==L"30","the arrow keys change the minutes");click(focus,3020);pump(application,320);
+    expect(windowText(GetDlgItem(focus,3020))==L"Pause"&&hasText(focus,L"30:00"),"focus starts");checkFit(focus,"focus");snapshot(notch,L"focus-running");
+    click(focus,3020);expect(windowText(GetDlgItem(focus,3020))==L"Resume","pause");
+    click(focus,3021);pump(application,50);expect(windowText(GetDlgItem(focus,3020))==L"Start next","skipping asks for the next session");checkFit(focus,"focus, between sessions");snapshot(notch,L"focus-next");
+    click(focus,3020);click(focus,3020);
     click(notch,3003);pump(application,320);expect(windowText(GetDlgItem(notch,3001))==L"Paused, open","collapsed notch shows the session");
-    click(notch,3001);pump(application,320);click(notch,3022);pump(application,320);
+    click(notch,3001);pump(application,320);expect(panel(notch,L"Perch.Focus")!=nullptr,"and opens it");click(focus,3022);pump(application,50);expect(windowText(GetDlgItem(focus,3020))==L"Start","End returns to the start");
+    click(notch,3003);pump(application,320);click(notch,3002);pump(application,320);
     expect(AppSettings(directory).focus.focus==30,"durations are remembered");
     click(notch,3050);pump(application,700);expect(repository.get(first.id).completed||repository.counts().completed==1,"a circle completes its task");
     click(notch,3003);pump(application,320);
@@ -333,9 +331,9 @@ void app(const std::wstring& directory) {
     editing(application,repository,window,notch);
 
     // Appearance
-    ui::appearance()=2;ui::Palette dark;dark.update();ui::appearance()=1;ui::Palette light;light.update();
+    const int looks=ui::appearance();ui::appearance()=2;ui::Palette dark;dark.update();ui::appearance()=1;ui::Palette light;light.update();
     expect(light.highContrast||(dark.dark&&!light.dark&&GetRValue(dark.text)>GetRValue(dark.canvas)&&GetRValue(light.text)<GetRValue(light.canvas)),"both themes keep text readable");
-    ui::appearance()=0;
+    ui::appearance()=looks;
 
     // Motion ends at its target and then rests.
     {
@@ -366,15 +364,15 @@ void app(const std::wstring& directory) {
     SendMessageW(window,restorePerchMessage,0,0);pump(application,320);notch=find(L"Perch.Notch");expect(notch&&IsWindowVisible(GetDlgItem(notch,3006)),"the tray still opens everything");
     checkFit(notch,"back again");
     // A running focus session must be confirmed before the Exit button ends anything.
-    startFocus(notch);pump(application,320);click(notch,3020);pump(application,320);
-    expect(IsWindowVisible(GetDlgItem(notch,3034))!=FALSE,"the focus view has an Exit button");checkFit(notch,"focus exit");
+    startFocus(notch);pump(application,320);focus=panel(notch,L"Perch.Focus");click(focus,3020);pump(application,320);
+    click(notch,3031);pump(application,320);click(notch,3039);pump(application,320);SetDlgItemTextW(notch,3030,L"exit perch");
     static bool asked;asked=false;
     SetTimer(nullptr,0,200,[](HWND,UINT,UINT_PTR id,DWORD){
         if(HWND dialog=find(L"#32770")){asked=true;KillTimer(nullptr,id);EndDialog(dialog,IDCANCEL);}
     });
-    click(notch,3034);pump(application,700);
+    click(notch,GetDlgCtrlID(best(notch)));pump(application,700);
     expect(asked&&IsWindow(window),"Exit asks first while focus runs, and Cancel keeps Perch open");
-    click(notch,3022);pump(application,320);
+    click(focus,3022);pump(application,320);
     // Nothing to do yet, with long and Arabic titles after it.
     for(auto& kept:repository.page(Query{},0,200))repository.remove(kept.id);
     SendMessageW(window,restorePerchMessage,0,0);pump(application,320);notch=find(L"Perch.Notch");

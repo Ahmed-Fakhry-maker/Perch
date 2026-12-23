@@ -135,6 +135,30 @@ inline std::int64_t parseDuration(const std::wstring& typed) {
     if (!digits(text, value)) return 0;
     return static_cast<std::int64_t>(value * unit * 1000);
 }
+// One line for a new timer: "5", "Tea 5", "Laundry 1h30" or "90s eggs". The name may be missing; zero when no time is found.
+struct TimerEntry { std::wstring name; std::int64_t milliseconds = 0; };
+inline TimerEntry parseTimer(const std::wstring& typed) {
+    std::vector<std::wstring> words; std::wstring word;
+    for (wchar_t c : typed + L" ") { if (c != L' ' && c != L'\t') word += c; else if (!word.empty()) { words.push_back(word); word.clear(); } }
+    auto unit = [](std::wstring text) { // "min", "hour" and the like, as the letter parseDuration reads
+        for (auto& c : text) if (c >= L'A' && c <= L'Z') c = static_cast<wchar_t>(c - L'A' + L'a');
+        for (auto name : {L"m", L"min", L"mins", L"minute", L"minutes"}) if (text == name) return L"m";
+        for (auto name : {L"h", L"hour", L"hours", L"hr"}) if (text == name) return L"h";
+        for (auto name : {L"s", L"sec", L"secs", L"second", L"seconds"}) if (text == name) return L"s";
+        return L"";
+    };
+    auto join = [&](std::size_t from, std::size_t to) { std::wstring text; for (; from < to; ++from) text += (text.empty() ? L"" : L" ") + words[from]; return text; };
+    if (words.empty()) return {};
+    std::size_t last = words.size() - 1;
+    if (last && *unit(words[last])) { // "Tea 5 min"
+        if (auto time = parseDuration(words[last - 1] + unit(words[last]))) return {join(0, last - 1), time};
+        return {};
+    }
+    if (last) { auto hours = words[last - 1]; if (hours.back() == L'h' || hours.back() == L'H') if (auto time = parseDuration(hours + words[last])) return {join(0, last - 1), time}; } // "1h 30"
+    if (auto time = parseDuration(words[last])) return {join(0, last), time};
+    if (auto time = parseDuration(words[0])) return {join(1, words.size()), time};
+    return {};
+}
 // "Time for water" every so often, within the hours chosen, counting today's glasses.
 class WaterReminder {
 public:

@@ -1,102 +1,85 @@
 #include "weather_window.h"
 
 namespace dayapp {
+using ui::Canvas; using ui::Icon; using ui::Type;
+using Look = ui::Parts::Look;
 ui::Icon weatherIcon(int code, bool day) {
     if (code == 0 || code == 1) return day ? ui::Icon::Sunny : ui::Icon::ClearNight;
     return rainy(code) ? ui::Icon::Rain : ui::Icon::Cloud;
 }
 WeatherWindow::WeatherWindow(Options& options, std::function<void(int)> changed)
-    : Panel(L"Perch.Weather", L"Weather"), options_(options), changed_(std::move(changed)) {}
-
-void WeatherWindow::build() {
-    title_ = label(L"Weather", Font::Title);
-    on_ = check(L"Show the weather for my prayer city", On, options_.on);
-    place_ = label(L"", Font::Small);
-    now_ = art(Now, L"Weather now");
-    for (int i = 0; i < days; ++i) day_[i] = art(Day + i, L"Forecast");
-    fahrenheit_ = check(L"Fahrenheit and miles per hour", Fahrenheit, options_.fahrenheit);
-    inNotch_ = check(L"Show the temperature in the closed notch when nothing else is going on", InNotch, options_.inNotch);
-    refresh_ = button(L"Refresh", Refresh);
-    status_ = label(L"", Font::Small);
-    useStatus(status_);
+    : Board(L"Perch.Weather", L"Weather"), options_(options), changed_(std::move(changed)) {}
+void WeatherWindow::make() {
+    now_ = parts.picture(L"", [this](Canvas& c) {
+        c.card();
+        if (!ready()) {
+            bool city = !view_.place.empty(); double right = c.width - 14;
+            c.icon(Icon::Cloud, 16, 16, 20, c.accent());
+            c.text(!city ? L"No city yet" : view_.fetching ? L"Asking Open-Meteo\u2026" : L"No forecast yet", 48, 14, right, Type::Body, c.text());
+            c.lines(!city ? L"Choose your city in Prayer times first. The weather uses the same one." : view_.error.empty() ? L"The forecast for " + cityName() + L" appears here." : view_.error, 16, 46, right, 2, 18, Type::Small, c.muted()); return;
+        }
+        const auto& n = view_.weather.now; bool f = options_.fahrenheit;
+        c.icon(weatherIcon(n.code, n.day), 16, 14, 22, c.accent()); c.text(temperatureText(n.temperature, f), 50, 8, c.width - 10, Type::Huge, c.text());
+        c.text(weatherWords(n.code) + L" in " + cityName(), 16, 48, c.width - 10, Type::Small, c.text());
+        c.text(L"Feels like " + temperatureText(n.feels, f) + L", wind " + windText(n.wind, f), 16, 66, c.width - 10, Type::Small, c.muted());
+    });
+    for (int i = 0; i < days; ++i) day_[i] = parts.picture(L"", [this, i](Canvas& c) {
+        c.card(); if (i >= static_cast<int>(view_.weather.days.size())) return;
+        const auto& d = view_.weather.days[i]; bool f = options_.fahrenheit;
+        c.text(dayName(d.date, view_.today), 4, 10, c.width - 4, Type::Small, c.muted(), Canvas::Side::Center);
+        c.icon(weatherIcon(d.code, true), c.width / 2. - 10, 35, 20, c.accent());
+        c.text(temperatureText(d.high, f) + L" / " + temperatureText(d.low, f), 4, 66, c.width - 4, Type::Small, c.text(), Canvas::Side::Center);
+    });
+    refresh_ = parts.action(Refresh, L"Refresh", Look::Secondary);
+    unit_ = parts.press(Fahrenheit, L"", [this](Canvas& c) {
+        bool f = options_.fahrenheit; c.card(false, ui::compact::rowRadius);
+        c.text(L"Celsius", 14, 13, c.width - 60, f ? Type::Small : Type::SmallStrong, f ? c.muted() : c.accent());
+        c.text(L"Fahr.", 60, 13, c.width - 14, f ? Type::SmallStrong : Type::Small, f ? c.accent() : c.muted(), Canvas::Side::Right);
+    });
+    inNotch_ = parts.toggle(InNotch, Icon::NotchWeather, L"Show in the closed notch", options_.inNotch); on_ = parts.toggle(On, Icon::Cloud, L"Weather", options_.on);
+    about_ = parts.picture(L"", [this](Canvas& c) {
+        c.card(); c.icon(Icon::Info, 16, 14, 20, c.accent()); c.text(L"From Open-Meteo", 46, 13, c.width - 14, Type::Body, c.text());
+        c.lines(L"Perch sends the location of your prayer city about every half hour. No account or key is needed.", 16, 45, c.width - 14, 2, 18, Type::Small, c.muted());
+    });
+    parts.title(about_, L"From Open-Meteo. Perch sends the location of your prayer city about every half hour. No account or key is needed.");
+    intro_ = parts.picture(L"Weather for your prayer city. When on, Perch sends the location of that city to Open-Meteo about every half hour. No account or key is needed.", [](Canvas& c) {
+        c.card(); c.icon(Icon::Cloud, 16, 14, 20, c.accent()); c.text(L"Weather for your prayer city", 46, 13, c.width - 14, Type::Body, c.text());
+        c.lines(L"When on, Perch sends the location of that city to Open-Meteo about every half hour. No account or key is needed.", 16, 45, c.width - 14, 2, 18, Type::Small, c.muted());
+    });
+    turnOn_ = parts.action(TurnOn, L"Turn on weather", Look::Primary);
 }
-int WeatherWindow::arrange(int width) {
-    int y = 8;
-    place(title_, 0, y, width, 32); y += 42;
-    place(on_, 0, y, width, 32); y += 36;
-    place(place_, 0, y, width, 40); y += 48;
-    showing_ = options_.on && view_.weather.now.valid;
-    if (showing_) {
-        place(now_, 0, y, width, 104); y += 112;
-        for (int i = 0; i < days; ++i) if (i < static_cast<int>(view_.weather.days.size())) { place(day_[i], 0, y, width, 44); y += 50; }
-        y += 6;
-    }
-    ShowWindow(now_, showing_ ? SW_SHOWNA : SW_HIDE);
-    for (int i = 0; i < days; ++i) ShowWindow(day_[i], showing_ && i < static_cast<int>(view_.weather.days.size()) ? SW_SHOWNA : SW_HIDE);
-    place(fahrenheit_, 0, y, width, 32); y += 36;
-    place(inNotch_, 0, y, width, 40); y += 48;
-    place(refresh_, 0, y, 160, 36); y += 46;
-    place(status_, 0, y, width, 40);
-    return y + 44;
+void WeatherWindow::compose(int from) {
+    if (!options_.on) { put(intro_, 0, 0, 552, 96); put(turnOn_, 560, 26, 160, 44); return; }
+    if (from) { put(on_, 0, 0, 264, 44); put(inNotch_, 0, 52, 264, 44); put(about_, 272, 0, 448, 96); return; }
+    put(now_, 0, 0, ready() ? 264 : 582, 96); int shown = ready() ? std::min(days, static_cast<int>(view_.weather.days.size())) : 0;
+    for (int i = 0; i < shown; ++i) put(day_[i], 272 + 106 * i, 0, 98, 96);
+    put(refresh_, 590, 0, 130, 44); put(unit_, 590, 52, 130, 44);
 }
 void WeatherWindow::update(const View& view) {
     view_ = view;
     if (!window_) return;
-    setChecked(on_, options_.on); setChecked(fahrenheit_, options_.fahrenheit); setChecked(inNotch_, options_.inNotch);
-    EnableWindow(refresh_, options_.on && !view_.fetching); EnableWindow(inNotch_, options_.on);
-    setText(place_, !options_.on ? L"Off. When on, Perch sends the location of your prayer city to Open-Meteo about every half hour. No account or key is needed."
-                    : view_.place.empty() ? L"Choose your city in Prayer times first." : L"For " + view_.place + L", from Open-Meteo.");
-    bool showing = options_.on && view_.weather.now.valid;
-    if (showing != showing_ || showing) relayout();
-    for (HWND art : {now_, day_[0], day_[1], day_[2]}) redraw(art);
-    if (!view_.error.empty()) say(view_.error, true);
-    else say(view_.fetching ? L"Asking Open-Meteo\u2026" : L"");
-    if (showing) {
-        const auto& n = view_.weather.now;
-        setText(now_, temperatureText(n.temperature, options_.fahrenheit) + L", " + weatherWords(n.code)); // for screen readers
+    parts.turn(on_, options_.on); parts.turn(inNotch_, options_.inNotch);
+    parts.title(unit_, options_.fahrenheit ? L"Fahrenheit and miles. Change to Celsius" : L"Celsius and kilometers. Change to Fahrenheit");
+    relayout(); EnableWindow(refresh_, !view_.fetching);
+    const auto& n = view_.weather.now; bool f = options_.fahrenheit;
+    parts.title(now_, ready() ? temperatureText(n.temperature, f) + L", " + weatherWords(n.code) + L" in " + cityName() + L". Feels like " + temperatureText(n.feels, f) + L", wind " + windText(n.wind, f)
+        : view_.place.empty() ? L"No city yet. Choose your city in Prayer times first." : view_.fetching ? L"Asking Open-Meteo" : L"No forecast yet. " + view_.error);
+    for (int i = 0; i < days && i < static_cast<int>(view_.weather.days.size()); ++i) {
+        const auto& d = view_.weather.days[i];
+        parts.title(day_[i], dayName(d.date, view_.today) + L", " + weatherWords(d.code) + L", " + temperatureText(d.high, f) + L" to " + temperatureText(d.low, f) + (d.rain > 0 ? L", rain " + number(d.rain) + L"%" : L""));
+        parts.tip(day_[i], weatherWords(d.code) + (d.rain > 0 ? L", rain " + number(d.rain) + L"%" : L""));
     }
-}
-bool WeatherWindow::draw(const DRAWITEMSTRUCT& item) {
-    int id = static_cast<int>(item.CtlID);
-    if (id != Now && (id < Day || id >= Day + days)) return false;
-    HDC dc = item.hDC; RECT r = item.rcItem;
-    ui::fill(dc, r, palette.canvas);
-    ui::rounded(dc, r, static_cast<float>(px(10)), palette.surface, palette.line);
-    const auto& w = view_.weather;
-    bool f = options_.fahrenheit;
-    if (id == Now) {
-        const auto& n = w.now;
-        float size = static_cast<float>(px(44));
-        ui::icon(dc, weatherIcon(n.code, n.day), static_cast<float>(r.left + px(18)), static_cast<float>((r.top + r.bottom) / 2) - size / 2, size, palette.accent);
-        RECT big = r; big.left += px(76); big.right = big.left + px(110);
-        ui::label(dc, temperatureText(n.temperature, f), big, font(Font::Huge), palette.text);
-        RECT words = r; words.left = big.right + px(6); words.right -= px(14); words.bottom = (r.top + r.bottom) / 2 + px(2);
-        ui::label(dc, weatherWords(n.code), words, font(Font::Strong), palette.text);
-        RECT more = words; more.top = words.bottom; more.bottom = r.bottom - px(10);
-        std::wstring details = L"Feels like " + temperatureText(n.feels, f) + (n.humidity >= 0 ? L", humidity " + std::to_wstring(n.humidity) + L"%" : L"") + L", wind " + windText(n.wind, f);
-        ui::label(dc, details, more, font(Font::Small), palette.muted);
-        return true;
-    }
-    int i = id - Day;
-    if (i >= static_cast<int>(w.days.size())) return true;
-    const auto& d = w.days[i];
-    float size = static_cast<float>(px(20));
-    ui::icon(dc, weatherIcon(d.code, true), static_cast<float>(r.left + px(14)), static_cast<float>((r.top + r.bottom) / 2) - size / 2, size, palette.accent);
-    RECT name = r; name.left += px(46); name.right = name.left + px(100);
-    ui::label(dc, dayName(d.date, view_.today), name, font(Font::Strong), palette.text);
-    RECT words = r; words.left = name.right; words.right -= px(130);
-    ui::label(dc, weatherWords(d.code) + (d.rain > 0 ? L", rain " + std::to_wstring(d.rain) + L"%" : L""), words, font(Font::Small), palette.muted);
-    RECT range = r; range.left = r.right - px(124); range.right -= px(14);
-    ui::label(dc, temperatureText(d.high, f) + L" / " + temperatureText(d.low, f), range, font(Font::Normal), palette.text, DT_RIGHT);
-    return true;
+    for (HWND c : {now_, day_[0], day_[1], day_[2], unit_}) parts.redraw(c);
+    if (ready() && visible() && !view_.error.empty()) say(view_.error, true); // the last forecast stays in view
 }
 void WeatherWindow::command(int id, int code) {
     if (code != BN_CLICKED) return;
-    if (id == On) options_.on = checked(on_);
-    else if (id == Fahrenheit) options_.fahrenheit = checked(fahrenheit_);
-    else if (id == InNotch) options_.inNotch = checked(inNotch_);
+    if (id == On) options_.on = ui::Parts::on(on_);
+    else if (id == TurnOn) { options_.on = true; id = On; }
+    else if (id == Fahrenheit) options_.fahrenheit = !options_.fahrenheit;
+    else if (id == InNotch) options_.inNotch = ui::Parts::on(inNotch_);
     else if (id != Refresh) return;
-    changed_(id);
-    update(view_);
+    changed_(id); update(view_);
+    if (id == On && options_.on) SetFocus(refresh_);
 }
 }

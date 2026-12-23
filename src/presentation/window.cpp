@@ -1,4 +1,5 @@
 #include "window.h"
+#include "focus_window.h"
 #include "stopwatch_window.h"
 #include "local_calendar_window.h"
 #include "prayer_window.h"
@@ -61,6 +62,8 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     PowerWindow powerWindow;
     ShelfWindow shelf;
     FocusTimer focusTimer;
+    FocusWindow focusWindow{focusTimer,{[this]{return settings.focus;},[this]{return focusDay();},
+        [this](TaskId id,const std::wstring& title,const FocusDurations& durations){startFocus(id,title,durations);},[this]{focusChanged();}}};
     DuePreview duePreview;
     MediaSession media;
     MediaClock mediaClock;
@@ -208,7 +211,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         });
         if(options.readMedia&&settings.notchMedia&&settings.notch)media.request();
         guard([&]{extras.tick();});
-        notch.tick();
+        notch.tick();if(focusWindow.visible())focusWindow.update();
     }
     // The notch is the only warning before a forced shutdown. While it is turned off, a card says it.
     void warnPower() {
@@ -245,7 +248,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             auto now=GetTickCount64();
             if(rest){if(action==0)focusTimer.startBreak(now);else focusTimer.skip();}
             else if(action==0)focusTimer.startNext(now);else focusTimer.end();
-            notchFocusChanged();
+            focusChanged();
         });};
         cards.close(L"focus");cards.show(std::move(card));
     }
@@ -343,7 +346,6 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         try {
             if(id>=ListBase&&id<ListBase+taskListCount)notch.showList(taskListFilters[id-ListBase],window);
             else switch(id) {
-            case FeatureFocus:if(focusTimer.active())notch.showFocus();else notch.focusSetup(0,L"",window);break;
             case FeatureAppearance:
                 settingsCommand(chooseFrom({L"Same as Windows",L"Light",L"Dark"},AppearanceBase,settings.appearance,menuAt));break;
             case FeatureShortcut: {
@@ -355,7 +357,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             case ToggleStartup:if(options.installed)settingsCommand(id);break;
             case ComposeTask:notchCompose(NewTask());break;
             case About:aboutDialog();break;
-            case OpenStopwatch:case OpenPower:case OpenLocalCalendar:case OpenPrayer:case OpenShelf:openTool(id);break;
+            case FeatureFocus:case OpenStopwatch:case OpenPower:case OpenLocalCalendar:case OpenPrayer:case OpenShelf:openTool(id);break;
             default:if(!extras.run(id,menuAt))settingsCommand(id);
             }
         } catch(const std::exception& error) {report(error);}
@@ -395,6 +397,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     void openTool(int id) {
         HWND parent=notch.prepare(window);HWND focus=nullptr;
         switch(id) {
+        case FeatureFocus:openFocus(0,L"");break;
         case OpenStopwatch:focus=stopwatch.show(parent);notch.showTool(stopwatch.handle(),focus,id);break;
         case OpenPrayer:focus=prayers.show(parent);notch.showTool(prayers.handle(),focus,id);break;
         case OpenPower:focus=powerWindow.show(parent);notch.showTool(powerWindow.handle(),focus,id);break;
@@ -402,10 +405,15 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         case OpenLocalCalendar:showCalendar(false);break;
         }
     }
+    void openFocus(TaskId task,const std::wstring& title) {
+        HWND parent=notch.prepare(window);focusWindow.prepare(task,title);
+        HWND focus=focusWindow.show(parent);notch.showTool(focusWindow.handle(),focus,FeatureFocus);
+    }
     // Choosing a time returns to the editor, or starts a new task with it.
     void showCalendar(bool fromEditor) {
         SYSTEMTIME initial{};
-        if(fromEditor)initial=editor.when();else GetLocalTime(&initial);
+        if(fromEditor)initial=editor.when();
+        else {GetLocalTime(&initial);if(initial.wHour<23){++initial.wHour;initial.wMinute=initial.wSecond=0;}} // a task for today starts with the next hour
         HWND parent=notch.prepare(window);pickingDate=fromEditor;
         HWND focus=localCalendar.show(parent,initial,[this](SYSTEMTIME value) {
             value.wMilliseconds=0;
@@ -460,7 +468,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             editor.settle();notchComplete(draft.id);break;}
         case EditorAction::Focus:
             if(editor.unsaved()){editor.fail(L"Save or cancel your changes first.");return;}
-            editor.settle();notch.focusSetup(draft.id,draft.title,window);return;
+            editor.settle();openFocus(draft.id,draft.title);return;
         }
         auto said=status;bool wrong=failed;status.clear();
         notch.showTasks(window);
@@ -469,6 +477,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     void notchOpenActivity(NotchActivity activity) override {
         switch(activity) {
         case NotchActivity::Stopwatch:openTool(OpenStopwatch);break;
+        case NotchActivity::Focus:case NotchActivity::Break:case NotchActivity::FocusPrompt:openTool(FeatureFocus);break;
         case NotchActivity::Power:openTool(OpenPower);break;
         case NotchActivity::Prayer:openTool(OpenPrayer);break;
         case NotchActivity::Audio:case NotchActivity::Video:case NotchActivity::MediaPaused:notchMedia(MediaCommand::Toggle);break;
@@ -498,20 +507,21 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     }
     bool notchFollowsScreen() override {return settings.notchFollow;}
     FocusTimer& notchFocus() override {return focusTimer;}
-    FocusDurations notchDurations() override {return settings.focus;}
-    FocusDay notchFocusToday() override {
+    void notchFocusTask(TaskId id,const std::wstring& title) override {openFocus(id,title);}
+    FocusDay focusDay() {
         auto today=localDate();
         if(today!=focusDate){focusToday=repository.focusDay(today);focusDate=today;}
         return focusToday;
     }
-    void notchStartFocus(TaskId id,const std::wstring& title,const FocusDurations& durations) override {
+    void startFocus(TaskId id,const std::wstring& title,const FocusDurations& durations) {
         focusTimer.start(id,title,durations,GetTickCount64());cards.close(L"focus");
         auto now=focusTimer.durations();
         if(now.focus!=settings.focus.focus||now.rest!=settings.focus.rest||now.longRest!=settings.focus.longRest) {
             settings.focus=now;guard([&]{settings.save();});
         }
+        notch.tick();
     }
-    void notchFocusChanged() override {cards.close(L"focus");notch.tick();}
+    void focusChanged() {cards.close(L"focus");notch.tick();focusWindow.update();}
     // Posted, because exiting destroys the notch and the button that was clicked.
     void notchExit() override {PostMessageW(window,WM_COMMAND,askToExitCommand,0);}
     void notchHide() override {setNotch(false);notice(L"The notch is hidden. Click the Perch icon near the clock to open it.");}
@@ -545,7 +555,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         }
         // A tool sees its own keys first. Whatever it leaves moves the focus around the whole notch.
         if(editor.translate(message)||prayers.translate(message)||localCalendar.translate(message)||powerWindow.translate(message)||
-           stopwatch.translate(message)||shelf.translate(message)||extras.translate(message))return true;
+           stopwatch.translate(message)||focusWindow.translate(message)||shelf.translate(message)||extras.translate(message))return true;
         return notch.translate(message);
     }
     // Tray, settings and data --------------------------------------------------------------

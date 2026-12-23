@@ -16,13 +16,15 @@ bool present() {
     return !GetLastInputInfo(&input) || GetTickCount() - input.dwTime < 5 * 60000;
 }
 class TimersCompanion : public Companion {
-    TimersWindow::State state_;
+    TimersState state_;
     TimersWindow window_;
+    WaterWindow water_;
+    AwakeWindow awake_;
     std::wstring flashName_;
     std::uint64_t flashUntil_ = 0;
 public:
     explicit TimersCompanion(CompanionContext& context)
-        : Companion(context), state_(context.options.controlSystem), window_(state_, [this] { save(); context_.host.extrasChanged(); }) {}
+        : Companion(context), state_(context.options.controlSystem), window_(state_, [this] { changed(); }), water_(state_, [this] { changed(); }), awake_(state_, [this] { changed(); }) {}
     void start() override {
         state_.timers = Countdowns::load(context_.store.text(L"Timers"));
         state_.water = WaterReminder::load(context_.store.text(L"Water"));
@@ -40,6 +42,7 @@ public:
         }
         if (state_.water.on && (!state_.water.next || state_.water.next < now / 1000 - 12 * 3600)) state_.water.start(now / 1000);
     }
+    void changed() { save(); context_.host.extrasChanged(); }
     void save() {
         context_.store.set(L"Timers", state_.timers.save());
         context_.store.set(L"Water", state_.water.save());
@@ -53,7 +56,7 @@ public:
             L"drink hydrate hydration glass glasses health \u0645\u0627\u0621 \u0634\u0631\u0628 \u062A\u0630\u0643\u064A\u0631", state_.water.on ? number(state_.water.count(localDay())) + L" of " + number(state_.water.goal) : L"Off").tile(6, L"Water", true));
         list.push_back(feature(ToggleAwake, ui::Icon::Awake, NotchCategory::Pc, L"Keep awake",
             L"caffeine coffee insomnia stay awake no sleep prevent sleep screen on presentation \u0645\u0646\u0639 \u0627\u0644\u0646\u0648\u0645 \u0627\u0644\u0634\u0627\u0634\u0629",
-            onOff(state_.awake.on())).tile(6, L"Awake", false, state_.awake.on()));
+            onOff(state_.awake.on())).tile(6, L"Awake", true, state_.awake.on()));
         list.push_back(feature(ShowWeek, ui::Icon::Week, NotchCategory::Day, L"Week number",
             L"iso calendar week number kw day of the year date today رقم الأسبوع", weekState()));
     }
@@ -71,12 +74,8 @@ public:
         switch (id) {
         case ShowWeek: showWeek(); return true;
         case OpenTimers: context_.show(window_, OpenTimers); return true;
-        case OpenWater: context_.show(window_, OpenWater); window_.focusWater(); return true;
-        case ToggleAwake:
-            if (state_.awake.on()) { state_.awake.stop(); context_.host.extrasNotice(L"Windows decides when to sleep again.", false); }
-            else { state_.awake.start(0, true); context_.host.extrasNotice(L"This computer stays awake until you turn it off or exit Perch.", false); }
-            context_.host.extrasChanged();
-            return true;
+        case OpenWater: context_.show(water_, OpenWater); return true;
+        case ToggleAwake: context_.show(awake_, ToggleAwake); return true;
         }
         return false;
     }
@@ -102,7 +101,7 @@ public:
         card.chosen = [this](int action) {
             auto at = utcNowMs() / 1000;
             if (action == 0) state_.water.drank(at, localDay()); else state_.water.later(at);
-            save(); window_.update();
+            save(); water_.update();
         };
         if (cards.show(std::move(card))) { state_.water.later(now); save(); }
     }
@@ -115,6 +114,8 @@ public:
         bool awake = state_.awake.on();
         if (awake != state_.awake.check(GetTickCount64())) context_.host.extrasChanged();
         if (window_.visible()) window_.update();
+        if (water_.visible()) water_.update();
+        if (awake_.visible()) awake_.update();
     }
     void snapshot(NotchSnapshot& s) override {
         auto ticks = GetTickCount64();
@@ -136,10 +137,10 @@ public:
         }
     }
     bool open(int id) override {
-        if (id == ToggleAwake + 50) { context_.show(window_, ToggleAwake); window_.focusAwake(); return true; } // shows the choice, never turns it off
+        if (id == ToggleAwake + 50) return run(ToggleAwake);
         return id == OpenTimers ? run(id) : false;
     }
-    bool translate(MSG& message) override { return window_.translate(message); }
+    bool translate(MSG& message) override { return window_.translate(message) || water_.translate(message) || awake_.translate(message); }
     std::wstring running() const override {
         return state_.awake.on() ? L"The computer will be allowed to sleep again.\n" : L"";
     }

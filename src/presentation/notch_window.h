@@ -33,10 +33,7 @@ public:
     virtual void notchOpenActivity(NotchActivity activity)=0;
     virtual void notchOpenExtra(int id){(void)id;}       // a click on what a feature shows in the notch
     virtual FocusTimer& notchFocus()=0;
-    virtual FocusDurations notchDurations()=0;
-    virtual FocusDay notchFocusToday()=0;
-    virtual void notchStartFocus(TaskId id,const std::wstring& title,const FocusDurations& durations)=0;
-    virtual void notchFocusChanged()=0;
+    virtual void notchFocusTask(TaskId id,const std::wstring& title)=0; // opens Focus, ready to start with this task
     virtual void notchMedia(MediaCommand command)=0;  // to the app that plays
     virtual void notchShelve(const std::vector<std::wstring>& paths)=0; // files dropped on the notch
     virtual bool notchFollowsScreen()=0;              // moves to the screen in use while closed
@@ -58,8 +55,6 @@ public:
     void tick();    // once a second, and after any activity change
     void drawLogo(); // while the logo moves
     void capture(HWND reference); // opens quick entry, temporarily when the notch is off
-    void focusSetup(TaskId id,const std::wstring& title,HWND reference);
-    void showFocus();
     void showFeatures(HWND reference);            // the categories and their tiles
     void showSearch(HWND reference);
     void showList(Filter filter,HWND reference);

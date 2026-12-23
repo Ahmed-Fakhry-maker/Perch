@@ -35,10 +35,10 @@ bool showsFocus(HWND control) { return !(SendMessageW(control, WM_QUERYUISTATE, 
 Parts::~Parts() {
     for (auto& entry : parts_) if (IsWindow(entry.first)) RemoveWindowSubclass(entry.first, procedure, subclassId);
     if (IsWindow(tips_)) DestroyWindow(tips_);
-    for (HFONT f : {normal_, small_, smallStrong_}) if (f) DeleteObject(f);
+    for (HFONT f : {normal_, small_, smallStrong_, strong_, large_, huge_}) if (f) DeleteObject(f);
 }
 void Parts::attach(HWND parent, const Palette& palette, int dpi) {
-    if (dpi != dpi_) for (HFONT* f : {&normal_, &small_, &smallStrong_}) if (*f) { DeleteObject(*f); *f = nullptr; }
+    if (dpi != dpi_) for (HFONT* f : {&normal_, &small_, &smallStrong_, &strong_, &large_, &huge_}) if (*f) { DeleteObject(*f); *f = nullptr; }
     parent_ = parent; palette_ = palette; dpi_ = dpi;
     if (!parts_.empty()) makeFonts();
     for (auto& entry : parts_) { if (native(entry.second.kind)) dress(entry.first, entry.second); show(entry.first); }
@@ -60,7 +60,8 @@ HWND Parts::add(const wchar_t* kind, DWORD style, int id, Part part) {
     // Otherwise a choice clicks itself when it gets the keyboard, and an arrow key counts twice.
     if (part.kind == Kind::Tab || part.kind == Kind::Category || part.kind == Kind::Option) SendMessageW(control, BM_SETDONTCLICK, TRUE, 0);
     name(control, part);
-    if (native(part.kind)) { SetPropW(control, L"Perch.Part", reinterpret_cast<HANDLE>(1)); dress(control, parts_[control]); }
+    if (native(part.kind) || part.kind == Kind::Slider) SetPropW(control, L"Perch.Part", reinterpret_cast<HANDLE>(1));
+    if (native(part.kind)) dress(control, parts_[control]);
     return control;
 }
 // A group of choices ends at the next control with WS_GROUP, so every other part starts a group.
@@ -97,17 +98,17 @@ HWND Parts::row(int id, Icon icon, const std::wstring& text, const std::wstring&
 HWND Parts::value(int id, Icon icon, const std::wstring& text, const std::wstring& line) {
     return add(L"BUTTON", push, id, {Kind::Value, icon, text, line, false, false, false, false, Look::Secondary, -1, 0});
 }
-HWND Parts::choice(int id, Icon icon, const std::wstring& text, const std::vector<std::wstring>& items, int selected) {
-    HWND c = add(L"COMBOBOX", WS_TABSTOP | WS_GROUP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS, id, {Kind::Choice, icon, text, L"", false, false, false, false, Look::Secondary, -1, 0});
+HWND Parts::choice(int id, Icon icon, const std::wstring& text, const std::vector<std::wstring>& items, int selected, bool setting) {
+    HWND c = add(L"COMBOBOX", WS_TABSTOP | WS_GROUP | WS_VSCROLL | CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS, id, {Kind::Choice, icon, text, L"", false, setting, false, false, Look::Secondary, -1, 0});
     int widest = 0;
     for (const auto& item : items) { SendMessageW(c, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(item.c_str())); widest = std::max(widest, textWidth(item, small_)); }
     SendMessageW(c, CB_SETDROPPEDWIDTH, at(widest + 32), 0);
     if (selected >= 0) SendMessageW(c, CB_SETCURSEL, selected, 0);
     return c;
 }
-HWND Parts::time(int id, Icon icon, const std::wstring& text, const std::wstring& none) {
+HWND Parts::time(int id, Icon icon, const std::wstring& text, const std::wstring& none, bool setting) {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_DATE_CLASSES}; InitCommonControlsEx(&controls);
-    HWND c = add(DATETIMEPICK_CLASSW, WS_TABSTOP | WS_GROUP | DTS_TIMEFORMAT | DTS_UPDOWN, id, {Kind::Time, icon, text, none, false, false, false, false, Look::Secondary, -1, 0});
+    HWND c = add(DATETIMEPICK_CLASSW, WS_TABSTOP | WS_GROUP | DTS_TIMEFORMAT | DTS_UPDOWN, id, {Kind::Time, icon, text, none, false, setting, false, false, Look::Secondary, -1, 0});
     SendMessageA(c, DTM_FIRST + 5 /* DTM_SETFORMATA, exact on every Windows language */, 0, reinterpret_cast<LPARAM>("HH:mm"));
     return c;
 }
@@ -116,10 +117,30 @@ HWND Parts::field(int id, const std::wstring& text, const std::wstring& hint, in
     SendMessageW(c, EM_LIMITTEXT, limit, 0);
     return c;
 }
+HWND Parts::number(int id, const std::wstring& text, const std::wstring& unit) {
+    HWND c = add(L"EDIT", WS_TABSTOP | WS_GROUP | ES_AUTOHSCROLL | ES_NUMBER | ES_CENTER, id, {Kind::Number, Icon::Check, text, unit, false, false, false, false, Look::Secondary, -1, 0});
+    SendMessageW(c, EM_LIMITTEXT, 3, 0);
+    return c;
+}
+HWND Parts::slider(int id, const std::wstring& text, int most) {
+    INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_BAR_CLASSES}; InitCommonControlsEx(&controls);
+    HWND c = add(TRACKBAR_CLASSW, WS_TABSTOP | WS_GROUP | TBS_NOTICKS | TBS_FIXEDLENGTH, id, {Kind::Slider, Icon::Check, text, L"", false, false, false, true, Look::Secondary, -1, 0});
+    SendMessageW(c, TBM_SETRANGE, FALSE, MAKELPARAM(0, most)); SendMessageW(c, TBM_SETPAGESIZE, 0, 10);
+    return c;
+}
+HWND Parts::picture(const std::wstring& text, Painter painter) {
+    HWND c = add(L"STATIC", SS_OWNERDRAW, 0, {Kind::Picture, Icon::Check, text, L"", false, false, false, false, Look::Secondary, -1, 0});
+    painters_[c] = std::move(painter); SetWindowPos(c, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    return c;
+}
+HWND Parts::press(int id, const std::wstring& text, Painter painter, bool onCard) {
+    HWND c = add(L"BUTTON", push, id, {Kind::Press, Icon::Check, text, L"", false, false, false, onCard, Look::Secondary, -1, 0});
+    painters_[c] = std::move(painter); return c;
+}
 // The font and sizes a native control needs to fit its card. Windows asks again for the frame, which holds the card.
 void Parts::dress(HWND control, Part& part) {
     makeFonts();
-    SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(part.kind == Kind::Field ? normal_ : small_), FALSE);
+    SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(part.kind == Kind::Field ? normal_ : part.kind == Kind::Number ? font(Type::Huge) : small_), FALSE);
     if (part.kind == Kind::Choice) {
         SendMessageW(control, CB_SETITEMHEIGHT, 0, at(28));
         SendMessageW(control, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), at(compact::rowHeight) - 6);
@@ -148,8 +169,8 @@ void Parts::tip(HWND control, const std::wstring& text) {
     if (text.empty()) return;
     tool.lpszText = const_cast<wchar_t*>(text.c_str()); SendMessageW(tips_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
 }
-HWND Parts::headerButton(int id, Icon icon, const std::wstring& text, bool onCard) {
-    return add(L"BUTTON", push, id, {Kind::Header, icon, text, L"", false, false, false, onCard, Look::Quiet, -1, 0});
+HWND Parts::headerButton(int id, Icon icon, const std::wstring& text, bool onCard, bool filled) {
+    return add(L"BUTTON", push, id, {Kind::Header, icon, text, L"", false, filled, false, onCard, Look::Quiet, -1, 0});
 }
 HWND Parts::ring(int id, Icon icon, const std::wstring& text, bool onCard) {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_PROGRESS_CLASS}; InitCommonControlsEx(&controls);
@@ -169,7 +190,7 @@ void Parts::name(HWND control, const Part& part) {
     auto text = part.state.empty() || part.kind == Kind::Toggle ? part.title : part.title + L", " + part.state;
     if (windowText(control) == text) return;
     SetWindowTextW(control, text.c_str());
-    if (part.kind == Kind::Ring || part.kind == Kind::Track) announce(control, text.c_str());
+    if (part.kind == Kind::Ring || part.kind == Kind::Track || part.kind == Kind::Slider) announce(control, text.c_str());
 }
 void Parts::state(HWND control, const std::wstring& text, bool active) {
     auto found = parts_.find(control);
@@ -180,6 +201,10 @@ void Parts::title(HWND control, const std::wstring& text) {
     auto found = parts_.find(control);
     if (found == parts_.end() || found->second.title == text) return;
     found->second.title = text; name(control, found->second); show(control);
+}
+void Parts::onChosen(HWND control, bool on) {
+    auto found = parts_.find(control);
+    if (found != parts_.end() && found->second.onChosen != on) { found->second.onChosen = on; show(control); }
 }
 void Parts::picture(HWND control, Icon icon) {
     auto found = parts_.find(control);
@@ -258,10 +283,19 @@ void Parts::write(HDC dc, const std::wstring& text, double x, double y, int righ
 void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
     RECT r{}; GetClientRect(control, &r);
     const auto& p = palette_; bool contrast = p.highContrast;
-    COLORREF base = part.onCard && !contrast ? p.field : p.canvas;
+    COLORREF base = contrast || !part.onCard ? p.canvas : part.onChosen ? p.selected : p.field;
     fill(dc, r, base);
     if (part.kind == Kind::Ring) { paintRing(dc, control, part, r); return; }
     if (part.kind == Kind::Track) { paintTrack(dc, control, r); return; }
+    if (part.kind == Kind::Slider) { paintSlider(dc, control, r); return; }
+    if (part.kind == Kind::Picture || part.kind == Kind::Press) {
+        auto painter = painters_.find(control); if (painter == painters_.end()) return;
+        bool enabled = !(itemState & ODS_DISABLED);
+        Canvas canvas(*this, dc, p, static_cast<int>(r.right * 96. / dpi_ + .5), static_cast<int>(r.bottom * 96. / dpi_ + .5), !enabled || part.kind == Kind::Picture ? 0 : itemState & ODS_SELECTED ? 1 : hover_.value(control), enabled);
+        painter->second(canvas);
+        if ((itemState & ODS_FOCUS) && !(itemState & ODS_NOFOCUSRECT)) outlined(dc, r, px(canvas.radius_), p.accent, std::max(2.f, px(2)));
+        return;
+    }
     bool disabled = (itemState & ODS_DISABLED) != 0, pressed = (itemState & ODS_SELECTED) != 0, checked = (itemState & ODS_CHECKED) != 0;
     double heat = disabled ? 0 : pressed ? 1 : hover_.value(control);
     float w = static_cast<float>(r.right), h = static_cast<float>(r.bottom);
@@ -272,7 +306,7 @@ void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
     int radius = part.kind == Kind::Tile ? compact::cardRadius : part.kind == Kind::Card || part.kind == Kind::Toggle || part.kind == Kind::Option || part.kind == Kind::Value || part.kind == Kind::Choice || part.kind == Kind::Time ? compact::rowRadius : compact::partRadius;
     bool filled = true; COLORREF back = base;
     switch (part.kind) {
-    case Kind::Tab: case Kind::Category: case Kind::Header: back = chosen ? p.selected : blend(base, part.onCard ? p.raised : p.field, heat); filled = chosen || heat > 0; break;
+    case Kind::Tab: case Kind::Category: case Kind::Header: back = chosen ? p.selected : part.arrow ? blend(p.raised, p.text, .1 * heat) : blend(base, part.onCard ? p.raised : p.field, heat); filled = chosen || part.arrow || heat > 0; break;
     case Kind::Action:
         back = part.look == Look::Primary ? (pressed ? p.accentPressed : blend(p.accent, p.accentHover, heat)) : part.look == Look::Secondary ? blend(p.raised, p.text, .1 * heat)
              : blend(base, part.look == Look::Danger ? p.dangerField : part.onCard ? p.raised : p.field, heat);
@@ -305,12 +339,14 @@ void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
     }
     case Kind::Header:
         icon(dc, part.icon, px((width - compact::headerIcon) / 2.), px((height - compact::headerIcon) / 2.), px(compact::headerIcon),
-            held ? accent : star && part.active && !disabled ? p.important : muted, star && part.active); break;
+            held ? accent : part.arrow ? text : star && part.active && !disabled ? p.important : muted, star && part.active); break;
     case Kind::Value: case Kind::Choice: case Kind::Time: {
         auto line = part.kind == Kind::Choice ? windowText(control) : part.state; // a time draws its own value while it is enabled
-        picture(10, 12, 20, accent);
-        write(dc, part.title, 38, 5, r.right - at(6), small_, muted);
-        if (part.kind != Kind::Time || disabled) write(dc, line, 38, 22, r.right - at(6), small_, text);
+        int left = part.arrow ? 42 : 38, right = r.right - at(part.arrow ? 34 : 6);
+        picture(part.arrow ? 12 : 10, 12, 20, accent);
+        write(dc, part.title, left, 5, right, small_, part.arrow ? text : muted);
+        if (part.kind != Kind::Time || disabled) write(dc, line, left, 22, right, small_, part.arrow ? muted : text);
+        if (part.arrow) arrow(dc, width, muted);
         break;
     }
     case Kind::Tile:
@@ -332,10 +368,7 @@ void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
             solid(dc, px(x + (checked ? 18 : 4)), px(16), px(12), px(12), px(6), checked ? (onHighlight ? p.accent : p.accentText) : muted);
         } else if (option && checked) { icon(dc, Icon::Check, px(width - 30), px(13), px(18), accent); right = at(width - 38); }
         else if (part.arrow) {
-            Gdiplus::Graphics g(dc); g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-            Gdiplus::Pen pen(color(muted), px(1.33)); pen.SetStartCap(Gdiplus::LineCapRound); pen.SetEndCap(Gdiplus::LineCapRound); pen.SetLineJoin(Gdiplus::LineJoinRound);
-            Gdiplus::PointF points[] = {{px(width - 24), px(18)}, {px(width - 20), px(22)}, {px(width - 24), px(26)}};
-            g.DrawLines(&pen, points, 3); right = at(width - 34);
+            arrow(dc, width, muted); right = at(width - 34);
         }
         if (line.empty()) write(dc, part.title, 42, 13, right, option && checked ? smallStrong_ : small_, option && checked ? accent : text);
         else {
@@ -363,6 +396,97 @@ void Parts::paintRing(HDC dc, HWND control, const Part& part, const RECT& r) con
     }
     icon(dc, part.icon, (r.right - px(22)) / 2, (r.bottom - px(22)) / 2, px(22), palette_.highContrast ? palette_.text : palette_.accent);
 }
+// The arrow at the right end of a card that opens something.
+void Parts::arrow(HDC dc, int width, COLORREF c) const {
+    Gdiplus::Graphics g(dc); g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    Gdiplus::Pen pen(color(c), px(1.33)); pen.SetStartCap(Gdiplus::LineCapRound); pen.SetEndCap(Gdiplus::LineCapRound); pen.SetLineJoin(Gdiplus::LineJoinRound);
+    Gdiplus::PointF points[] = {{px(width - 24), px(18)}, {px(width - 20), px(22)}, {px(width - 24), px(26)}};
+    g.DrawLines(&pen, points, 3);
+}
+HFONT Parts::font(Type type) const {
+    auto make = [&](HFONT& f, int size) {
+        if (!f) f = CreateFontW(-at(size), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+        return f;
+    };
+    switch (type) {
+    case Type::Small: return small_; case Type::SmallStrong: return smallStrong_; case Type::Body: return normal_;
+    case Type::Strong: return make(strong_, 15); case Type::Large: return make(large_, 18); default: return make(huge_, 28);
+    }
+}
+void Canvas::card(bool chosen, int radius) {
+    radius_ = radius; RECT all{0, 0, parts_.at(width), parts_.at(height)};
+    if (p.highContrast) { outlined(dc, all, parts_.px(radius), chosen ? p.accent : p.edge, parts_.px(chosen ? 2 : 1)); return; }
+    box(0, 0, width, height, radius, chosen ? blend(p.selected, p.accent, .12 * heat) : blend(p.field, p.raised, heat));
+}
+void Canvas::box(double x, double y, double w, double h, double r, COLORREF c) const { solid(dc, parts_.px(x), parts_.px(y), parts_.px(w), parts_.px(h), parts_.px(r), c); }
+void Canvas::text(const std::wstring& text, double x, double y, double right, Type type, COLORREF c, Side side) const {
+    if (side != Side::Left) {
+        double room = right - x, size = std::min<double>(room, parts_.textWidth(text, parts_.font(type)) + 1);
+        x = side == Side::Right ? right - size : x + (room - size) / 2;
+    }
+    parts_.write(dc, text, x, y, parts_.at(right), parts_.font(type), c);
+}
+int Canvas::lines(const std::wstring& text, double x, double y, double right, int lines, double step, Type type, COLORREF c) const {
+    HFONT font = parts_.font(type); std::size_t from = 0; int count = 0;
+    while (from < text.size() && count < lines) {
+        std::size_t to = text.size();
+        if (count + 1 < lines && parts_.textWidth(text.substr(from), font) > right - x) {
+            HDC target = GetDC(nullptr); auto old = SelectObject(target, font); SIZE size{}; int fits = 0;
+            GetTextExtentExPointW(target, text.c_str() + from, static_cast<int>(text.size() - from), parts_.at(right - x), &fits, nullptr, &size);
+            SelectObject(target, old); ReleaseDC(nullptr, target);
+            to = from + std::max(1, fits);
+            auto space = text.rfind(L' ', to); if (space != std::wstring::npos && space > from) to = space; // a word longer than the line is cut
+        }
+        this->text(text.substr(from, to - from), x, y + count * step, right, type, c); ++count;
+        from = to; while (from < text.size() && text[from] == L' ') ++from;
+    }
+    return count;
+}
+int Canvas::measure(const std::wstring& text, Type type) const { return parts_.textWidth(text, parts_.font(type)); }
+void Canvas::icon(Icon icon, double x, double y, double size, COLORREF c, bool filled) const { ui::icon(dc, icon, parts_.px(x), parts_.px(y), parts_.px(size), c, filled); }
+void Canvas::bar(double x, double y, double w, double share, COLORREF c) const {
+    box(x, y, w, 6, 3, p.highContrast ? p.disabledText : p.raised); double lit = w * std::max(0., std::min(1., share));
+    if (lit > 0) box(x, y, std::max(6., lit), 6, 3, c);
+}
+void Canvas::ring(double x, double y, double size, double share, COLORREF c) const {
+    Gdiplus::Graphics g(dc); g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias); g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    float left = parts_.px(x), top = parts_.px(y), side = parts_.px(size);
+    Gdiplus::Pen rail(color(p.highContrast ? p.disabledText : p.raised), parts_.px(p.highContrast ? 1 : 5)), bar(color(c), parts_.px(5));
+    bar.SetStartCap(Gdiplus::LineCapRound); bar.SetEndCap(Gdiplus::LineCapRound); g.DrawEllipse(&rail, left, top, side, side);
+    if (share >= 1) g.DrawEllipse(&bar, left, top, side, side); else if (share > 0) g.DrawArc(&bar, left, top, side, side, -90.f, static_cast<float>(360 * share));
+}
+void Canvas::curve(const std::vector<double>& shares, double x, double y, double w, double h, COLORREF c) const {
+    if (shares.size() < 2) return;
+    Gdiplus::Graphics g(dc); g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias); g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    std::vector<Gdiplus::PointF> points;
+    for (std::size_t i = 0; i < shares.size(); ++i) points.push_back({parts_.px(x + w * i / (shares.size() - 1)), parts_.px(y + h * (1 - std::max(0., std::min(1., shares[i]))))});
+    Gdiplus::Pen pen(color(c), parts_.px(1.5)); pen.SetLineJoin(Gdiplus::LineJoinRound); pen.SetStartCap(Gdiplus::LineCapRound); pen.SetEndCap(Gdiplus::LineCapRound);
+    g.DrawLines(&pen, points.data(), static_cast<INT>(points.size()));
+}
+// The knob keeps half its size free at both ends, so it never leaves the line.
+void Parts::paintSlider(HDC dc, HWND control, const RECT& r) const {
+    const auto& p = palette_; fill(dc, r, p.highContrast ? p.canvas : p.field);
+    int most = std::max<int>(1, static_cast<int>(SendMessageW(control, TBM_GETRANGEMAX, 0, 0))), now = static_cast<int>(SendMessageW(control, TBM_GETPOS, 0, 0));
+    bool enabled = IsWindowEnabled(control) != FALSE; float width = static_cast<float>(r.right), middle = r.bottom / 2.f, knob = px(16), x = (width - knob) * now / most;
+    solid(dc, 0, middle - px(3), width, px(6), px(3), p.highContrast ? p.disabledText : p.raised);
+    solid(dc, 0, middle - px(3), x + knob / 2, px(6), px(3), enabled ? p.accent : p.disabledText);
+    if (GetFocus() == control && showsFocus(control)) solid(dc, x - px(2), middle - knob / 2 - px(2), knob + px(4), knob + px(4), knob, p.accent);
+    solid(dc, x, middle - knob / 2, knob, knob, knob / 2, enabled ? p.text : p.disabledText);
+}
+bool Parts::slide(HWND control, Part& part, UINT message, LPARAM l) {
+    if (message == WM_CAPTURECHANGED) { part.grip = -1; return true; }
+    bool down = message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK;
+    if (!down && message != WM_LBUTTONUP && (message != WM_MOUSEMOVE || part.grip < 0)) return false;
+    if (down) { SetFocus(control); part.grip = 0; SetCapture(control); }
+    RECT r{}; GetClientRect(control, &r); int most = static_cast<int>(SendMessageW(control, TBM_GETRANGEMAX, 0, 0)); double knob = px(16);
+    int next = static_cast<int>(std::lround(std::max(0., std::min(1., (GET_X_LPARAM(l) - knob / 2) / std::max(1., r.right - knob))) * most));
+    if (message != WM_LBUTTONUP || part.grip >= 0) {
+        SendMessageW(control, TBM_SETPOS, TRUE, next);
+        SendMessageW(GetParent(control), WM_HSCROLL, MAKEWPARAM(message == WM_LBUTTONUP ? TB_THUMBPOSITION : TB_THUMBTRACK, next), reinterpret_cast<LPARAM>(control));
+    }
+    if (message == WM_LBUTTONUP) { part.grip = -1; if (GetCapture() == control) ReleaseCapture(); }
+    return true;
+}
 void Parts::paintTrack(HDC dc, HWND control, const RECT& r) const {
     SCROLLINFO info{}; info.cbSize = sizeof(info); info.fMask = SIF_ALL; GetScrollInfo(control, SB_CTL, &info);
     // The control may be wider than the line, so it is easier to grab.
@@ -375,9 +499,9 @@ void Parts::paintTrack(HDC dc, HWND control, const RECT& r) const {
 bool Parts::draw(const DRAWITEMSTRUCT& item) {
     auto found = parts_.find(item.hwndItem);
     if (found == parts_.end()) return false;
+    if (item.CtlType == ODT_COMBOBOX && (item.itemState & ODS_COMBOBOXEDIT || item.itemID == static_cast<UINT>(-1))) return true; // the card, painted elsewhere
     Buffered canvas(item.hDC, item.rcItem);
-    if (item.CtlType == ODT_COMBOBOX) { // a line of the open list; the card itself is painted elsewhere
-        if (item.itemState & ODS_COMBOBOXEDIT || item.itemID == static_cast<UINT>(-1)) return true;
+    if (item.CtlType == ODT_COMBOBOX) { // a line of the open list
         bool lit = (item.itemState & ODS_SELECTED) != 0; std::wstring text(static_cast<std::size_t>(std::max<LRESULT>(0, SendMessageW(item.hwndItem, CB_GETLBTEXTLEN, item.itemID, 0))) + 1, L'\0');
         SendMessageW(item.hwndItem, CB_GETLBTEXT, item.itemID, reinterpret_cast<LPARAM>(&text[0])); text.pop_back();
         fill(canvas.dc(), item.rcItem, lit ? palette_.selected : palette_.field);
@@ -390,23 +514,30 @@ bool Parts::draw(const DRAWITEMSTRUCT& item) {
 void Parts::paintNative(HWND control, const Part& part, HDC dc, const RECT& whole) const {
     const auto& p = palette_; bool focused = GetFocus() == control, enabled = IsWindowEnabled(control) != FALSE;
     fill(dc, whole, p.canvas);
-    if (part.kind == Kind::Field) {
+    if (typed(part.kind)) {
         solid(dc, 0, 0, static_cast<float>(whole.right), static_cast<float>(whole.bottom), px(compact::cardRadius), p.field);
-        COLORREF edge = part.danger ? p.danger : focused ? p.accent : p.edge;
-        outlined(dc, whole, px(compact::cardRadius), edge, focused || part.danger ? px(1.5) : px(1)); return;
+        COLORREF edge = part.danger ? p.danger : focused ? p.accent : part.kind == Kind::Number && !p.highContrast ? p.field : p.edge;
+        outlined(dc, whole, px(compact::cardRadius), edge, focused || part.danger ? px(1.5) : px(1));
+        if (part.kind == Kind::Number) {
+            RECT name{at(4), at(10), whole.right - at(4), at(27)}, unit{at(4), at(68), whole.right - at(4), at(85)};
+            label(dc, part.title, name, small_, p.muted, DT_CENTER); label(dc, part.state, unit, small_, p.muted, DT_CENTER);
+        }
+        return;
     }
     COLORREF muted = enabled ? p.muted : p.disabledText;
     solid(dc, 0, 0, static_cast<float>(whole.right), static_cast<float>(whole.bottom), px(compact::rowRadius), enabled ? blend(p.field, p.raised, hover_.value(control)) : p.field);
     if (p.highContrast) outlined(dc, whole, px(compact::rowRadius), p.edge, px(1));
-    icon(dc, part.icon, px(10), px(12), px(20), enabled ? (p.highContrast ? p.text : p.accent) : p.disabledText);
-    write(dc, part.title, 38, 5, whole.right - at(6), small_, muted);
-    if (!enabled) write(dc, part.state, 38, 22, whole.right - at(6), small_, p.disabledText);
+    int left = part.arrow ? 42 : 38, right = whole.right - at(part.arrow ? 34 : 6);
+    icon(dc, part.icon, px(part.arrow ? 12 : 10), px(12), px(20), enabled ? (p.highContrast ? p.text : p.accent) : p.disabledText);
+    write(dc, part.title, left, 5, right, small_, enabled && part.arrow ? p.text : muted);
+    if (!enabled) write(dc, part.state, left, 22, right, small_, p.disabledText);
+    if (part.arrow) arrow(dc, static_cast<int>(whole.right * 96. / dpi_ + .5), muted);
     if (focused) outlined(dc, whole, px(compact::rowRadius), p.accent, std::max(2.f, px(2)));
 }
 // What the native control shows inside its card. False leaves the drawing to Windows.
 bool Parts::paintInside(HWND control, const Part& part, WPARAM w, UINT message) {
     RECT r{}; GetClientRect(control, &r);
-    if (part.kind == Kind::Field && (GetWindowTextLengthW(control) || part.state.empty())) return false;
+    if (part.kind == Kind::Number || (part.kind == Kind::Field && (GetWindowTextLengthW(control) || part.state.empty()))) return false;
     PAINTSTRUCT info{}; HDC target = message == WM_PAINT ? BeginPaint(control, &info) : reinterpret_cast<HDC>(w);
     if (part.kind == Kind::Choice) {
         Buffered canvas(target, r);
@@ -427,7 +558,7 @@ bool Parts::paintInside(HWND control, const Part& part, WPARAM w, UINT message) 
             GdiFlush();
             COLORREF back = palette_.highContrast ? palette_.field : blend(palette_.field, palette_.raised, hover_.value(control)); auto pixel = static_cast<BYTE*>(memory);
             for (int i = 0; i < r.right * r.bottom; ++i, pixel += 4) {
-                COLORREF c = blend(palette_.text, back, (pixel[2] * 77 + pixel[1] * 151 + pixel[0] * 28) / 65280.);
+                COLORREF c = blend(part.arrow ? palette_.muted : palette_.text, back, (pixel[2] * 77 + pixel[1] * 151 + pixel[0] * 28) / 65280.);
                 pixel[0] = GetBValue(c); pixel[1] = GetGValue(c); pixel[2] = GetRValue(c);
             }
             BitBlt(target, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY); SelectObject(dc, old); DeleteObject(bitmap);
@@ -478,8 +609,9 @@ LRESULT CALLBACK Parts::procedure(HWND control, UINT message, WPARAM w, LPARAM l
         case WM_NCCALCSIZE: if (part.kind != Kind::Choice) {
             auto& r = w ? reinterpret_cast<NCCALCSIZE_PARAMS*>(l)->rgrc[0] : *reinterpret_cast<RECT*>(l);
             int height = r.bottom - r.top, line = self->at(21);
+            if (part.kind == Kind::Number) { int side = self->at(8); r.left += side; r.right = std::max(r.left, r.right - side); r.bottom = std::min(r.bottom, r.top + self->at(66)); r.top = std::min(r.bottom, r.top + self->at(28)); return 0; }
             int top = part.kind == Kind::Field ? std::max(0, (height - line) / 2) : self->at(21);
-            r.left += self->at(part.kind == Kind::Field ? 14 : 34); // a time keeps a small margin of its own
+            r.left += self->at(part.kind == Kind::Field ? 14 : part.arrow ? 38 : 34); // a time keeps a small margin of its own
             r.right = std::max(r.left, r.right - static_cast<LONG>(self->at(part.kind == Kind::Field ? 14 : 4) + self->at(part.reserve)));
             r.bottom = std::min(r.bottom, r.top + top + line); r.top = std::min(r.bottom, r.top + top); return 0;
         } break;
@@ -487,16 +619,16 @@ LRESULT CALLBACK Parts::procedure(HWND control, UINT message, WPARAM w, LPARAM l
             RECT whole{}, inner{}; GetWindowRect(control, &whole); GetClientRect(control, &inner); MapWindowPoints(control, nullptr, reinterpret_cast<POINT*>(&inner), 2);
             OffsetRect(&inner, -whole.left, -whole.top); OffsetRect(&whole, -whole.left, -whole.top);
             HDC dc = GetWindowDC(control);
-            if (IsWindowEnabled(control) || part.kind == Kind::Field) ExcludeClipRect(dc, inner.left, inner.top, inner.right, inner.bottom);
+            if (IsWindowEnabled(control) || typed(part.kind)) ExcludeClipRect(dc, inner.left, inner.top, inner.right, inner.bottom);
             { Buffered canvas(dc, whole); self->paintNative(control, part, canvas.dc(), whole); }
             ReleaseDC(control, dc); return 0;
         } break;
         case WM_NCHITTEST: if (part.kind != Kind::Choice) { auto hit = DefSubclassProc(control, message, w, l); return hit == HTCLIENT ? hit : HTBORDER; } break;
         case WM_NCLBUTTONDOWN: if (part.kind != Kind::Choice) {
-            if (IsWindowEnabled(control)) { SetFocus(control); if (part.kind == Kind::Field) SendMessageW(control, EM_SETSEL, GetWindowTextLengthW(control), GetWindowTextLengthW(control)); }
+            if (IsWindowEnabled(control)) { SetFocus(control); if (typed(part.kind)) SendMessageW(control, EM_SETSEL, GetWindowTextLengthW(control), GetWindowTextLengthW(control)); }
             return 0;
         } break;
-        case WM_SETCURSOR: if (part.kind == Kind::Field && LOWORD(l) == HTBORDER) { SetCursor(LoadCursor(nullptr, IDC_IBEAM)); return TRUE; } break;
+        case WM_SETCURSOR: if (typed(part.kind) && LOWORD(l) == HTBORDER) { SetCursor(LoadCursor(nullptr, IDC_IBEAM)); return TRUE; } break;
         case WM_SIZE: if (part.kind == Kind::Field && part.reserve) {
             // A hole for the button, so clicks and drawing reach it.
             RECT r{}; GetWindowRect(control, &r); int width = r.right - r.left, height = r.bottom - r.top, margin = self->at(6); // clear of the round outline
@@ -513,11 +645,11 @@ LRESULT CALLBACK Parts::procedure(HWND control, UINT message, WPARAM w, LPARAM l
         }
         return answer;
     }
-    bool selfDrawn = (GetWindowLongPtrW(control, GWL_STYLE) & BS_TYPEMASK) == BS_OWNERDRAW && part.kind != Kind::Ring && part.kind != Kind::Track;
-    bool track = part.kind == Kind::Track;
-    if (message == WM_DESTROY && (part.kind == Kind::Ring || track)) announce(control, nullptr);
+    bool selfDrawn = (GetWindowLongPtrW(control, GWL_STYLE) & BS_TYPEMASK) == BS_OWNERDRAW && part.kind != Kind::Ring && part.kind != Kind::Track && part.kind != Kind::Slider && part.kind != Kind::Picture;
+    bool track = part.kind == Kind::Track, slider = part.kind == Kind::Slider;
+    if (message == WM_DESTROY && (part.kind == Kind::Ring || track || slider)) announce(control, nullptr);
     if (message == WM_NCDESTROY) {
-        self->hover_.set(control, false); self->parts_.erase(found);
+        self->hover_.set(control, false); self->parts_.erase(found); self->painters_.erase(control); RemovePropW(control, L"Perch.Part");
         RemoveWindowSubclass(control, procedure, subclassId); return DefSubclassProc(control, message, w, l);
     }
     if (message == WM_ERASEBKGND) return 1;
@@ -525,9 +657,10 @@ LRESULT CALLBACK Parts::procedure(HWND control, UINT message, WPARAM w, LPARAM l
         TRACKMOUSEEVENT leave{sizeof(leave), TME_LEAVE, control, 0}; TrackMouseEvent(&leave); self->hover_.set(control, true);
     } else if (message == WM_MOUSELEAVE) self->hover_.set(control, false);
     if (track && self->trackMouse(control, part, message, l)) return 0;
+    if (slider && self->slide(control, part, message, l)) return 0;
     if (!selfDrawn && (message == WM_PAINT || message == WM_PRINTCLIENT)) {
         UINT state = 0;
-        if (part.kind != Kind::Ring && !track) {
+        if (part.kind != Kind::Ring && part.kind != Kind::Picture && !track && !slider) {
             auto now = SendMessageW(control, BM_GETSTATE, 0, 0);
             state = (now & BST_CHECKED ? ODS_CHECKED : 0) | (now & BST_PUSHED ? ODS_SELECTED : 0) | (IsWindowEnabled(control) ? 0 : ODS_DISABLED)
                 | (GetFocus() == control ? ODS_FOCUS : 0) | (showsFocus(control) ? 0 : ODS_NOFOCUSRECT);
@@ -544,7 +677,7 @@ LRESULT CALLBACK Parts::procedure(HWND control, UINT message, WPARAM w, LPARAM l
     // Windows draws the control directly in these cases, so ours follows at once.
     if (!selfDrawn) switch (message) {
     case BM_SETCHECK: case BM_SETSTATE: case BM_SETSTYLE: case WM_ENABLE: case WM_SETTEXT: case WM_SETFOCUS: case WM_KILLFOCUS: case WM_UPDATEUISTATE:
-    case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK: case WM_KEYDOWN: case WM_KEYUP: case WM_CAPTURECHANGED:
+    case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK: case WM_KEYDOWN: case WM_KEYUP: case WM_CAPTURECHANGED: case TBM_SETPOS: case WM_MOUSEWHEEL:
         if (IsWindowVisible(control)) self->show(control, true);
     }
     return result;

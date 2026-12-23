@@ -6,6 +6,7 @@
 #include "../src/infrastructure/sqlite_repository.h"
 #include "../src/presentation/window.h"
 #include "../src/presentation/motion.h"
+#include "fit.h"
 #include "snapshot.h"
 #include <gdiplus.h>
 #include <commctrl.h>
@@ -57,17 +58,7 @@ void choose(HWND parent, int id, int index) {
     SendMessageW(combo, CB_SETCURSEL, index, 0);
     SendMessageW(parent, WM_COMMAND, MAKEWPARAM(id, CBN_SELCHANGE), reinterpret_cast<LPARAM>(combo));
 }
-// Every visible control inside the content, and none on top of another.
-void checkFit(HWND content, const std::string& name) {
-    RECT client{}; GetClientRect(content, &client); std::vector<RECT> placed;
-    for (HWND child = GetWindow(content, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
-        if (!IsWindowVisible(child)) continue;
-        RECT r{}; GetWindowRect(child, &r); MapWindowPoints(nullptr, content, reinterpret_cast<POINT*>(&r), 2);
-        if (r.left < 0 || r.right > client.right) throw std::runtime_error(name + ": a control is cut off, id " + std::to_string(GetDlgCtrlID(child)));
-        for (auto& other : placed) { RECT overlap{}; if (IntersectRect(&overlap, &r, &other)) throw std::runtime_error(name + ": controls overlap, id " + std::to_string(GetDlgCtrlID(child))); }
-        placed.push_back(r); ++checks;
-    }
-}
+void checkFit(HWND content, const std::string& name) { checks += checkControls(content, name, true); }
 std::wstring extra(const std::wstring& directory, const wchar_t* key) {
     wchar_t value[2048]{}; GetPrivateProfileStringW(L"Extras", key, L"", value, 2048, (directory + L"\\settings.ini").c_str()); return value;
 }
@@ -139,19 +130,23 @@ void prayerTools(Notch& n, const std::wstring& directory) {
 void timerTools(Notch& n, const std::wstring& directory) {
     HWND timers = n.open(L"Timers", L"Perch.Timers");
     checkFit(timers, "timers, none running");
-    SetDlgItemTextW(timers, 1002, L"soon");
+    snapshot(n.notch, L"timers-none");
+    SetDlgItemTextW(timers, 1001, L"soon");
     click(timers, 1003);
-    expect(extra(directory, L"Timers").empty(), "a duration that cannot be read starts nothing");
-    SetDlgItemTextW(timers, 1001, L"Tea"); SetDlgItemTextW(timers, 1002, L"0:02");
+    expect(extra(directory, L"Timers").empty() && windowText(n.notch).find(L"Type minutes such as") == 0, "a duration that cannot be read starts nothing");
+    SetDlgItemTextW(timers, 1001, L"Tea 0:02");
     click(timers, 1003);
     expect(settle(n.app, [&] { return extra(directory, L"Timers").find(L"Tea|") != std::wstring::npos && IsWindowVisible(GetDlgItem(timers, 1030)) != FALSE; }), "a timer starts and is saved");
-    click(timers, 1012); pump(n.app, 50); // 5 min
+    click(timers, 1010); pump(n.app, 50); // 5 min
     checkFit(timers, "timers, two running");
     snapshot(n.notch, L"timers");
     click(timers, 1031);
-    expect(windowText(GetDlgItem(timers, 1031)) == L"Resume" && extra(directory, L"Timers").find(L" 1 5 min|") != std::wstring::npos, "the second timer pauses");
+    expect(windowText(GetDlgItem(timers, 1031)) == L"Resume 5 min" && extra(directory, L"Timers").find(L" 1 5 min|") != std::wstring::npos, "the second timer pauses");
+    PostMessageW(timers, WM_KEYDOWN, VK_NEXT, 0); pump(n.app, 50);
+    expect(IsWindowVisible(GetDlgItem(timers, 1041)) != FALSE, "the next page has more choices"); checkFit(timers, "timers, more"); snapshot(n.notch, L"timers-more");
     click(timers, 1041);
-    expect(hasText(timers, L"5 min, 6:00, paused"), "and takes another minute");
+    PostMessageW(timers, WM_KEYDOWN, VK_PRIOR, 0); pump(n.app, 50);
+    expect(hasText(timers, L"5 min, 6:00, paused"), "and another minute");
     click(timers, 1051); pump(n.app, 50);
     expect(!IsWindowVisible(GetDlgItem(timers, 1031)), "Stop removes it");
     n.close();
@@ -169,24 +164,28 @@ void timerTools(Notch& n, const std::wstring& directory) {
     expect(extra(directory, L"Timers").empty(), "and it can be stopped");
     while (HWND left = find(L"Perch.Card")) click(left, 2100);
 
-    press(timers, 1060);
-    expect(extra(directory, L"Water").find(L"1 60 ") == 0, "water reminders turn on, every hour");
-    choose(timers, 1061, 0);
-    expect(extra(directory, L"Water").find(L"1 30 ") == 0, "every 30 minutes");
-    click(timers, 1065);
-    expect(hasText(timers, L"1 of 8 glasses today"), "a glass is counted");
-    press(timers, 1060);
-    expect(extra(directory, L"Water").find(L"0 ") == 0, "and they turn off");
-    press(timers, 1070);
-    expect(hasText(timers, L"Awake until"), "keeping awake starts (a stand-in in tests)");
-    checkFit(timers, "timers, awake");
-    SendMessageW(timers, WM_VSCROLL, SB_BOTTOM, 0); pump(n.app, 50);
-    snapshot(n.notch, L"timers-bottom");
-    press(timers, 1070);
-    expect(hasText(timers, L"Windows decides"), "and stops");
     n.back();
-    n.open(L"Keep awake", nullptr);
-    n.open(L"Keep awake", nullptr);
+    HWND water = n.open(L"Water reminders", L"Perch.Water");
+    press(water, 1060);
+    expect(extra(directory, L"Water").find(L"1 60 ") == 0, "water reminders turn on, every hour");
+    choose(water, 1061, 0);
+    expect(extra(directory, L"Water").find(L"1 30 ") == 0, "every 30 minutes");
+    click(water, 1065);
+    expect(hasText(water, L"1 of 8 glasses today"), "a glass is counted"); checkFit(water, "water"); snapshot(n.notch, L"water");
+    PostMessageW(water, WM_KEYDOWN, VK_NEXT, 0); pump(n.app, 50); choose(water, 1064, 6); checkFit(water, "water, goal"); snapshot(n.notch, L"water-goal");
+    expect(extra(directory, L"Water").find(L" 10 1 ") != std::wstring::npos, "a goal of ten glasses");
+    press(water, 1060);
+    expect(extra(directory, L"Water").find(L"0 ") == 0, "and they turn off");
+    n.back();
+    HWND awake = n.open(L"Keep awake", L"Perch.Awake");
+    expect(hasText(awake, L"Windows decides"), "nothing changes by opening it"); checkFit(awake, "awake"); snapshot(n.notch, L"awake");
+    click(awake, 1071);
+    expect(hasText(awake, L"Staying awake for 1:00:00") || hasText(awake, L"Staying awake for 59:5"), "keeping awake for an hour (a stand-in in tests)");
+    click(awake, 1075);
+    expect(hasText(awake, L"Staying awake until"), "or until it is turned off"); checkFit(awake, "awake, on"); snapshot(n.notch, L"awake-on");
+    click(awake, 1079);
+    expect(hasText(awake, L"Windows decides"), "and stops");
+    n.back();
     n.open(L"Week number", nullptr);
     n.close();
 }
@@ -341,20 +340,19 @@ void captureTools(Notch& n) {
 }
 void weatherTools(Notch& n, const std::wstring& directory) {
     HWND weather = n.open(L"Weather", L"Perch.Weather");
-    checkFit(weather, "weather, off");
-    expect(hasText(weather, L"Off. When on, Perch sends the location"), "the weather is off until turned on, and says what it sends");
-    expect(!IsWindowVisible(GetDlgItem(weather, 1510)), "and shows none");
-    press(weather, 1501);
+    checkFit(weather, "weather, off"); snapshot(n.notch, L"weather-off");
+    expect(hasText(weather, L"Weather for your prayer city. When on, Perch sends the location"), "the weather is off until turned on, and says what it sends");
+    expect(!IsWindowVisible(GetDlgItem(weather, 1504)), "and shows none");
+    click(weather, 1505);
     expect(extra(directory, L"Weather") == L"1", "turned on and remembered");
-    pump(n.app, 500);
-    expect(hasText(weather, L"For Cairo, Egypt, from Open-Meteo."), "the weather is for the prayer city");
-    expect(windowText(GetDlgItem(weather, 1510)) == L"21\u00B0, Partly cloudy", "the weather now, from the stand-in answer");
-    expect(IsWindowVisible(GetDlgItem(weather, 1511)) && IsWindowVisible(GetDlgItem(weather, 1513)), "and three days");
-    press(weather, 1502);
-    expect(windowText(GetDlgItem(weather, 1510)) == L"71\u00B0, Partly cloudy" && extra(directory, L"WeatherFahrenheit") == L"1", "in Fahrenheit when asked");
-    press(weather, 1502);
+    expect(settle(n.app, [&] { return hasText(weather, L"21\u00B0, Partly cloudy in Cairo"); }), "the weather now for the prayer city, from the stand-in answer");
+    expect(hasText(weather, L"Today, Partly cloudy") || hasText(weather, L"Wednesday, Light rain") || hasText(weather, L"Tomorrow, Light rain") || hasText(weather, L"Today, Light rain"), "and the days after it");
+    click(weather, 1502);
+    expect(hasText(weather, L"71\u00B0, Partly cloudy") && extra(directory, L"WeatherFahrenheit") == L"1", "in Fahrenheit when asked");
+    click(weather, 1502);
     checkFit(weather, "weather");
     snapshot(n.notch, L"weather");
+    PostMessageW(weather, WM_KEYDOWN, VK_NEXT, 0); pump(n.app, 50); checkFit(weather, "weather, choices"); snapshot(n.notch, L"weather-choices");
     press(weather, 1503);
     expect(extra(directory, L"WeatherInNotch") == L"1", "the temperature can show in the closed notch");
     n.back();
@@ -366,7 +364,7 @@ void weatherTools(Notch& n, const std::wstring& directory) {
     snapshot(n.notch, L"closed-weather");
     weather = n.open(L"Weather", L"Perch.Weather");
     press(weather, 1501);
-    expect(extra(directory, L"Weather") == L"0" && !IsWindowVisible(GetDlgItem(weather, 1510)), "turned off, the forecast is gone");
+    expect(extra(directory, L"Weather") == L"0" && !IsWindowVisible(GetDlgItem(weather, 1504)), "turned off, the forecast is gone");
     n.close();
 }
 void lyricsTools(Notch& n, const std::wstring& directory) {
@@ -454,6 +452,11 @@ void dockTools(Notch& n, const std::wstring& directory) {
     expect(!IsWindowVisible(dock) && extra(directory, L"Dock") == L"0" && extra(directory, L"TaskbarRestore") == L"0", "turning the dock off brings the taskbar back");
     n.close();
 }
+// PERCH_TOOLS names the tools to test, such as "timers,weather", while working on them. Without it, all of them.
+bool wanted(const wchar_t* name) {
+    wchar_t names[200]{}; if (!GetEnvironmentVariableW(L"PERCH_TOOLS", names, 200)) return true;
+    return (L"," + std::wstring(names) + L",").find(L"," + std::wstring(name) + L",") != std::wstring::npos;
+}
 int main() {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
     Gdiplus::GdiplusStartupInput input; ULONG_PTR token = 0; Gdiplus::GdiplusStartup(&token, &input, nullptr);
@@ -477,18 +480,18 @@ int main() {
             pump(application, 50);
             Notch n{application, find(L"Perch.Notch")};
             expect(n.notch != nullptr, "the notch is there");
-            prayerTools(n, directory);
-            timerTools(n, directory);
-            systemTools(n, directory);
-            soundTools(n, directory);
-            quickTools(n);
-            clipboardTools(n, directory);
-            downloadTools(n, directory);
-            captureTools(n);
-            weatherTools(n, directory);
-            lyricsTools(n, directory);
-            birdTools(n, directory);
-            dockTools(n, directory);
+            if (wanted(L"prayer")) prayerTools(n, directory);
+            if (wanted(L"timers")) timerTools(n, directory);
+            if (wanted(L"system")) systemTools(n, directory);
+            if (wanted(L"sound")) soundTools(n, directory);
+            if (wanted(L"quick")) quickTools(n);
+            if (wanted(L"clipboard")) clipboardTools(n, directory);
+            if (wanted(L"downloads")) downloadTools(n, directory);
+            if (wanted(L"capture")) captureTools(n);
+            if (wanted(L"weather")) weatherTools(n, directory);
+            if (wanted(L"lyrics")) lyricsTools(n, directory);
+            if (wanted(L"bird")) birdTools(n, directory);
+            if (wanted(L"dock")) dockTools(n, directory);
             expect(!IsWindowVisible(window), "no other window is ever shown");
             // With every tool opened and kept, Perch with these tests must stay within its 50 MB budget.
             PROCESS_MEMORY_COUNTERS memory{}; memory.cb = sizeof(memory);

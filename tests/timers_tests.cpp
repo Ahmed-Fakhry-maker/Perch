@@ -18,6 +18,10 @@ void durations() {
     expect(parseDuration(L"1:30") == 90000 && parseDuration(L"1:00:00") == 60 * minute && parseDuration(L"0:45") == 45000, "Minutes and seconds, and hours");
     for (auto bad : {L"", L"abc", L"5x", L"1:2:3:4", L"1.5:00", L"1.2.3", L".", L"h", L"1h1h", L"-5", L"123456789"})
         expect(parseDuration(bad) == 0, "Not a duration");
+    auto entry = [](const wchar_t* typed, const wchar_t* name, std::int64_t time) { auto t = parseTimer(typed); return t.name == name && t.milliseconds == time; };
+    expect(entry(L"5", L"", 5 * minute) && entry(L"Tea 5", L"Tea", 5 * minute) && entry(L"  Laundry room  1h30 ", L"Laundry room", 90 * minute), "A name before the time");
+    expect(entry(L"90s eggs", L"eggs", 90000) && entry(L"Tea 5 min", L"Tea", 5 * minute) && entry(L"Bread 2 hours", L"Bread", 120 * minute) && entry(L"Roast 1h 30", L"Roast", 90 * minute), "A time first, and units as words");
+    expect(entry(L"Call 2 5", L"Call 2", 5 * minute) && !parseTimer(L"Tea").milliseconds && !parseTimer(L"  ").milliseconds && !parseTimer(L"Tea soon").milliseconds, "Numbers in a name, and no time at all");
     expect(countdownText(0) == L"0:00" && countdownText(1) == L"0:01" && countdownText(999) == L"0:01" && countdownText(1000) == L"0:01", "Rounded up to the second");
     expect(durationName(5 * minute) == L"5 min" && durationName(60 * minute) == L"1 hour" && durationName(120 * minute) == L"2 hours" && durationName(90000) == L"1:30", "Names for unnamed timers");
     expect(countdownText(61000) == L"1:01" && countdownText(59 * minute + 59000) == L"59:59" && countdownText(60 * minute) == L"1:00:00" && countdownText(-5) == L"0:00", "Clock text");

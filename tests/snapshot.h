@@ -13,6 +13,7 @@ inline void snapshot(HWND window, const wchar_t* name) {
     if (!size || Gdiplus::GetImageEncoders(count, size, encoders) != Gdiplus::Ok) return;
     const CLSID* png = nullptr;
     for (UINT i = 0; i < count; ++i) if (std::wstring(encoders[i].MimeType) == L"image/png") png = &encoders[i].Clsid;
+    RedrawWindow(window, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
     RECT r{}; GetWindowRect(window, &r);
     HDC screen = GetDC(nullptr), dc = CreateCompatibleDC(screen);
     HBITMAP bitmap = CreateCompatibleBitmap(screen, r.right - r.left, r.bottom - r.top); auto old = SelectObject(dc, bitmap);

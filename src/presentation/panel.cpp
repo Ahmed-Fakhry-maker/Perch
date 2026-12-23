@@ -182,6 +182,10 @@ LRESULT Panel::dispatch(UINT message, WPARAM w, LPARAM l) {
     case WM_CTLCOLORSTATIC: {
         auto dc = reinterpret_cast<HDC>(w); auto child = reinterpret_cast<HWND>(l);
         COLORREF text = palette.muted;
+        if (compact() && isClass(child, L"EDIT")) { // a field that cannot be typed in now
+            SetTextColor(dc, IsWindowEnabled(child) ? palette.text : palette.disabledText); SetBkColor(dc, palette.field);
+            return reinterpret_cast<LRESULT>(surface_);
+        }
         if (child == status_) text = statusError_ ? palette.danger : palette.text;
         else if (isCheckbox(child)) text = IsWindowEnabled(child) ? palette.text : palette.muted;
         else for (auto& entry : fontOf_) if (entry.first == child && entry.second != Font::Normal && entry.second != Font::Small) text = palette.text;
