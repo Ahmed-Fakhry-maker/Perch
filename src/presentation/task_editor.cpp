@@ -23,7 +23,6 @@ struct TaskEditor::Impl : ui::Panel {
     TaskDraft saved;           // as last shown, to notice unsaved changes
     explicit Impl(std::function<void(EditorAction)> action):Panel(L"Perch.TaskEditor",L"New task"),act(std::move(action)){}
 
-    bool compact() const override {return true;}
     HWND first() override {return title;}
     void build() override {
         title=parts.field(Title,L"Task",L"What needs doing?",240,40);
@@ -35,7 +34,7 @@ struct TaskEditor::Impl : ui::Panel {
         complete=parts.action(Complete,L"Complete",ui::Parts::Look::Quiet);remove=parts.action(Delete,L"Delete",ui::Parts::Look::Danger);
         parts.tip(date,L"Open the calendar. The up and down keys change the day");
     }
-    int arrange(int width) override {
+    void arrange(int width) override {
         namespace c=ui::compact;
         int left=width-208,shared=left-3*c::gap,x=0,index=0,used=0;
         place(title,0,0,left,c::rowHeight);place(star,left-38,6,32,32);
@@ -48,7 +47,6 @@ struct TaskEditor::Impl : ui::Panel {
         }
         for(HWND control:{complete,remove})ShowWindow(control,saved.id?SW_SHOWNA:SW_HIDE);
         place(complete,left+8,c::rowStep,120,c::rowHeight);place(remove,left+136,c::rowStep,72,c::rowHeight);
-        return c::contentHeight;
     }
     // The tabs are the usual days. The one that matches the chosen date is marked.
     bool header(ui::ToolHeader& header) override {

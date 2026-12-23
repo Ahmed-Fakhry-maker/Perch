@@ -79,7 +79,7 @@ void ShelfWindow::make() {
     add_ = parts.action(AddFiles, L"Add", Look::Secondary); clear_ = parts.action(Clear, L"Clear", Look::Quiet);
     parts.tip(add_, L"Add files from a folder"); parts.tip(clear_, L"Take every file off the shelf. The files stay where they are");
     reveal_ = parts.card(Reveal, Icon::Folder, L"Show in folder"); remove_ = parts.card(Remove, Icon::Close, L"Remove from the shelf");
-    all_ = parts.card(All, Icon::Check, L"Choose every file", L"Ctrl+A");
+    all_ = parts.card(All, Icon::Check, L"Choose all", L"Ctrl+A");
     empty_ = parts.picture(L"Nothing on the shelf yet. Drop files on the notch, or choose Add.", [](Canvas& c) {
         c.card(); c.icon(Icon::Shelf, 16, 14, 20, c.accent());
         c.text(L"Nothing on the shelf yet", 46, 13, c.width - 14, Type::Body, c.text());

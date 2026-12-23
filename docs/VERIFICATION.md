@@ -1,6 +1,6 @@
 # Verification
 
-Perch 2.0, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visual Studio 2022.
+Perch 2.0, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visual Studio 2022. The notch was rebuilt since then: see [Compact notch](#compact-notch), which replaces the older notes about how it looks and its size.
 
 ## Automated
 
@@ -14,7 +14,7 @@ Perch 2.0, checked on 13 December 2026 on Windows 10 Pro 22H2, 64-bit, with Visu
 | `clock_tests` | Google time and Windows correction, with a fake clock |
 | `power_tests` | Shutdown scheduling, with a fake Windows call |
 | `prayer_tests`, `civil_calendar_tests` | Prayer calculations and Hijri dates |
-| `responsive_layout_tests`, `window_layout_tests` | Every tool panel and the editor at five sizes, and the shared layout at 96, 144 and 192 DPI |
+| `window_layout_tests` | The calendar, stopwatch, power schedule, prayer times and the editor at several widths |
 
 `tools/verify-hardening.ps1` confirmed ASLR, DEP, Control Flow Guard and System32-only DLL loading.
 
@@ -96,9 +96,24 @@ Before these runs, the privacy dot read Windows' record of apps using the microp
 
 Not checked: the dock with real windows and previews, and hiding the real taskbar, by hand; real changes to the volume, microphone, brightness, Wi-Fi and Bluetooth, which tests make only to stand-ins; and the privacy dot with a real app using the microphone or camera.
 
+## Compact notch
+
+Checked on 23 December 2026 on the same computer, before its release. The database is unchanged, so there is no migration.
+
+| Suite | Covers |
+| --- | --- |
+| `app_tests`, `companion_app_tests` | Every screen in the real notch: reached from its category, its tabs and the search, the same height everywhere, with nothing cut off or overlapping. The settings screens change what they show, the question before exiting names what would stop, and the tray menu works |
+| `compact_layout_tests`, `compact_parts_tests` | The sizes on normal, short and narrow screens, tabs, pages and tracks; each part with its name, keyboard use and drawing in dark, light and high-contrast colors |
+
+With `PERCH_LOOKS` set, the first two suites also showed each screen in both themes at 100, 125, 150 and 200%, and checked that everything fits. The pictures were compared by eye with the design.
+
+High contrast was checked the same way with a test copy that always uses the Windows system colors, at 125%. The Windows setting itself was not changed. With every tool opened, the peak working set was 28.6 MB (limit 50 MB).
+
+Not checked: the new notch with a real mouse and keyboard over a full day, a screen narrower than 830 pixels by hand, and Narrator.
+
 ## Not checked
 
-- Narrator, high contrast and reduced motion by hand
+- Narrator, the real Windows high contrast setting and reduced motion by hand
 - Several monitors, mixed scaling, other taskbar positions and full-screen games
 - Real sleep and resume, which are covered only by simulated clocks
 - The global shortcut pressed on a physical keyboard

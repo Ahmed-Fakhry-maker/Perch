@@ -1,158 +1,99 @@
 # Perch notch
 
-**Built in Perch 1.0.** This is the design the notch follows. Where a section below differs from [Additions from the project review](#additions-from-the-project-review), the additions apply.
+The notch is the whole app. This page describes how it is laid out, what it shows and how it behaves. [Architecture](ARCHITECTURE.md#notch-and-reminder-cards) explains how it is built, and [the interface rules](../DESIGN.md) give its colors.
 
 ![The open notch](images/notch.png)
 
-**Since Perch 2.0 the notch is the whole app.** There is no workspace window. Where the plan below says a workspace or an existing window opens, the notch now opens it inside itself: the task editor for details, the stopwatch, calendar, prayer times and power schedule as panels with a Back button, and messages as a sheet. **Show more** lists eight tasks, search lists every match, and a pin keeps a tool open beside other apps. [Architecture](ARCHITECTURE.md#notch-and-reminder-cards) explains how.
+## One size
 
-What differs from the plan:
+Open, the notch is always 760 × 164 at 96 DPI: one row of buttons and tabs, and one row of content. It never grows taller, so it covers at most a fifth of the screen. What does not fit goes on another page of the same height, or in another tab.
 
-- Closing the notch keeps reminders, focus and the power schedule running. There is no Adhan-only mode.
-- Click a suggestion to remove it. Change it by editing the text.
-- **Keep the notch on screen** is in the **Settings & data** menu and is remembered. When it is off, the tray icon opens the notch.
-- The notch and reminder cards can appear together, because cards no longer block.
-
-## One short interaction
-
-Click **+**, type “Pick up coffee beans” and press **Enter**. After the local save succeeds, the count changes, the input clears and **Undo** becomes available. Press **Esc** to return to the previous window. The next time the notch opens, starring the errand moves it into the important group in both views.
-
-| State | What appears | How it behaves |
+| Part | Size | Detail |
 | --- | --- | --- |
-| Collapsed | Checkmark, **5 open**, divider and **+** | Clicking the count reveals tasks. Clicking **+** opens directly into the input. Hover only highlights the target. |
-| Expanded | Header, quick entry, up to three open tasks, **Open workspace** and **Undo** | Click a circle to complete or a star to change importance. Keep the panel open for another action. The chevron, Esc or clicking elsewhere collapses it. |
-| Empty | **All done** in the notch, input and a short message when open | Use “Add your first task” for a new list and “You're all caught up” for a cleared list. Keep Undo reachable after the last completion. |
-| Save failed | Inline error next to the input, with the draft intact | Keep the last confirmed count. Allow correction or retry. If a write succeeded but refreshing failed, offer to reload the list without repeating the write. |
+| Closed | 160 × 42 idle, 200 × 44 for short activities | 11 px shoulders, 19 px bottom corners. Widens for long counts, timers and the title that is playing |
+| Open | 760 × 164 | 14 px shoulders, 24 px bottom corners, 20 px inside on each side |
+| Open on a screen under 820 px high | 760 × 144 | The same content with tighter margins above and below |
+| Header | 36 high | Back and the title, or Perch's mark, then tabs, then buttons. Buttons are 36 × 36 |
+| Content | 96 high | Cards of 96, or two rows of 44 with 8 between them |
+| Task row | 32 high, three at a time | Circle, title, date and star |
 
-**Five open, three visible.** Count all unfinished tasks. Show starred tasks first, then newest first within each group, matching Perch's existing order. A scheduled row gets a second line with local day and time. Preserve the exact timestamp, including seconds, and reminder details in the accessible description and full workspace. Keep titles on one line with ellipsis and expose the full text on focus or hover.
+On a narrow screen the notch takes the width there is: cards shrink, and tabs scroll to keep the chosen one in view. The numbers live in `src/presentation/compact_layout.h`.
 
-**Keep the workspace available.** Open workspace preserves the **To-do lists** selection, search, page and draft. Keep the notch count independent of the selected list. After a notch action, update the dropdown counts without interrupting an open menu. Keep detailed editing, calendars, prayer settings, stopwatch and power controls in their existing windows. Collapsing the notch preserves its separate draft until saved, cleared or Perch exits.
+## Where things are
 
-## Selected features
-
-![Quick capture](images/capture.png)
-
-### 1. Dynamic Notch
-
-Reserve the right side for **+** in every compact state. Clicking the left side opens the relevant activity. A **Tasks** action in the expanded activity returns to the list. Use a stable width for timer digits so the button stays still as seconds change.
-
-| Activity | Compact display | Interaction |
-| --- | --- | --- |
-| Idle | **5 open** or **All done** | Open the list. Keep the resting state still, apart from the bird's short flight. |
-| Upcoming task | **Due in 5 min** | Briefly widen for three seconds as the next unfinished task enters its final five minutes. Open the due task on click, even if outside the preview. |
-| Stopwatch | **Stopwatch 00:12:08** | Mirror the existing running stopwatch while its window is hidden. Click to restore its controls. |
-| Focus or break | **Focus 16:40** or **Break 04:20** | Show progress along the outer edge. Click to pause, resume or skip in the expanded view. |
-| Completion | Mint check and **Done** | After a successful write, show once for 900 ms, then return to the current activity. In the open list, show feedback on the row instead. |
-| Power schedule | **Restart in 12 min** or **Shutdown 00:45** | Open the existing scheduler for details and cancellation. Never trigger a power action from the notch. |
-| Next prayer (optional) | **Next Asr 15:20** | Open **Prayer times**. When the user opts in, show the next prayer in place of the idle count. Keep the count in the expanded view. |
-
-**When activities overlap.** In the compact view, show the final power minute first, then the three-second due preview, completion feedback, focus or break, running stopwatch, playing media, scheduled power and finally the idle view (next prayer or open count). Keep other active timers available in the expanded activity list. Suppress stale previews after sleep. A passive update never steals focus, reveals a title or replaces an open input. While typing, reserve one line for a final-minute power warning. Existing reminder dialogs retain their delivery rules.
-
-**Prayer times and Adhan.** Reuse the sidebar's `PrayerWindow::summary()` and its existing one-second refresh. The time belongs to the selected city, which may differ from the Windows time zone. After Isha, show the following Fajr. If the location is missing or the time is unavailable, fall back to the task count. Keep prayer visibility independent of the Adhan setting. Only the existing reminder dialog plays the reminder sound and records delivery. Hide the notch during task or Adhan dialogs, then restore the previous view and draft without taking focus.
-
-**Clocks and updates.** Read the nearest unfinished scheduled task, including tasks without reminders, with a bounded query ordered by due time and ID. Recheck after edits, resume and Windows time changes, including automatic corrections and Calendar's **Force sync Windows**. Use Windows local time for task deadlines and capture. Keep elapsed timers independent of clock corrections. Show each due preview once per task and due time per session. Update visible digits at most once a second and stop repainting when hidden.
-
-### 2. Focus Mode
-
-Choose **Start focus** from a task's context menu in either view. Show the task title and editable durations before starting. Default to **25 minutes of focus**, **5 minutes of rest** and a **15-minute long break after four completed sessions**. Allow each duration to be set in whole minutes from 1 to 120.
-
-- **Run.** Show remaining time, cycle position and Pause or Resume plus Skip. The outline fills in seafoam during focus and amber during a break. Keep the phase label and numbers visible in high contrast or reduced motion. Collapsing the notch leaves the session running.
-- **Finish.** At zero, show a single break prompt with **Start break** and **Skip break**. At break end, offer **Start next session**. Wait for a choice each time. Ending a session leaves the task open. Skipping a focus interval earns no completed session.
-- **Handle interruptions.** Allow one focus timer alongside the independent stopwatch. Ask before replacing a running session. Pause on sleep or entry into Adhan-only mode, then offer Resume on return. If the task is completed or deleted, end the linked session without adding a second task change to Undo. Exiting ends any unfinished interval.
-- **Daily progress.** Display completed sessions and their total focus minutes for the local day. Exclude pauses, breaks and skipped intervals. Credit the date on which each interval finishes. Persist only daily totals locally so they survive relaunch and portable use. Keep titles out of the statistics.
-
-Use a monotonic clock for durations and local time for the day boundary. Test with an injected clock. Keep the timer in the application layer so collapsing, repainting or switching to capture cannot reset it. Store daily totals in a separate table through a versioned SQLite migration. Handle a failed statistics write without replaying the break alert or counting a retry twice.
-
-### 3. Smart Quick Capture
-
-Offer an optional, configurable **Ctrl+Alt+N** global shortcut while the workspace is open or minimized. Keep **Alt+Space** available for the Windows system menu. Register the shortcut only on opt-in. On conflict, show a shortcut picker and leave the in-app shortcut and **+** working. Capture can open temporarily when the user hides the notch. Release the shortcut in Adhan-only mode and on exit. Return to the previous app after a successful global capture or Esc.
-
-| Example input | Proposed title | Editable suggestions |
-| --- | --- | --- |
-| Meeting tomorrow at 3pm #important | Meeting | Tomorrow at 15:00, Important |
-| اجتماع غدًا الساعة ٣ مساءً #مهم | اجتماع | Tomorrow at 15:00, Important |
-| Pick up coffee beans | Pick up coffee beans | None |
-
-1. **Parse locally.** Start with today and tomorrow, explicit Gregorian dates, 12- and 24-hour times, Arabic and Western digits, and the two importance tags above. Preserve mixed-direction text and the original draft. Run after a short typing pause and defer parsing during input composition.
-2. **Review.** Show the proposed title and removable date/time and importance controls. Activate a suggestion to edit it. Removing a suggestion restores its words to the title. **Keep original text** saves the sentence literally. Ask for a missing date or time, conflicting dates or an unavailable local time before scheduling. Show the resolved date and time in the review controls. Never infer a reminder.
-3. **Check duplicates.** Look for a matching unfinished title and due time across the full database with a bounded query. On a match offer **Open existing** or **Add anyway**. Treat a match as advice. Preserve the draft until the user decides.
-4. **Save once.** Enter accepts the visible preview. Validate the final title and use the existing local-to-UTC conversion. Extend the add path to insert importance, title and schedule together. A single Undo must remove the new task. Keep all parsing offline.
-
-### 4. All features
-
-Every feature is one click or two away in the notch.
-
-- **Open it** from the four dots in the task view, **Ctrl+K** or the right-click menu. Twelve tiles cover the main tools.
-- **Search** features, settings and tasks together. Match the start of any word, in English or Arabic. Complete words come before partial ones, and names before related words. Show the current state, such as **On** or **Scheduled**, on the row.
-- **Change settings in place.** Theme, shortcut and on/off choices keep the notch open. A tool opens inside it, with Back.
-- **Work with lists.** The list name switches between the five lists, with paging and reopening. Collapsing returns to the usual list, so the resting notch never changes meaning.
-- **Say what happened.** A line in the open notch reports the result, such as where a backup was saved. If the notch has closed, a card does.
-- **Keyboard:** Down enters the tiles or results, arrow keys move, Enter opens, and Esc clears the search, then returns to the tasks, then collapses.
-
-## Shape, color and movement
-
-Use a flat top edge, two concave shoulders and generously rounded bottom corners. Keep the center fixed as the panel grows down and out. The landscape in the concept represents the user's wallpaper. Only the charcoal shape belongs to Perch.
-
-| Part | Size at 96 DPI | Detail |
-| --- | --- | --- |
-| Closed body | 160 × 42 idle, 200 × 44 for short activities | 11 px shoulders extend on each side. Bottom radius 19 px. Widen for long counts or timers. |
-| Focus and capture | 388 × 306 starting size | Grow for review, conflict or error messages. Keep primary actions reachable on short screens. |
-| Open body | 388 × 324 with three rows | 14 px shoulders, 28 px bottom corners. Shrink by 52 px per missing row, reserving space for an empty message or error. |
-| Quick entry | 352 × 50 | 15 px radius, 1 px outline, 32 px circular add button. |
-| Task row | 52 high | 18 px completion circle, trailing star, minimum 36 × 36 hit targets. No individual row cards. |
-| Type | Segoe UI | 18 px semibold header, 15 px titles and input, 14 px actions and count, 13 px time. |
-
-| Role | Color | Use |
-| --- | --- | --- |
-| Charcoal | `#101719` | Solid shell and dark plus on mint |
-| Slate | `#1E282B` | Input fill and hover |
-| Mist | `#F4F7F6` | Task names and heading |
-| Silver | `#AAB8B8` | Supporting text, empty circles and inactive stars |
-| Seafoam | `#80E5C5` | Checkmark, primary action, focus ring and time |
-| Amber | `#FFC66C` | Filled important star |
-| Salmon | `#FF9B92` | Error text paired with a clear message |
-| Borders | `#708586` and `#344043` | Input outline and decorative dividers, respectively |
-
-Open in 240 ms with an ease-out and close in 170 ms, one frame per display refresh. Keep text at its final size and fade it with the shape. Show a brief checked state before removing a completed row and moving focus to the next available task. With Windows animations disabled, switch instantly. Stop animation timers at rest; the bird's timer wakes once between flights. Use system colors in high contrast, a visible 2 px focus outline and distinct filled or outlined shapes for state.
-
-## Window and tray behavior
-
-Place **Show notch** with the workspace tools, accessible in both the sidebar and the narrow navigation area above the tasks. Keep the choice for this session only. The notch shares Perch's existing process and adds no startup entry or tray icon.
-
-| User action | Existing Perch behavior | Proposed notch behavior |
-| --- | --- | --- |
-| Minimize | Task reminders remain active. | Keep the enabled notch, capture shortcut and focus timer available. |
-| Close with Adhan reminders enabled and a working tray icon | Perch cancels pending power actions, hides the workspace and suspends task reminders. Adhan continues. | Hide the notch, stop task previews, preserve the draft and pause focus. |
-| Start with Windows via `--background` | The Adhan tray can start without showing the workspace. | Keep the notch hidden and the capture shortcut unregistered. |
-| Choose **Open Perch** in the tray or launch again with the same data folder | Perch restores the existing workspace and rechecks task reminders. | Refresh the preview, restore this session's choices and offer to resume paused focus. |
-| Close without an active Adhan tray or choose **Exit** from the tray | The process exits. Adhan pauses until the next launch. | Release all notch resources and end the current session. |
-
-Keep startup registration under the existing Adhan settings. An explicit `--data-dir` run must leave Windows startup registration alone. Hiding the notch must never change the prayer location, reminder lead time or startup setting.
-
-## Layout and keyboard behavior
-
-- **Protect the top edge.** Center on the work area of the monitor containing Perch when enabled. Keep the notch above normal windows and full-screen apps, and hide it while a modal reminder needs attention. Respect a top taskbar or auto-hide activation strip by using an inset rounded capsule there. Pressing Ctrl with the pointer on the closed notch makes it see-through and lets clicks reach a covered browser tab, until the pointer leaves. Keep **Hide notch** on right-click.
-- **Fit the available space.** Treat the mockup dimensions as starting sizes in device-independent pixels. Use the helpers in `src/presentation/responsive_layout.h` to measure the monitor work area and DPI. Wrap capture suggestions and actions, reduce visible rows on short screens, then scroll focused controls into view. Keep hit targets intact. Recalculate on scale or display changes and fall back to the primary display if disconnected. Exclude transparent corners from hit testing.
-- **Keep focus predictable.** Offer **Ctrl+Shift+N** inside Perch to open quick entry when enabled. Preserve **Ctrl+N** in the workspace. Tab through named controls, Space toggles checks and stars, and Ctrl+Z inside the input edits text. Outside the input it invokes the shared task Undo. Esc returns focus to the prior window, while an outside click leaves focus where the user clicked.
-
-## Additions from the project review
-
-These gaps came from reviewing the current code against this plan. They take precedence where they differ from the sections above.
-
-| Gap | Addition |
+| Place | What it holds |
 | --- | --- |
-| An open reminder dialog blocks every later Adhan and task reminder. | Show reminders as small cards that never take focus or block each other. Offer **Done**, **Snooze 10 min** and **Dismiss** for tasks. |
-| Closing the window pauses task reminders and silently cancels a power schedule. | Closing only hides the workspace. Reminders, focus, power schedules and the notch keep running. **Exit** in the tray ends them, asking first when a timer or schedule is active. |
-| The notch must be re-enabled every session. | Remember the choice, the prayer option, the shortcut and focus durations in `settings.ini` beside the database. |
-| The plan adds a schema version without a safety copy. | Copy the database before every upgrade. Add backup, import and CSV export. |
-| Adhan plays only before the prayer. | Add **At prayer time**. |
-| Captured schedules stay silent unless edited later. | Offer a **Remind me** chip, off by default, so a reminder is always chosen rather than inferred. Mark a time that has already passed. |
-| Focus needs a task. | Also allow a session without one. Pause when ticks stop for over 15 seconds, in case Windows sends no sleep message. |
-| Completing from the notch moves the workspace selection to another task. | Follow the selected task by ID. Keep the composer draft when changing lists, pages or using Undo. |
-| There is no view of what is due. | Add **Today & overdue** and **Upcoming** lists, and daily, weekday, weekly and monthly repeats. |
-| Editing a published task after its reminder time deletes its Google event. | Update an event that was already published while its task stays open and scheduled. |
-| Startup and portable copies can overwrite or delete each other's entry. | Make **Start with Windows** an explicit setting. Never register portable copies, and never touch another copy's entry. |
-| Hardening is absent from the release checks. | Require ASLR, DEP and Control Flow Guard, load system DLLs only from System32, and confirm large automatic clock changes over HTTPS. |
+| **Home** | The task field, two shortcuts or what is playing, and three tasks. Tabs switch between All, Today, Upcoming, Important and Completed |
+| **Tasks** | New task and the four lists |
+| **Day** | Focus, Timers, Stopwatch, Calendar, Weather, Water |
+| **Prayer** | Prayer times, Prayer log, Tasbih, and a switch for suhoor and iftar times |
+| **Files** | File shelf, clipboard history, downloads and screenshots |
+| **PC** | Sound, Lyrics, Brightness, Wireless, System, Awake, Power |
+| **Settings** | General, Notch, Reminders, Dock, Your data, About |
+
+- The four squares at the top right open the six categories. Each category shows its tools as tiles with their state, such as **25 min** or **Off**.
+- A tool shows its category as the title, and the other tools of that category as tabs, so a neighbor is one click away.
+- **Back** and **Esc** return to where the tool was opened from. **Esc** on Home collapses the notch.
+- **Pin** keeps a tool open while another app is used.
+- The magnifier, or **Ctrl+K**, searches tools, settings and tasks, in three columns beside each other. It matches the start of any word, in English or Arabic. Complete words come before partial ones, and names before related words. A heading with a count shows the rest of its column.
+- A track at the right edge means that there are more pages. The wheel, **Page Up** and **Page Down** move between them.
+
+## Home
+
+| State | What appears |
+| --- | --- |
+| Tasks | Three tasks, starred ones first, then the newest. A date shows beside the title. The full title is in the tooltip when it is cut |
+| Something running | Focus, a stopwatch, a timer or a scheduled shutdown takes a shortcut's place and shows its time |
+| Something playing | Its title and time with Previous, Play/Pause and Next, in place of the shortcuts |
+| Typing | The review of what was typed takes the tasks' place |
+| Nothing to do | A short message for that list |
+| Not saved | A card says why, and the text stays in the field |
+
+**Capture.** Perch reads the text after a short pause and shows the title, the date and the importance as chips. Click a chip to remove it and put its words back. **Keep original text** saves the sentence as typed. If only a day or a time was given, buttons offer to complete it. Perch asks before adding a task that already exists, and never sets a reminder by itself: **Remind me** is off until it is chosen. One Undo removes the whole new task. Reading works offline.
+
+## Closed
+
+Clicking the left side opens what is shown; **+** opens the task field. A task title never appears here. One activity shows at a time, the most urgent first:
+
+1. The last minute before a scheduled shutdown or restart
+2. A task that is due within five minutes, for three seconds
+3. **Done**, for 900 ms after a task is finished
+4. A timer that just ended, or a change of volume or charger
+5. Files just added to the shelf
+6. Focus or a break
+7. A running stopwatch
+8. A running timer, or low battery
+9. What is playing, with its own buttons
+10. A scheduled shutdown or restart
+11. The next prayer, if it was turned on
+12. Weather or system use, if they were turned on
+13. The number of open tasks, or **All done**
+
+`presentNotch` in `src/application/notch_presenter.h` holds this order. Timers use digits of one width, so the buttons stay still as seconds change.
+
+**Reaching what is underneath.** With the pointer on the closed notch, **Ctrl** makes it see-through and lets clicks through until the pointer leaves. **Hide notch** is on right-click. With several screens, the closed notch follows the one in use.
+
+## Messages
+
+- A result, such as where a backup was saved, takes the place of the tabs for a few seconds. If the notch is closed, a card shows it instead.
+- Reminders are cards at the lower right. They never take the keyboard and never block each other.
+- **Exit Perch** asks inside the notch, and only when something would be lost: a running timer, a scheduled shutdown or a task that is not saved.
+- Questions that need an answer first, such as resetting the stopwatch, are a sheet below the notch.
+
+## Movement
+
+- The notch opens in 240 ms and closes in 170 ms, one frame per display refresh.
+- Between two screens the new one fades in over the old one, and nothing moves.
+- With Windows animations off, everything switches at once.
+- Animation stops at rest. The bird's timer wakes once between flights.
+
+## Keyboard and screen readers
+
+- Every part is a native control with a name, also when it only shows an icon. States are part of the name, such as **Bluetooth, on**.
+- **Tab** visits the header, then the content. Arrow keys move between tabs, tiles, results and tasks. **Enter** presses the main button.
+- The keyboard goes to a tool's main control when it opens, and back to the previous app when the notch closes with **Esc**. A click elsewhere leaves it where the user clicked.
+- A 2 px outline shows the focus. Color is never the only sign: a chosen tab, card or switch also changes its shape or text.
+- High contrast uses system colors.
 
 ## Checks
 

@@ -42,7 +42,7 @@ public:
     std::wstring use() const {
         if (last_.cpu >= 0 && GetTickCount64() - readAt_ < 5000) return L"CPU " + percent(last_.cpu);
         MEMORYSTATUSEX memory{}; memory.dwLength = sizeof(memory);
-        return GlobalMemoryStatusEx(&memory) ? L"Memory " + percent(memory.dwMemoryLoad) : L"";
+        return GlobalMemoryStatusEx(&memory) ? L"RAM " + percent(memory.dwMemoryLoad) : L"";
     }
     std::wstring batteryState() const {
         const auto& b = last_.battery;

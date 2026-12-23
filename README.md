@@ -4,7 +4,7 @@
 
 **[Website and download](https://perch-notch.web.app)**, also [in Arabic](https://perch-notch.web.app/ar/).
 
-![The open notch with a running focus session, a stopwatch and three tasks](docs/images/notch.png)
+![The open notch with a task field, a running focus session and stopwatch, and three tasks](docs/images/notch.png)
 
 ## Install
 
@@ -24,39 +24,48 @@ To run it without installing, extract `dist\Perch-Windows.zip` anywhere and open
 
 | Do this | Get this |
 | --- | --- |
-| Click the count | Your next three tasks, important first |
+| Click the count | Your tasks, three at a time, important first |
 | Click **+** or press **Ctrl+Shift+N** in Perch | Quick capture |
 | Click a circle or star | Complete a task or change its importance |
 | Press **Esc** or click elsewhere | Collapse it. Your draft stays |
-| Click the four dots or press **Ctrl+K** | All features |
-| Click the list name | Switch to Today, Upcoming, Important or Completed |
-| Use the arrows below the tasks, the wheel or **Page Down** | More tasks |
-| Click **Show more** | Eight tasks instead of three. Perch remembers your choice |
+| Click the four squares | All tools and settings, in six categories |
+| Click the magnifier or press **Ctrl+K** | Search tools, settings and tasks |
+| Click a tab above the tasks | Switch to Today, Upcoming, Important or Completed |
+| Use the wheel or **Page Down** | More tasks |
 | Click a task's title | Open it with every detail |
 | Press **Ctrl** with the pointer on the closed notch | See through it and click what's underneath |
 | Right-click a task | Start focus, edit, complete, mark important or delete it |
-| Right-click elsewhere | New task, all features or hide the notch |
+| Right-click elsewhere | New task, search, hide the notch or exit |
 | Drag files onto the notch | Keep them on the file shelf |
 
 Collapsed, it never shows a task title. It shows one thing at a time, in this order: the last minute before a scheduled shutdown, a task due within five minutes, a finished task, a timer that just ended or a change of volume or charger, files just added to the shelf, focus or break, a running stopwatch, a running timer or low battery, the video or audio that is playing, a scheduled shutdown, your next prayer, then the weather or system use if you chose to show them, or your open count.
 
-**What's playing.** When a browser or player plays something, the notch shows its title with the minutes and seconds played and the total, such as `01:23 / 04:56`. **Previous**, **Play/Pause** and **Next** appear right in the closed notch, beside the title, so you never have to open it. Clicking them leaves the keyboard with the app you are using. Previous and Next are dimmed when the app offers no other track, as with a single video. Paused from the notch, the buttons stay for ten minutes so you can play it again; paused elsewhere, they leave after 30 seconds. Something more urgent, such as focus or the stopwatch, takes the closed notch first; the open notch always has the same buttons. This needs Windows 10 version 1809 and an app that uses the Windows media controls, as Chrome, Edge and Spotify do. Some apps give no time, so only the title appears. Turn it off with **What's playing in the notch**.
+**What's playing.** When a browser or player plays something, the notch shows its title with the minutes and seconds played and the total, such as `01:23 / 04:56`. **Previous**, **Play/Pause** and **Next** appear right in the closed notch, beside the title, so you never have to open it. Clicking them leaves the keyboard with the app you are using. Previous and Next are dimmed when the app offers no other track, as with a single video. Paused from the notch, the buttons stay for ten minutes so you can play it again; paused elsewhere, they leave after 30 seconds. Something more urgent, such as focus or the stopwatch, takes the closed notch first; the open notch always has the same buttons. This needs Windows 10 version 1809 and an app that uses the Windows media controls, as Chrome, Edge and Spotify do. Some apps give no time, so only the title appears. Turn it off with **Now playing** in **Settings > Notch**.
 
 **Out of your way.** The closed notch stays on screen, also over maximized windows and full-screen apps. To reach a tab or button under it, put the pointer on the notch and press **Ctrl**. The notch turns see-through and your clicks go to what's underneath. You can let go of Ctrl before you click. It turns solid again when the pointer leaves. Some games take over the whole display and still cover it.
 
-The notch also stays above other always-on-top windows, such as a picture-in-picture video, but never above menus, tooltips or the taskbar. With several screens, the closed notch moves to the top of the screen you are working on. Turn that off with **Notch follows your screen**.
+The notch also stays above other always-on-top windows, such as a picture-in-picture video, but never above menus, tooltips or the taskbar. With several screens, the closed notch moves to the top of the screen you are working on. Turn that off with **Follow screen** in **Settings > Notch**.
 
-**File shelf.** Drag files or folders from Explorer, a browser's downloads or another app onto the notch. It confirms **Added to the shelf**; click it to see them. Choose **Shelf** in all features any time. From there, drag files out into any app, or open them, show them in their folder or remove them. The shelf only remembers where each file is: it never copies or moves it, and forgets files that are deleted. It holds 40 files and is saved in `shelf.txt` in the data folder.
+**File shelf.** Drag files or folders from Explorer, a browser's downloads or another app onto the notch. It confirms **Added to the shelf**; click it to see them. Choose **Files > Shelf** any time. From there, drag files out into any app, or open them, show them in their folder or remove them. The shelf only remembers where each file is: it never copies or moves it, and forgets files that are deleted. It holds 40 files and is saved in `shelf.txt` in the data folder.
 
-### All features
+### All tools
 
-The first screen has nineteen tiles: today's tasks, focus, stopwatch, file shelf, calendar, prayer times, power schedule, new task, theme, backup, settings, help, tasbih, timers, system, sound, brightness, clipboard and weather.
+The four squares open six categories. Each tile shows its tool's state.
 
-![All features in the notch](docs/images/features.png)
+![The Day category in the notch](docs/images/features.png)
 
-Start typing to find anything else, such as `dark`, `export`, `startup` or the name of a task, in English or Arabic. Press **Enter** to open the first result, or use the arrow keys. When more tasks match than fit, the last line lists them all.
+| Category | Tools |
+| --- | --- |
+| Tasks | New task, Today, Upcoming, Important, Completed |
+| Day | Focus, Timers, Stopwatch, Calendar, Weather, Water |
+| Prayer | Prayer times, Prayer log, Tasbih, Suhoor and iftar |
+| Files | Shelf, Clipboard, Screenshot, Copy text, Downloads |
+| PC | Sound, Lyrics, Brightness, Wireless, System, Awake, Power |
+| Settings | General, Notch, Reminders, Dock, Your data, About |
 
-Each tool opens inside the notch, which grows to fit it. **Back** or **Esc** returns to where you were. Clicking another app closes the notch; click it again within two minutes to return to the same tool. The pin keeps a tool open while you work elsewhere.
+Or click the magnifier and type, such as `dark`, `export`, `startup` or the name of a task, in English or Arabic. Tools, settings and tasks show beside each other. Press **Enter** to open the first result, or use the arrow keys. When more match than fit, the count above them shows the rest.
+
+Each tool opens inside the notch, which stays the same size. The other tools of its category are tabs beside its name. When there is more than fits, a bar at the right edge shows it: use the wheel or **Page Down**. **Back** or **Esc** returns to where you were. Clicking another app closes the notch; click it again within two minutes to return to the same tool. The pin keeps a tool open while you work elsewhere.
 
 ### Quick capture
 
@@ -72,11 +81,11 @@ Type naturally in English or Arabic, check the suggestions, then press Enter.
 
 Click a suggestion to remove it and put its words back. **Keep original text** saves the sentence as typed. Reminders are off until you choose **Remind me**. Choose **Details** for a repeat or another reminder time. Perch asks before adding a task you already have.
 
-To capture from any app, choose a shortcut under **Settings & data > Quick capture shortcut**. It is off by default.
+To capture from any app, choose a shortcut under **Settings > General > Quick capture shortcut**. It is off by default.
 
 ### Focus
 
-Click the clock in the notch, or right-click a task and choose **Start focus**. Sessions are 25 minutes with a 5-minute break, and a 15-minute break after four. Change any of them. Perch waits for you between intervals, pauses when the computer sleeps and keeps daily totals.
+Click **Focus** in the notch, or right-click a task and choose **Start focus**. Sessions are 25 minutes with a 5-minute break, and a 15-minute break after four. Change any of them. Perch waits for you between intervals, pauses when the computer sleeps and keeps daily totals.
 
 ## Tasks
 
@@ -84,11 +93,11 @@ Click the clock in the notch, or right-click a task and choose **Start focus**. 
 
 - Click a task's title, or **+** with nothing typed, to set its date, time, reminder, repeat and importance. Completing a repeating task moves it to its next date.
 - Unsaved changes are kept when the notch closes, and it opens on them next time. Perch warns before you leave without saving.
-- Switch between **All tasks**, **Today & overdue**, **Upcoming**, **Important** and **Completed** from the list name.
+- Switch between **All**, **Today** (with what is overdue), **Upcoming**, **Important** and **Completed** with the tabs above the tasks.
 - Reminders appear as small cards with **Done**, **Snooze 10 min** and **Dismiss**. They never take over your keyboard or block each other.
 - **Ctrl+Z** undoes the last change.
 
-Perch is dark by default. Choose **Theme** in all features for light, or to follow Windows.
+Perch is dark by default. Choose **Light** or **Match Windows** in **Settings > General**.
 
 ![The same task in the light theme](docs/images/editor-light.png)
 
@@ -107,15 +116,15 @@ These shortcuts work while the notch is open:
 
 ## Also included
 
-- **Calendar.** Gregorian and Umm al-Qura Hijri months side by side, with a Google-synchronized clock.
-- **Prayer times.** Offline times for your city, with an Adhan at prayer time or 5 to 30 minutes before. **Prayer time reminders** in Settings or the tray menu turns them off and on. To use your own recording, save it as `adhan.mp3` in the data folder.
-- **Surat Al-Kahf every Friday.** A card at 09:00 in your city stays until you choose Done, or until Maghrib. Turn it off in Prayer times.
+- **Calendar.** Each day with its Gregorian and Umm al-Qura Hijri date, two weeks at a time, with a Google-synchronized clock.
+- **Prayer times.** Offline times for your city, with an Adhan at prayer time or 5 to 30 minutes before. **Prayer time reminders** in **Settings > Reminders** turns them off and on. To use your own recording, save it as `adhan.mp3` in the data folder.
+- **Surat Al-Kahf every Friday.** A card at 09:00 in your city stays until you choose Done, or until Maghrib. Turn it off in **Settings > Reminders**.
 - **Stopwatch** with laps and CSV export.
 - **Power schedule** for one shutdown or restart. It closes apps by force, so save your work first.
 
 ## More tools
 
-Each one is in all features: type its name, such as `timer`, `sound` or `weather`. Those marked *off at first* do nothing until you turn them on.
+Each one has a tile in its category. You can also search for its name, such as `timer`, `sound` or `weather`. Those marked *off at first* do nothing until you turn them on.
 
 - **Tasbih** with a target, the after-prayer 33, 33 and 34, and Undo. Add your own phrases to `adhkar.txt` in the data folder.
 - **Prayer log.** Mark each prayer by day, with the week and your streak.
@@ -135,11 +144,11 @@ Each one is in all features: type its name, such as `timer`, `sound` or `weather
 
 ## Closing and exiting
 
-Reminders, timers and power schedules carry on while the notch is closed or hidden. If you hide the notch, the Perch icon near the clock opens it again. The exit button at the top of the notch, or **Exit Perch** in the tray menu, stops everything, and asks first when something is running or unsaved. Turn on **Start with Windows** in the same menu if you want reminders after every sign-in.
+Reminders, timers and power schedules carry on while the notch is closed or hidden. If you hide the notch, the Perch icon near the clock opens it again. **Exit Perch**, in **Settings > General**, the tray menu or on right-click, stops everything, and asks first when something is running or unsaved. Turn on **Start with Windows** in **Settings > General** if you want reminders after every sign-in.
 
 ## Your data
 
-Everything stays in `%LOCALAPPDATA%\Perch`, or in `data` beside a portable copy. **Settings & data** can back up, import and export your tasks to a spreadsheet. Perch also keeps a copy of the database before any upgrade changes it.
+Everything stays in `%LOCALAPPDATA%\Perch`, or in `data` beside a portable copy. **Settings > Your data** can back up, import and export your tasks to a spreadsheet. Perch also keeps a copy of the database before any upgrade changes it.
 
 Once a day, Perch saves a copy in the `backups` folder there and keeps the last seven. If the task file is ever damaged, Perch offers to restore the newest good copy and keeps the damaged file beside it.
 
@@ -161,5 +170,5 @@ The website is plain HTML in `website`, in English and Arabic. Run `python tools
 
 The app is not code-signed, so Windows SmartScreen may ask before the first launch of a copied build.
 
-More: [user guide](docs/USER_GUIDE.html), [design](DESIGN.md), [architecture](docs/ARCHITECTURE.md), [notch plan](docs/NOTCH.md), [verification](docs/VERIFICATION.md), [third-party notices](resources/THIRD_PARTY_NOTICES.txt).
+More: [user guide](docs/USER_GUIDE.html), [design](DESIGN.md), [architecture](docs/ARCHITECTURE.md), [the notch](docs/NOTCH.md), [verification](docs/VERIFICATION.md), [third-party notices](resources/THIRD_PARTY_NOTICES.txt).
 "# Perch" 

@@ -151,7 +151,7 @@ struct NotchWindow::Impl {
     Filter filter=Filter::All;
     int first=0,wheel=0,total=0; // first task shown, and how many the list holds
     HWND tool=nullptr;           // the last tool opened here, shown while view is Tool
-    int toolFeature=0,toolHeight=0; // its entry in the feature list, or 0 for a tool of its own such as the task editor
+    int toolFeature=0; // its entry in the feature list, or 0 for a tool of its own such as the task editor
     std::vector<NotchFeature> toolTabs; // the tools of the same category
     ui::ToolHeader ownHeader;           // or the tool's own tabs and buttons
     bool headerIsOwn=false;
@@ -499,9 +499,9 @@ struct NotchWindow::Impl {
     }
     void place(int id,int x,int y,int w,int h) {
         HWND control=item(id);RECT now{};GetWindowRect(control,&now);MapWindowPoints(nullptr,content,reinterpret_cast<POINT*>(&now),2);
-        RECT next{px(x),px(y),px(x)+px(w),px(y)+px(h)};
+        RECT next{px(x),px(y),px(x+w),px(y+h)}; // both edges rounded the same way, so neighbors never overlap
         if(EqualRect(&now,&next)&&(GetWindowLongPtrW(control,GWL_STYLE)&WS_VISIBLE))return;
-        SetWindowPos(control,nullptr,px(x),px(y),px(w),px(h),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+        SetWindowPos(control,nullptr,next.left,next.top,next.right-next.left,next.bottom-next.top,SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
     }
     void setText(int id,const std::wstring& text) {
         HWND control=item(id);
@@ -605,13 +605,11 @@ struct NotchWindow::Impl {
     int visibleRows() const {return std::min(maxRows,static_cast<int>(rows.size()));}
     int viewHeight() const {
         switch(view) {
-        case View::Tool:return toolCompact()?frame().height:frame().contentY+toolHeight+12;
-        case View::Tasks:case View::Capture:case View::Categories:case View::Search:return frame().height;
+        case View::Tasks:case View::Capture:case View::Categories:case View::Search:case View::Tool:return frame().height;
         default:return compactHeight();
         }
     }
     int viewWidth() const {return isOpen()?frame().width:compactWidth();}
-    bool toolCompact() const {return toolHeight<=ui::compact::contentHeight+2;}
     bool pinned() const {return view==View::Tool&&GetPropW(tool,L"Perch.Pinned")!=nullptr;}
     void pin(HWND target,bool keep) {
         if(keep)SetPropW(target,L"Perch.Pinned",reinterpret_cast<HANDLE>(1));else RemovePropW(target,L"Perch.Pinned");
@@ -719,7 +717,7 @@ struct NotchWindow::Impl {
                     edge+=fromRight?-c::gap:w+c::gap;
                 };
                 action(main,true,at);if(other)action(other,true,at);
-                if(!duplicate){int from=tasks+2-16; // their text starts under the title
+                if(!duplicate){int from=tasks+2-(shell.p.highContrast?0:16); // without a frame their text starts under the title
                     if(!literal)action(Keep,false,from);action(Details,false,from);}
             } else {
                 int count=visibleRows(),end=tasks+width-12;
@@ -772,7 +770,7 @@ struct NotchWindow::Impl {
             parts.title(item(Pin),pinned()?L"Keep open: on":L"Keep open: off");parts.state(item(Pin),L"",pinned());
             tabRow(ToolTab,toolTabCount(),c::toolTitle+textWidth(toolTitle(),strong)+c::tabPadding+11,toolButtons(),toolTabOffset);
             SetWindowPos(tool,nullptr,px(c::inset),px(shape.contentY),px(c::inset+inner)-px(c::inset),
-                toolCompact()?px(c::contentHeight):px(std::max(60,targetHeight-shape.contentY-12)),SWP_NOZORDER|SWP_NOACTIVATE);
+                px(c::contentHeight),SWP_NOZORDER|SWP_NOACTIVATE);
             if(!(GetWindowLongPtrW(tool,GWL_STYLE)&WS_VISIBLE))ShowWindow(tool,SW_SHOWNA);
             break;}
         }
@@ -937,7 +935,6 @@ struct NotchWindow::Impl {
         show(View::Tasks);activate(alongTabs?keyboard:visibleRows()?item(Check):entry);
     }
     // Tools --------------------------------------------------------------------------------
-    int toolFit() const {return static_cast<int>(reinterpret_cast<INT_PTR>(GetPropW(tool,ui::toolFitProperty)))+2;}
     void openTool(HWND next,HWND focusOn,int feature,bool keepOpen) {
         if(!shown())return;
         if(justCompleted)finishRow();
@@ -947,15 +944,12 @@ struct NotchWindow::Impl {
         // Moving through the tabs with the arrow keys keeps the keyboard on the tabs.
         bool alongTabs=view==View::Tool&&keyboard&&GetDlgCtrlID(keyboard)>=ToolTab&&GetDlgCtrlID(keyboard)<ToolTab+maxTabs&&((GetKeyState(VK_LEFT)|GetKeyState(VK_RIGHT)|GetKeyState(VK_UP)|GetKeyState(VK_DOWN))&0x8000);
         resumeUntil=0;message.clear();messageIsError=false;loadActivity();
-        auto before=tool;tool=next;toolFeature=feature;toolTabs.clear();
+        tool=next;toolFeature=feature;toolTabs.clear();
         if(feature) {
             features=host.notchFeatures();
             for(auto& entry:features)if(entry.id==feature){category=entry.category;toolTabs=categoryFeatures(features,category,true);}
         }
         describeHeader();
-        // Lay it out once with room to spare, to learn the height it needs at this width.
-        if(next!=before||view!=View::Tool)SetWindowPos(next,nullptr,0,0,px(frame().inner()),px(2000),SWP_NOZORDER|SWP_NOACTIVATE|SWP_NOMOVE);
-        toolHeight=toolFit();
         show(View::Tool);activate(alongTabs?keyboard:focusOn?focusOn:GetNextDlgTabItem(tool,nullptr,FALSE));
     }
     int toolTabCount() const {return std::min(maxTabs,static_cast<int>(headerIsOwn?ownHeader.tabs.size():toolTabs.size()));}
@@ -1502,7 +1496,7 @@ struct NotchWindow::Impl {
             bool amber=id==Important,quiet=id==AssistA||id==AssistB||id==AssistC||(id==Remind&&!remind);
             bool wrong=id==When&&!due;
             COLORREF fore=wrong?shell.salmon:amber?shell.amber:quiet?shell.silver:shell.seafoam,back=amber?shell.amberChip:quiet||wrong?shell.slate:shell.greenChip;
-            ui::rounded(dc,r,static_cast<float>(px(ui::compact::partRadius)),ui::blend(back,shell.mist,.12*heat),ui::blend(back,fore,heat),hot||shell.highContrast);
+            ui::rounded(dc,r,static_cast<float>(px(ui::compact::partRadius)),ui::blend(back,shell.mist,.12*heat),shell.highContrast?fore:ui::blend(back,fore,heat),hot||shell.highContrast);
             int x=11;
             if(id==Important){ui::icon(dc,ui::Icon::Star,static_cast<float>(px(10)),static_cast<float>(px((h-15)/2.)),static_cast<float>(px(15)),fore,true);x=31;}
             text(dc,chipText(id),x,0,w-x,h-1,smallFont,fore);
@@ -1649,9 +1643,6 @@ struct NotchWindow::Impl {
             bool ours=front&&GetWindowThreadProcessId(front,nullptr)==GetCurrentThreadId();
             if(front!=content&&!ours&&!activating&&!pinned())collapse(false,true);
             return 0;}
-        case ui::toolFitMessage:
-            if(view==View::Tool&&reinterpret_cast<HWND>(l)==tool&&toolHeight!=toolFit()){toolHeight=toolFit();resizeForView(true);}
-            return 0;
         case ui::toolClosedMessage:
             if(view==View::Tool&&reinterpret_cast<HWND>(l)==tool&&!host.notchToolClosed(tool))leaveTool();
             return 0;
@@ -1832,9 +1823,6 @@ void NotchWindow::capture(HWND reference) {
     self.returnAfterSave=before!=self.content;
     self.openTasks(true);
     if(before!=self.content)self.prior=before;
-}
-void NotchWindow::showFeatures(HWND reference) {
-    impl_->summon(reference);impl_->openFeatures();
 }
 void NotchWindow::showSearch(HWND reference) {impl_->summon(reference);impl_->openSearch();}
 void NotchWindow::showList(Filter filter,HWND reference) {

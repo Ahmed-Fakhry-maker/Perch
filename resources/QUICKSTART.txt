@@ -6,15 +6,17 @@ Open Perch from its desktop icon, or open Perch.exe, to start. Requires 64-bit W
 THE NOTCH
 Everything happens in the notch at the top of your screen. There is no other window.
 Click the count to see your tasks, or + to add one. Click a circle to finish a task,
-a star to make it important, and its title to see and change every detail. Show more
-lists eight tasks instead of three. Press Esc or click elsewhere to collapse it.
+a star to make it important, and its title to see and change every detail. The tabs
+switch lists, and the wheel shows more tasks. Press Esc or click elsewhere to collapse it.
 Right-click to hide it; the Perch icon near the clock opens it again.
 
-ALL FEATURES
-Click the four dots in the open notch, or press Ctrl+K. Choose a tile, or type to
-find any feature, setting or task, then press Enter. Try: dark, export, startup.
-Each tool opens inside the notch. Back or Esc returns. The pin keeps a tool open
-while you use other apps. Click the list name to switch lists.
+ALL TOOLS
+Click the four squares in the open notch for six categories: Tasks, Day, Prayer, Files,
+PC and Settings. Or press Ctrl+K and type to find any tool, setting or task, then press
+Enter. Try: dark, export, startup.
+Each tool opens inside the notch, with the others of its category as tabs. A bar at the
+right edge means there is more: use the wheel or Page Down. Back or Esc returns. The pin
+keeps a tool open while you use other apps.
 
 QUICK CAPTURE
 It understands English and Arabic:
@@ -22,39 +24,38 @@ It understands English and Arabic:
 Check the suggestions and press Enter. Click a suggestion to remove it, or choose
 Keep original text. Details sets a repeat or another reminder time. Reminders stay
 off until you choose Remind me.
-Settings & data > Quick capture shortcut lets you capture from any app.
+Settings > General > Quick capture shortcut lets you capture from any app.
 
 FOCUS
-Click the clock in the notch, or right-click a task and choose Start focus.
+Click Focus in the notch, or right-click a task and choose Start focus.
 Choose your minutes, then start. Perch waits for you between intervals and
 pauses when the computer sleeps.
 
 TASKS
 Click a title, or + with nothing typed, to set the date, time, reminder, repeat and
 importance. Completing a repeating task moves it to its next date. Unsaved changes
-wait for you when the notch closes. The list name switches between All tasks, Today &
-overdue, Upcoming, Important and Completed. Reminders appear as cards with Done,
+wait for you when the notch closes. The tabs switch between All, Today (with what is
+overdue), Upcoming, Important and Completed. Reminders appear as cards with Done,
 Snooze 10 min and Dismiss.
 
 CLOSING AND EXITING
 Reminders, timers and power schedules carry on while the notch is closed or hidden.
-The exit button at the top of the notch, or Exit Perch in the tray menu, stops
-everything. Perch asks first when
-something is running or unsaved. Start with Windows is in Settings & data.
+Exit Perch, in Settings > General, the tray menu or on right-click, stops everything.
+Perch asks first when something is running or unsaved. Start with Windows is in Settings > General.
 
 PRAYER TIMES
-Choose Prayer times, type your city and select a match. Set the Adhan to play at
-prayer time, 5 to 30 minutes before, or Off. Check the times against your local
-timetable. To use your own recording, save it as adhan.mp3 in the data folder.
+Open Prayer, type your city and select a match. Set the Adhan to play at prayer
+time, 5 to 30 minutes before, or Off. Check the times against your local timetable.
+To use your own recording, save it as adhan.mp3 in the data folder.
 To turn these reminders off or on at any time, use Prayer time reminders in
-Settings or the tray menu. Your timing is remembered.
+Settings > Reminders. Your timing is remembered.
 Every Friday at 09:00 a card reminds you to read Surat Al-Kahf. It stays until
-you choose Done, or until Maghrib. Clear its box in Prayer times to turn it off.
+you choose Done, or until Maghrib. Turn it off in Settings > Reminders.
 
 CALENDAR AND CLOCK
-Calendar shows Gregorian and Umm al-Qura Hijri months together. Perch checks
+Calendar shows each day with its Gregorian and Umm al-Qura Hijri date. Perch checks
 Google time and corrects the Windows clock when it is off by two seconds or more
-and Windows allows it. Force sync Windows corrects it now and may ask for approval.
+and Windows allows it. Set Windows clock corrects it now and may ask for approval.
 
 WHAT'S PLAYING
 The notch shows the title and the minutes and seconds of the video or audio that is
@@ -62,8 +63,8 @@ playing, with Previous, Play/Pause and Next buttons right beside it. No need to
 open the notch first.
 
 FILE SHELF
-Drag files onto the notch to keep them close. Click it, or choose Shelf in all
-features, to open them, show them in their folder or drag them into another app.
+Drag files onto the notch to keep them close. Click it, or choose Files > Shelf,
+to open them, show them in their folder or drag them into another app.
 The shelf remembers where each file is. It never copies or moves a file.
 
 REACHING WHAT'S UNDER THE NOTCH
@@ -90,7 +91,7 @@ Ctrl+S important           Delete delete             Page Up / Page Down pages
 
 YOUR DATA
 Tasks stay on this computer in %LOCALAPPDATA%\Perch. The portable edition uses the
-data folder beside Perch.exe instead. Settings & data can back up, import and
+data folder beside Perch.exe instead. Settings > Your data can back up, import and
 export your tasks. Moving from Tandone: accept the import offer on first launch,
 or use Import tasks at any time. Tandone's own data is never changed.
 Perch also saves a copy once a day in the backups folder beside your tasks and keeps
@@ -102,7 +103,7 @@ exit Perch, then use Settings > Apps in Windows. Your tasks stay in the folder a
 until you delete it.
 
 LIGHT AND DARK
-Perch is dark by default. Settings & data > Theme offers light, or the same as Windows.
+Perch is dark by default. Settings > General offers light, or the same as Windows.
 
 PORTABLE EDITION
 Keep Perch.exe, perch.portable and the data folder together. Choose Exit Perch

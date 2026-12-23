@@ -6,6 +6,7 @@
 #include "../src/infrastructure/sqlite_repository.h"
 #include "../src/presentation/window.h"
 #include "../src/presentation/motion.h"
+#include "../src/presentation/compact_layout.h"
 #include "../src/presentation/tool_panel.h"
 #include "../src/presentation/theme.h"
 #include "fit.h"
@@ -172,9 +173,8 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
             EnumChildWindows(opened,[](HWND c,LPARAM l)->BOOL{if(GetDlgCtrlID(c)==1007){*reinterpret_cast<HWND*>(l)=c;return FALSE;}return TRUE;},reinterpret_cast<LPARAM>(&share));
             expect(share&&windowText(share)==L"Share"&&!IsWindowEnabled(share),"the shelf can share chosen files, once some are chosen");
         }
-        RECT inside{};GetClientRect(opened,&inside);SCROLLINFO bar{};bar.cbSize=sizeof(bar);bar.fMask=SIF_RANGE|SIF_PAGE;GetScrollInfo(opened,SB_VERT,&bar);
-        int available=ui::monitorWorkArea(notch).bottom-ui::monitorWorkArea(notch).top;RECT outer{};GetWindowRect(notch,&outer);
-        expect(static_cast<int>(bar.nPage)>bar.nMax||outer.bottom-outer.top>=available*8/10,"the notch fits around the whole tool");
+        RECT inside{},outer{};GetWindowRect(opened,&inside);MapWindowPoints(nullptr,notch,reinterpret_cast<POINT*>(&inside),2);GetClientRect(notch,&outer);
+        expect(MulDiv(inside.bottom-inside.top,96,ui::windowDpi(notch))==ui::compact::contentHeight&&inside.left>=0&&inside.right<=outer.right&&inside.bottom<=outer.bottom,"every tool has the same height, inside the notch");
         key(GetFocus(),VK_ESCAPE);pump(application,320);
         expect(!panel(notch,tool.second)&&IsWindowVisible(finder),"Escape returns to the search");
         SetWindowTextW(finder,tool.first);click(notch,GetDlgCtrlID(best(notch)));pump(application,320);expect(panel(notch,tool.second)!=nullptr,"a tool opens again");

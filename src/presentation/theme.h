@@ -27,10 +27,9 @@ struct Palette {
     // States and edges the design does not name.
     COLORREF accentHover = RGB(0x10,0x5C,0x49), accentPressed = RGB(0x0B,0x49,0x3A), importantField = RGB(0xF6,0xE8,0xD0);
     COLORREF edge = RGB(0xA9,0xB9,0xB6), disabledText = RGB(0x6E,0x7D,0x7F), disabledSurface = RGB(0xE9,0xEE,0xEC);
-    // The taller panels, until the compact ones replace them.
+    // The cards at the lower right, the dock and the message sheets.
     COLORREF surface = RGB(0xFF,0xFF,0xFF), line = RGB(0xD6,0xDF,0xDD), hover = RGB(0xE6,0xEC,0xEA);
-    COLORREF rail = RGB(0x10,0x17,0x19), railText = RGB(0xF4,0xF7,0xF6), railMuted = RGB(0xAA,0xB8,0xB8), railSelected = RGB(0x26,0x31,0x34);
-    COLORREF mint = RGB(0x80,0xE5,0xC5), success = RGB(0x10,0x17,0x19);
+    COLORREF rail = RGB(0x10,0x17,0x19), railText = RGB(0xF4,0xF7,0xF6), railMuted = RGB(0xAA,0xB8,0xB8);
     bool highContrast = false, dark = false;
     void update() {
         *this = Palette{};
@@ -52,9 +51,9 @@ struct Palette {
     void useSystem() {
         highContrast = true;
         canvas = field = raised = rail = surface = disabledSurface = dangerField = importantField = GetSysColor(COLOR_WINDOW);
-        text = muted = line = divider = edge = danger = important = success = railText = railMuted = GetSysColor(COLOR_WINDOWTEXT);
-        accent = accentHover = accentPressed = selected = hover = railSelected = GetSysColor(COLOR_HIGHLIGHT);
-        accentText = mint = GetSysColor(COLOR_HIGHLIGHTTEXT); disabledText = GetSysColor(COLOR_GRAYTEXT);
+        text = muted = line = divider = edge = danger = important = railText = railMuted = GetSysColor(COLOR_WINDOWTEXT);
+        accent = accentHover = accentPressed = selected = hover = GetSysColor(COLOR_HIGHLIGHT);
+        accentText = GetSysColor(COLOR_HIGHLIGHTTEXT); disabledText = GetSysColor(COLOR_GRAYTEXT);
     }
 };
 inline Gdiplus::Color color(COLORREF c) { return Gdiplus::Color(255, GetRValue(c), GetGValue(c), GetBValue(c)); }

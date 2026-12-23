@@ -7,7 +7,7 @@ Capture a task quickly, find it when it matters and finish it without distractio
 - One native Windows executable. No browser, runtime, account or service.
 - Total working set under 50,000,000 bytes in the documented workload.
 - Local tasks with due times, reminders, snooze, repeats, literal search, lists and one-step Undo.
-- One surface. Every feature opens inside the notch; there is no other window, except the dock once it is turned on.
+- One surface. Every feature opens inside the notch, which covers at most a fifth of the screen; there is no other window, except the dock once it is turned on.
 - A notch that shows one live activity, never a task title while collapsed, and never takes focus on its own.
 - Offline quick capture in English and Arabic that always shows its interpretation before saving.
 - Reminders that work while the notch is closed and never block each other.

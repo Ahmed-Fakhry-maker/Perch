@@ -1,5 +1,6 @@
 #pragma once
 #include "responsive_layout.h"
+#include "theme.h"
 #include <utility>
 #include <vector>
 
@@ -13,12 +14,12 @@ inline HWND createTool(HWND parent, const wchar_t* name, const wchar_t* title, W
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW); wc.lpszClassName = name;
     if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) throw std::runtime_error("Could not register this tool.");
     int dpi = windowDpi(parent);
-    HWND tool = CreateWindowExW(WS_EX_CONTROLPARENT, name, title, WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_VSCROLL,
+    HWND tool = CreateWindowExW(WS_EX_CONTROLPARENT, name, title, WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
         0, 0, MulDiv(480, dpi, 96), MulDiv(480, dpi, 96), parent, nullptr, instance, self);
     if (!tool) throw std::runtime_error("Could not open this tool. Try again.");
     return tool;
 }
-// The header of a compact tool. By itself a tool shows its category and the tabs beside it. A tool that is not in the list
+// The header of a tool. By itself a tool shows its category and the tabs beside it. A tool that is not in the list
 // of features, or that needs other tabs for a moment, answers this message with its own. The title is the window's text.
 struct ToolHeader {
     std::vector<std::wstring> tabs; int chosen = -1;              // -1: none of them

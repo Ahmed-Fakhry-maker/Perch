@@ -55,7 +55,7 @@ struct MessageDialog {
         if(error) {
             rounded(dc,mark,static_cast<float>(px(11)),palette.danger,palette.danger,false);
             icon(dc,Icon::Alert,static_cast<float>(px(38)),static_cast<float>(px(38)),static_cast<float>(px(24)),palette.accentText);
-        } else brandMark(dc,static_cast<float>(mark.left),static_cast<float>(mark.top),static_cast<float>(px(44)),palette.highContrast?palette.text:palette.mint,palette.rail);
+        } else brandMark(dc,static_cast<float>(mark.left),static_cast<float>(mark.top),static_cast<float>(px(44)),palette.highContrast?palette.text:palette.highContrast?palette.railText:RGB(0x80,0xE5,0xC5),palette.rail);
         RECT title={px(88),px(22),r.right-px(28),px(78)};
         auto old=SelectObject(dc,headingFont);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,palette.railText);
         DrawTextW(dc,heading.c_str(),-1,&title,DT_LEFT|DT_WORDBREAK|DT_END_ELLIPSIS|DT_NOPREFIX);SelectObject(dc,old);

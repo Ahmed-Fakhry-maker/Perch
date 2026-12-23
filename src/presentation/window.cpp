@@ -30,7 +30,7 @@ namespace {
 using namespace ui;
 enum Feature { About = 104, OpenStopwatch = 303, OpenPower = 305, OpenLocalCalendar, OpenPrayer, ComposeTask, OpenShelf,
                ToggleNotch = 501, ToggleNotchPrayer, ToggleStartup, BackupCommand, ImportCommand, ExportCommand, OpenDataFolder, QuickCapture,
-               OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ShowFeatures, ToggleAdhan, ToggleNotchMedia, ToggleNotchFollow,
+               OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ToggleAdhan = 517, ToggleNotchMedia, ToggleNotchFollow,
                AppearanceBase = 540, ListBase = 560, OpenNotchSettings = 580, OpenReminderSettings, OpenDataSettings, ReminderLead, ToggleKahf };
 constexpr UINT hideNotchCommand = 6503; // posted, because hiding destroys the card that was clicked
 int extra(ExtraSetting setting) { return static_cast<int>(setting); }

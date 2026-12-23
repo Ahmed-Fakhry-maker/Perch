@@ -149,8 +149,9 @@ void Parts::dress(HWND control, Part& part) {
         COMBOBOXINFO info{}; info.cbSize = sizeof(info);
         if (GetComboBoxInfo(control, &info) && info.hwndList) themeScroll(info.hwndList, palette_);
     } else {
-        if (part.kind == Kind::Time) if (HWND steps = FindWindowExW(control, nullptr, UPDOWN_CLASSW, nullptr)) ShowWindow(steps, SW_HIDE); // the arrow keys do the same
-        else SendMessageW(control, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
+        if (part.kind == Kind::Time) { // the arrow keys do what its small buttons do
+            if (HWND steps = FindWindowExW(control, nullptr, UPDOWN_CLASSW, nullptr)) ShowWindow(steps, SW_HIDE);
+        } else SendMessageW(control, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
         SetWindowPos(control, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
 }
@@ -346,7 +347,7 @@ void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
         picture(part.arrow ? 12 : 10, 12, 20, accent);
         write(dc, part.title, left, 5, right, small_, part.arrow ? text : muted);
         if (part.kind != Kind::Time || disabled) write(dc, line, left, 22, right, small_, part.arrow ? muted : text);
-        if (part.arrow) arrow(dc, width, muted);
+        if (part.arrow && part.kind != Kind::Time) arrow(dc, width, muted); // a time opens no list, so it has none
         break;
     }
     case Kind::Tile:
@@ -540,7 +541,6 @@ void Parts::paintNative(HWND control, const Part& part, HDC dc, const RECT& whol
     icon(dc, part.icon, px(part.arrow ? 12 : 10), px(12), px(20), enabled ? (p.highContrast ? p.text : p.accent) : p.disabledText);
     write(dc, part.title, left, 5, right, small_, enabled && part.arrow ? p.text : muted);
     if (!enabled) write(dc, part.state, left, 22, right, small_, p.disabledText);
-    if (part.arrow) arrow(dc, static_cast<int>(whole.right * 96. / dpi_ + .5), muted);
     if (focused) outlined(dc, whole, px(compact::rowRadius), p.accent, std::max(2.f, px(2)));
 }
 // What the native control shows inside its card. False leaves the drawing to Windows.

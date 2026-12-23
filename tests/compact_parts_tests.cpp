@@ -22,17 +22,16 @@ public:
     int offset = 0, tabsAt = 122, room = 500, columns = 3; bool tiles = false, home = false;
     ui::Parts& all() { return parts; }
     explicit Screen(const wchar_t* name) : Panel(name, L"Compact parts") {}
-    void look(const ui::Palette& colors, int dpi) { palette = colors; dpi_ = dpi; parts.attach(window_, colors, dpi); relayout(); }
+    void look(const ui::Palette& colors, int dpi) { dpi_ = dpi; parts.attach(window_, colors, dpi); relayout(); }
     std::function<void(Screen&)> make;
 protected:
-    bool compact() const override { return true; }
     void build() override {
         if (!home) back = parts.headerButton(Back, Icon::Back, L"Back");
         make(*this);
         pin = parts.headerButton(Pin, Icon::Pin, L"Keep open"); collapse = parts.headerButton(Collapse, Icon::Collapse, L"Collapse");
     }
     HWND first() override { return cards.empty() ? back : cards.front(); }
-    int arrange(int width) override {
+    void arrange(int width) override {
         if (back) place(back, 0, 0, 36, 36);
         place(pin, compact::headerButtonX(width, 1), 0, 36, 36); place(collapse, compact::headerButtonX(width, 0), 0, 36, 36);
         auto row = parts.tabRow(tabs, tabsAt, room, offset);
@@ -44,7 +43,6 @@ protected:
         }
         if (ring) place(ring, 13, top + 13, 70, 70);
         if (track) place(track, width - 12, top + 2, 12, compact::trackHeight);
-        return top + compact::contentHeight;
     }
     void command(int id, int code) override { if (code == BN_CLICKED) commands.push_back(id); }
     void scrolled(HWND bar, int position) override { positions.push_back(position); parts.scroll(bar, 9, 3, position); }

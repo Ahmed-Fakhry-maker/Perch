@@ -84,7 +84,7 @@ void AboutWindow::make() {
     });
     place_ = parts.picture(L"Only on this computer. No account, no tracking. Your tasks are in " + directory_, [this](Canvas& c) {
         c.card(); c.icon(Icon::Folder, 14, 13, 18, c.accent()); c.text(L"Only on this computer", 42, 13, c.width - 8, Type::SmallStrong, c.text());
-        c.text(L"No account, no tracking. Your tasks are in", 14, 44, c.width - 12, Type::Small, c.muted()); c.text(directory_, 14, 62, c.width - 12, Type::Small, c.muted());
+        c.text(L"No account, no tracking. Kept in", 14, 44, c.width - 12, Type::Small, c.muted()); c.text(directory_, 14, 62, c.width - 12, Type::Small, c.muted());
     });
     parts.tip(place_, directory_);
 }

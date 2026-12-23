@@ -33,7 +33,7 @@ Perch normally runs in one process. Manual Windows clock sync can briefly start 
 - `domain/`: task values and title validation. No Windows UI or SQL.
 - `application/`: repository interface and task use cases. A bounded, one-step undo record captures the previous task only after successful writes.
 - `infrastructure/`: SQLite C ABI loader, RAII statements, schema migrations, parameterized queries, ordered pages, aggregate counts, and transactional initialization.
-- `presentation/`: the notch, its tool panels, the task editor, reminder cards and themed messages, built from native controls. `theme.h` shares palette tokens and drawing primitives; `message_dialog.cpp` presents confirmations as a sheet below the notch. It uses application services for writes and the repository interface for reads.
+- `presentation/`: the notch, its tools, the settings, the task editor, reminder cards and themed messages, built from native controls. `theme.h` shares palette tokens and drawing primitives; `message_dialog.cpp` presents confirmations as a sheet below the notch. It uses application services for writes and the repository interface for reads.
 - `platform/` and `main.cpp`: local data location, settings, tray icon, startup entry, portable mode and an instance guard per data path.
 
 ## Data model and persistence
@@ -56,7 +56,7 @@ Future schema changes must add explicit, transactional `user_version` migrations
 
 ## Keeping memory bounded
 
-- SQL reads are capped at 256 rows by the repository interface. The notch asks for one page of at most eight, so memory does not grow with the number of tasks.
+- SQL reads are capped at 256 rows by the repository interface. The notch asks for one page at a time, so memory does not grow with the number of tasks.
 - Rows are read before the view changes. Painting performs no database I/O.
 - A tool panel is created the first time it opens and kept, so its state survives while the notch is closed.
 - The SQLite page-cache target is 512 KiB. SQLite can use additional memory for statements and sorting; the process-level measurement is the actual acceptance criterion.
@@ -81,7 +81,7 @@ The main window owns one `GoogleClock` with Windows correction enabled and share
 
 After a successful network sample, `platform/google_time.cpp` compares the current Windows UTC time with the sample advanced by monotonic elapsed milliseconds. `correctComputerClock` ignores unsynchronized, failed, in-progress, stale (over ten seconds), and out-of-range samples. Automatic checks and Sync Google ignore NTP drift below two seconds and HTTPS drift below five seconds. The production setter converts UTC milliseconds to `SYSTEMTIME` and calls `SetSystemTime`, preserving the time zone. Automatic corrections over five minutes also need a Google HTTPS response that agrees within ten seconds, because NTP is unauthenticated. `WM_TIMECHANGE` handling rearms reminders.
 
-Only the Calendar button requests `ClockSync::ForceWindows`. It skips the drift threshold and can request one-time elevation if the setter reports insufficient permission. The worker starts the same executable with `runas` and a fixed `--sync-windows-clock` argument. That path fetches fresh time after approval, applies it once, and exits before the UI or task database opens. It accepts no timestamp and cannot request elevation again. The original worker checks the Windows clock against the advancing Perch sample before reporting success. Tests inject both the setter and permission request.
+Only **Set Windows clock** in the calendar requests `ClockSync::ForceWindows`. It skips the drift threshold and can request one-time elevation if the setter reports insufficient permission. The worker starts the same executable with `runas` and a fixed `--sync-windows-clock` argument. That path fetches fresh time after approval, applies it once, and exits before the UI or task database opens. It accepts no timestamp and cannot request elevation again. The original worker checks the Windows clock against the advancing Perch sample before reporting success. Tests inject both the setter and permission request.
 
 ## Prayer times
 
@@ -89,7 +89,7 @@ The notch, the prayer panel and prayer reminders share the main clock's one-seco
 
 The weekly Surat Al-Kahf card uses the same timer and city day. It is due on Friday from 09:00 until Maghrib and stays due until answered with Done, including across a restart. `KahfReminder` and the last answered day, `KahfDelivered`, persist in prayer.ini.
 
-`platform/adhan_audio.h` plays `adhan.mp3` from the data folder when it exists, otherwise the embedded recording, through Windows MCI. The timetable offers Off, at prayer time, or 5, 10, 15 or 30 minutes before. A failed playback keeps the card. The embedded recording, by Aaqib Azeez, is CC0: no credit is required. Its source is https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3
+`platform/adhan_audio.h` plays `adhan.mp3` from the data folder when it exists, otherwise the embedded recording, through Windows MCI. **Adhan** in the prayer times offers Off, at prayer time, or 5, 10, 15 or 30 minutes before. A failed playback keeps the card. The embedded recording, by Aaqib Azeez, is CC0: no credit is required. Its source is https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3
 
 The domain uses the [solar equations and conventions documented by PrayTimes](https://praytimes.org/docs/calculation), with a one-minute Dhuhr margin, sunset for Maghrib, rounding to the nearest minute and angle-based twilight limits. Umm al-Qura uses the existing Hijri calendar to select a 90- or 120-minute Isha interval at sunset. When the necessary solar events are absent, the UI reports the schedule as unavailable.
 
@@ -101,11 +101,11 @@ The city picker scans an embedded [GeoNames](https://www.geonames.org/export/) e
 
 `presentation/notch_window.cpp` draws the shape in a layered window and places native controls in a second window above it. `MainWindow` is a hidden top-level window. It implements the `NotchHost` interface and owns the `TaskService`, the one Undo, every timer and the tray icon, so they outlive any open view. `presentation/card_stack.cpp` shows reminders without activating them.
 
-`MainWindow::notchFeatures` is the one list of what the app can do. The notch draws its tiles and answers its search from that list, and `notchRun` carries out a choice with the same commands as the tray menu. To make a new feature reachable, add one entry. `application/notch_features.h` holds the matching rules.
+`MainWindow::notchFeatures` is the one list of what the app can do. The notch draws its tiles and answers its search from that list, and `notchRun` carries out a choice. To make a new feature reachable, add one entry with its category; `tile` also gives it a place among that category's tiles and tabs. `application/notch_features.h` holds the matching rules.
 
 `presentation/motion.h` is the single animation clock. A small thread waits for the display's refresh and posts at most one frame at a time to the window thread, which does all the drawing. A late frame pauses the clock, so motion is never skipped. The thread sleeps when nothing moves.
 
-Tools are child windows of the notch, created by `createTool` in `tool_panel.h`. A tool's `show` returns the control that should have the keyboard; `NotchWindow::showTool` gives it a width and shows it. `ResponsiveLayout::begin` reports the height the content needs, and the notch fits around it. `closeTool` asks the notch to return to the previous view. To add a tool, follow that pattern and add an entry to `notchFeatures`.
+Tools are child windows of the notch, created by `createTool` in `tool_panel.h`. A tool's `show` returns the control that should have the keyboard; `NotchWindow::showTool` places it under the header, always 96 high, and shows it. The header shows the tool's category and the other tools in it. A tool that needs its own tabs or buttons there, as the task editor does, answers `toolHeaderMessage`. `sayInNotch` shows a short message over the tabs. `closeTool` asks the notch to return to the previous view. To add a tool, follow that pattern and add an entry to `notchFeatures`.
 
 `task_editor.cpp` edits a `TaskDraft` and knows nothing about storage. `MainWindow::editorAction` saves it as one change, so one Undo restores every field. A draft with unsaved changes stays in the hidden panel and is reopened by `notchResume`.
 
@@ -121,9 +121,9 @@ Menus, confirmations and file pickers opened from the notch count as part of the
 
 ## Extras
 
-`presentation/extras.cpp` holds the tools added beside the core: tasbih and prayer log, timers, water and keeping awake, system readings, sound, brightness and radios, clipboard history, download notices, capture, weather, lyrics, the dock and Perch's bird. Each is a `Companion` (`companion.h`) made in `extras.cpp`. It adds entries to the notch's feature list, may put a `NotchExtra` in the snapshot (quiet, running or urgent, which decides its place in `presentNotch`), and keeps its settings in the `[Extras]` section of `settings.ini`. `MainWindow` reaches them only through `Extras`; the bird goes last because it reacts to the others. New tools derive from `ui::Panel`, which gives them the notch's fonts, colors, scrolling and keys.
+`presentation/extras.cpp` holds the tools added beside the core: tasbih and prayer log, timers, water and keeping awake, system readings, sound, brightness and radios, clipboard history, download notices, capture, weather, lyrics, the dock and Perch's bird. Each is a `Companion` (`companion.h`) made in `extras.cpp`. It adds entries to the notch's feature list, may put a `NotchExtra` in the snapshot (quiet, running or urgent, which decides its place in `presentNotch`), and keeps its settings in the `[Extras]` section of `settings.ini`. `MainWindow` reaches them only through `Extras`; the bird goes last because it reacts to the others. New tools derive from `ui::Board`, which gives them the notch's parts, colors, pages and keys.
 
-The compact notch is being built beside the current one. `presentation/compact_layout.h` holds its sizes as plain arithmetic: the frame for a screen, equal columns, tab rows and pages. `presentation/compact_parts.h` holds its shared parts: tabs, tiles, setting cards, switches, buttons, progress rings and page tracks. Each part is a native control with only its painting replaced, so keep it that way for keyboard and screen reader use. A panel reaches them through `parts` and returns true from `compact()` to use the notch's full width. `tests/compact_parts_tests.cpp` builds screens of the design from them; run it with a folder to save their pictures.
+Every screen is built from the same parts. `presentation/compact_layout.h` holds the sizes as plain arithmetic: the frame for a screen, equal columns, tab rows and pages. `presentation/compact_parts.h` holds the parts: tabs, tiles, setting cards, switches, buttons, fields, progress rings and page tracks. Each part is a native control with only its painting replaced, so keep it that way for keyboard and screen reader use. `presentation/panel.h` is a tool's window, with its colors, scale, messages and Escape. `presentation/board.h` builds on it for a tool with pages: `make` creates the parts, `rows` says how many there are, and `compose` places the ones in view on a row of 720 × 96. The settings screens are lists of `SettingItem` given to one `SettingsWindow`. `tests/compact_parts_tests.cpp` builds screens from the parts alone; run it with a folder to save their pictures.
 
 Anything that changes Windows or uses the network sits behind an interface with a stand-in: audio, brightness and radios, the clipboard, the window list and taskbar, text recognition and `webGet`. `AppOptions::controlSystem` and `AppOptions::network` choose the real ones in `main.cpp`; tests leave them off, so they never change the computer they run on or reach the internet.
 

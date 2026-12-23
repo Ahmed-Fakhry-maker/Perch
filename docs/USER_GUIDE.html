@@ -44,7 +44,7 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 <a href="#add">Add a task</a>
 <a href="#details">Dates, reminders, repeats</a>
 <a href="#lists">Lists and finished tasks</a>
-<a href="#features">Find any feature</a>
+<a href="#features">Find any tool</a>
 <a href="#focus">Focus</a>
 <a href="#stopwatch">Stopwatch</a>
 <a href="#calendar">Calendar and clock</a>
@@ -67,13 +67,13 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 <li>If you used Tandone, choose <b>Copy tasks</b> on the welcome card to bring your tasks over. Tandone keeps its own copy.</li>
 <li>Type a task, such as <code>Pick up coffee beans</code>, and press <kbd>Enter</kbd>.</li>
 <li>Press <kbd>Esc</kbd>, or click anywhere else, to close the notch. Perch keeps running.</li>
-<li>If you want reminders every day, turn on <b>Start with Windows</b>: click the four dots, then <b>Settings</b>.</li>
+<li>If you want reminders every day, turn on <b>Start with Windows</b>: click the four squares, then <b>Settings</b> &gt; <b>General</b>.</li>
 </ol>
 <p class="note">Reminders only work while Perch is running. Closing or hiding the notch is fine. <b>Exit Perch</b> stops them.</p>
 
 <h2 id="notch">The notch</h2>
 <h3>Closed</h3>
-<img src="images/notch-closed.png" width="336" alt="The closed notch showing Focus 25:00 and a plus button">
+<img src="images/notch-closed.png" width="250" alt="The closed notch showing Focus 25:00 and a plus button">
 <p>Click the left side to open what it shows. Click <b>+</b> to add a task. Task titles never appear while it is closed, so other people can't read them.</p>
 <p>It shows one thing at a time. The most urgent wins:</p>
 <ol>
@@ -86,30 +86,31 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 <li>A scheduled shutdown or restart</li>
 <li>Your next prayer, if you turned that on, or the number of open tasks</li>
 </ol>
-<p>The closed notch stays on screen, also over maximized windows and full-screen apps. To reach a tab or button under it, put the pointer on the notch and press <kbd>Ctrl</kbd>. The notch turns see-through and your clicks go to what's underneath. You can let go of Ctrl before you click. It turns solid again when the pointer leaves. Some games take over the whole display and still cover it. The notch also stays above other always-on-top windows, but never above menus, tooltips or the taskbar. With several screens, the closed notch moves to the screen you are working on; search for <b>Notch follows your screen</b> to turn that off.</p>
-<p><b>File shelf.</b> Drag files or folders onto the notch to keep them close. It confirms <b>Added to the shelf</b>; click it to see them, or choose <b>Shelf</b> in all features. Drag them out into any app, or open them, show them in their folder or remove them. The shelf remembers where each file is and never copies or moves it.</p>
-<p>What's playing comes from the Windows media controls, which need Windows 10 version 1809 or later. Some apps don't use them, or give a title without a time. Previous, Play/Pause and Next appear right in the closed notch, so you never need to open it, and clicking them leaves the keyboard with the app you are using. Previous and Next are dimmed when the app offers no other track. To turn it off, click the four dots and search for <b>What's playing</b>.</p>
+<p>The closed notch stays on screen, also over maximized windows and full-screen apps. To reach a tab or button under it, put the pointer on the notch and press <kbd>Ctrl</kbd>. The notch turns see-through and your clicks go to what's underneath. You can let go of Ctrl before you click. It turns solid again when the pointer leaves. Some games take over the whole display and still cover it. The notch also stays above other always-on-top windows, but never above menus, tooltips or the taskbar. With several screens, the closed notch moves to the screen you are working on; turn that off with <b>Follow screen</b> in <b>Settings</b> &gt; <b>Notch</b>.</p>
+<p><b>File shelf.</b> Drag files or folders onto the notch to keep them close. It confirms <b>Added to the shelf</b>; click it to see them, or choose <b>Files</b> &gt; <b>Shelf</b>. Drag them out into any app, or open them, show them in their folder or remove them. The shelf remembers where each file is and never copies or moves it.</p>
+<p>What's playing comes from the Windows media controls, which need Windows 10 version 1809 or later. Some apps don't use them, or give a title without a time. Previous, Play/Pause and Next appear right in the closed notch, so you never need to open it, and clicking them leaves the keyboard with the app you are using. Previous and Next are dimmed when the app offers no other track. To turn it off, use <b>Now playing</b> in <b>Settings</b> &gt; <b>Notch</b>.</p>
 <h3>Open</h3>
-<img src="images/notch.png" width="432" alt="The open notch with a task box, running focus and stopwatch timers, and three tasks">
+<img src="images/notch.png" width="760" alt="The open notch with a task box, a running focus session and stopwatch, and three tasks">
 <div class="scroll"><table>
 <tr><th>Click</th><th>What happens</th></tr>
-<tr><td>The list name, at the top left</td><td>Switch to another list</td></tr>
-<tr><td>The four dots</td><td>See all features</td></tr>
-<tr><td>The clock, when no session is running</td><td>Start a focus session</td></tr>
+<tr><td>A tab at the top, such as <b>Today</b></td><td>Switch to another list</td></tr>
+<tr><td>The magnifier</td><td>Search tools, settings and tasks</td></tr>
+<tr><td>The four squares</td><td>See all tools and settings</td></tr>
+<tr><td><b>Focus</b> or <b>Stopwatch</b></td><td>Open it. While one runs, its time shows here</td></tr>
 <tr><td>A circle</td><td>Finish the task</td></tr>
 <tr><td>A star</td><td>Mark the task important, or remove the mark</td></tr>
 <tr><td>A task's title</td><td>Open it to change anything</td></tr>
-<tr><td>A running timer</td><td>Open that timer</td></tr>
-<tr><td><b>Show more</b></td><td>List eight tasks instead of three. Perch remembers this</td></tr>
-<tr><td>The arrows below the tasks</td><td>See more tasks. The mouse wheel works too</td></tr>
-<tr><td><b>Undo</b></td><td>Reverse your last change, including a deletion</td></tr>
+<tr><td>The bar at the right edge</td><td>See more tasks. The mouse wheel works too</td></tr>
+<tr><td>The curved arrow (<b>Undo</b>)</td><td>Reverse your last change, including a deletion</td></tr>
 <tr><td>The arrow at the top right</td><td>Close the notch</td></tr>
 </table></div>
+<p>While something plays, its title and buttons take the place of <b>Focus</b> and <b>Stopwatch</b>.</p>
 <p>Right-click a task to start focus, edit, complete, mark important or delete it. Deleting doesn't ask first, so use <b>Undo</b> if you change your mind.</p>
+<p>The open notch always has the same size. When a screen has more than fits, a bar shows at its right edge: use the mouse wheel, <kbd>Page Down</kbd> or the bar itself.</p>
 
 <h2 id="add">Add a task</h2>
 <p>Click <b>+</b>, type, and press <kbd>Enter</kbd>. You can include the date, time and importance in the sentence, in English or Arabic.</p>
-<img src="images/capture.png" width="432" alt="Quick capture reading a sentence as Meeting, tomorrow at 15:00, important">
+<img src="images/capture.png" width="760" alt="Quick capture reading a sentence as Meeting, tomorrow at 15:00, important">
 <div class="scroll"><table>
 <tr><th>You type</th><th>You get</th></tr>
 <tr><td><code>Meeting tomorrow at 3pm #important</code></td><td>Meeting, tomorrow at 15:00, important</td></tr>
@@ -117,7 +118,7 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 <tr><td><code>Send report 20 Dec 14:30</code></td><td>Send report, 20 December at 14:30</td></tr>
 <tr><td><code>Renew passport 2027-03-01 9:00</code></td><td>Renew passport, 1 March 2027 at 9:00</td></tr>
 </table></div>
-<p>Perch shows what it understood below your text. Check it before you press <kbd>Enter</kbd>:</p>
+<p>Perch shows what it understood beside your text. Check it before you press <kbd>Enter</kbd>:</p>
 <ul>
 <li>Click the date or <b>Important</b> to remove it. Its words go back into the title.</li>
 <li>If you gave only a day or only a time, choose one of the buttons, such as <b>Today</b> or <b>14:00</b>, to complete it.</li>
@@ -125,16 +126,16 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 <li>Choose <b>Details</b> for an earlier reminder or a repeat.</li>
 <li>Choose <b>Keep original text</b> to save the sentence exactly as typed, with no date.</li>
 </ul>
-<p>If you already have the same unfinished task, choose <b>Open existing</b> or <b>Add anyway</b>. If you close the notch while typing, your text is still there next time.</p>
+<p>If you already have the same unfinished task, choose <b>Open it</b> or <b>Add anyway</b>. If you close the notch while typing, your text is still there next time.</p>
 <p>Weekday names such as "Friday" are not understood yet. A date such as <code>3/4/2027</code> could mean two different days, so Perch leaves it in the title. Write <code>2027-04-03</code> or <code>3 Apr 2027</code> instead.</p>
 <h3>Add a task from any app</h3>
-<p>Click the four dots, then <b>Settings</b> &gt; <b>Quick capture shortcut</b>, and choose one, such as <kbd>Ctrl+Alt+N</kbd>. Press it in any app to open the task box. It is off at first.</p>
+<p>Click the four squares, then <b>Settings</b> &gt; <b>General</b> &gt; <b>Quick capture shortcut</b>, and choose one, such as <kbd>Ctrl+Alt+N</kbd>. Press it in any app to open the task box. It is off at first.</p>
 
 <h2 id="details">Dates, reminders and repeats</h2>
 <p>Click a task's title to open it. For a new task, click <b>+</b> inside the open notch with nothing typed, or press <kbd>Ctrl+N</kbd>.</p>
-<img src="images/editor.png" width="512" alt="A task open in the notch with its date, time, reminder and repeat">
+<img src="images/editor.png" width="760" alt="A task open in the notch with its date, time, reminder and repeat">
 <ol>
-<li>Choose <b>Today</b>, <b>Tomorrow</b>, <b>Next week</b> or <b>Calendar</b>. The date, time, reminder and repeat then appear. Days after today start at 9:00.</li>
+<li>Choose <b>Today</b>, <b>Tomorrow</b> or <b>Next week</b> at the top, or click <b>Date</b> to pick a day in the calendar. The time, reminder and repeat can then be set. Days after today start at 9:00.</li>
 <li>Set the time.</li>
 <li>Choose a reminder: at the task's time, or 5, 15 or 30 minutes, 1 hour or 1 day before. A new date starts with <b>No reminder</b>.</li>
 <li>If the task repeats, choose every day, every weekday (Monday to Friday), every week or every month.</li>
@@ -147,36 +148,46 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 <p>Reminders are small cards at the bottom right. They don't interrupt your typing. Choose <b>Done</b>, <b>Snooze 10 min</b> or <b>Dismiss</b>. A card you haven't answered comes back the next time you open Perch. Press <kbd>Ctrl+Shift+R</kbd> in the open notch to reach the first card from the keyboard.</p>
 
 <h2 id="lists">Lists and finished tasks</h2>
-<p>Click the list name at the top of the open notch to switch:</p>
+<p>Click a tab at the top of the open notch to switch:</p>
 <div class="scroll"><table>
 <tr><th>List</th><th>What it contains</th></tr>
-<tr><td>All tasks</td><td>Every unfinished task, important ones first</td></tr>
-<tr><td>Today &amp; overdue</td><td>Tasks due today or earlier</td></tr>
+<tr><td>All</td><td>Every unfinished task, important ones first</td></tr>
+<tr><td>Today</td><td>Tasks due today or earlier</td></tr>
 <tr><td>Upcoming</td><td>Tasks due after today</td></tr>
 <tr><td>Important</td><td>Unfinished tasks with a star</td></tr>
 <tr><td>Completed</td><td>Finished tasks. Click the circle to reopen one</td></tr>
 </table></div>
 
-<h2 id="features">Find any feature</h2>
-<p>Click the four dots in the open notch, or press <kbd>Ctrl+K</kbd>.</p>
-<img src="images/features.png" width="432" alt="Twelve feature tiles under a search box">
-<p>Choose a tile, or type what you want and press <kbd>Enter</kbd>. This also finds tasks by name and settings that have no tile. Try <code>dark</code>, <code>export</code> or <code>startup</code>. Arabic words work too.</p>
-<p>Each tool opens inside the notch. <kbd>Esc</kbd> or the back arrow returns you. If you click another app, the tool closes; open the notch again within two minutes to return to it. To keep a tool open while you work elsewhere, click its pin.</p>
+<h2 id="features">Find any tool</h2>
+<p>Click the four squares in the open notch. Every tool is in one of six categories, and its tile shows its state:</p>
+<img src="images/features.png" width="760" alt="The Day category with six tiles: Focus, Timers, Stopwatch, Calendar, Weather and Water">
+<div class="scroll"><table>
+<tr><th>Category</th><th>What it contains</th></tr>
+<tr><td>Tasks</td><td>New task, Today, Upcoming, Important, Completed</td></tr>
+<tr><td>Day</td><td>Focus, Timers, Stopwatch, Calendar, Weather, Water</td></tr>
+<tr><td>Prayer</td><td>Prayer times, Prayer log, Tasbih, Suhoor and iftar</td></tr>
+<tr><td>Files</td><td>Shelf, Clipboard, Screenshot, Copy text, Downloads</td></tr>
+<tr><td>PC</td><td>Sound, Lyrics, Brightness, Wireless, System, Awake, Power</td></tr>
+<tr><td>Settings</td><td>General, Notch, Reminders, Dock, Your data, About</td></tr>
+</table></div>
+<p>To search instead, click the magnifier or press <kbd>Ctrl+K</kbd>, type what you want and press <kbd>Enter</kbd>. Tools, settings and tasks show beside each other. Try <code>dark</code>, <code>export</code> or <code>startup</code>. Arabic words work too.</p>
+<img src="images/search.png" width="760" alt="A search for prayer, with tools, settings and tasks beside each other">
+<p>Each tool opens inside the notch, with the other tools of its category as tabs. <kbd>Esc</kbd> or the back arrow returns you. If you click another app, the tool closes; open the notch again within two minutes to return to it. To keep a tool open while you work elsewhere, click its pin.</p>
 
 <h2 id="focus">Focus</h2>
 <p>Work in timed sessions with breaks between them.</p>
-<img src="images/focus.png" width="432" alt="A focus session with 25:00 left and Pause and Skip buttons">
+<img src="images/focus.png" width="760" alt="A running focus session with Pause, Skip and End, and the minutes of focus, break and long break">
 <ol>
-<li>Right-click a task and choose <b>Start focus</b>, or click the clock to focus without a task.</li>
+<li>Right-click a task and choose <b>Start focus</b>, or click <b>Focus</b> to start without a task.</li>
 <li>Set the minutes, from 1 to 120. The defaults are 25 of focus, a 5-minute break, and a 15-minute break after four sessions.</li>
-<li>Choose <b>Start focus</b>. You can close the notch; the time stays visible.</li>
-<li>When the time is up, choose <b>Start break</b> or <b>Skip break</b>. After a break, choose <b>Start next session</b> or <b>End</b>. Perch waits for you each time.</li>
+<li>Choose <b>Start</b>. You can close the notch; the time stays visible.</li>
+<li>When the time is up, start the break or skip it. After a break, choose <b>Start next</b> or <b>End</b>. Perch waits for you each time.</li>
 </ol>
-<p><b>Pause</b> stops the clock until you resume. <b>Skip</b> ends the current interval; a skipped focus session isn't counted in today's total. <b>End session</b> stops focus and leaves the task open. Finishing the task also ends its session. The timer pauses if the computer sleeps.</p>
+<p><b>Pause</b> stops the clock until you resume. <b>Skip</b> ends the current interval; a skipped focus session isn't counted in today's total. <b>End</b> stops focus and leaves the task open. Finishing the task also ends its session. The timer pauses if the computer sleeps.</p>
 
 <h2 id="stopwatch">Stopwatch</h2>
-<p>Click the four dots, then <b>Stopwatch</b>, or press <kbd>Ctrl+Shift+T</kbd> in the open notch.</p>
-<img src="images/stopwatch.png" width="548" alt="The stopwatch running with three laps, marking the best and slowest">
+<p>Click the four squares, then <b>Day</b> &gt; <b>Stopwatch</b>, or press <kbd>Ctrl+Shift+T</kbd> in the open notch.</p>
+<img src="images/stopwatch.png" width="760" alt="The stopwatch running with three laps, marking the best and slowest">
 <div class="scroll"><table>
 <tr><th>Button</th><th>Key</th><th>What it does</th></tr>
 <tr><td>Start, Pause or Resume</td><td><kbd>Space</kbd></td><td>Runs or pauses the time</td></tr>
@@ -188,52 +199,51 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 <p class="note">The stopwatch keeps running while the notch is closed. Exiting Perch erases it, so copy or export first.</p>
 
 <h2 id="calendar">Calendar and clock</h2>
-<p>Click the four dots, then <b>Calendar</b>. It shows the Gregorian and Umm al-Qura Hijri months side by side.</p>
-<img src="images/calendar.png" alt="December 2026 beside Rajab 1448, with the exact time and the Use for task button">
+<p>Click the four squares, then <b>Day</b> &gt; <b>Calendar</b>. It shows two weeks at a time. Each day has its Gregorian number and, smaller, its Umm al-Qura Hijri number.</p>
+<img src="images/calendar.png" width="760" alt="Two weeks of December 2026 with their Hijri days, the chosen day in both calendars, and the Use for a task button">
 <ul>
-<li><b>Convert a date.</b> Click a day in either month. Its match is selected in the other, and both dates are written below. Hijri dates run from 1900 to 2077.</li>
-<li><b>Create a task on a date.</b> Choose a day and an exact time, then <b>Use for task</b>.</li>
-<li><b>Return to now.</b> Choose <b>Now</b>.</li>
+<li><b>Convert a date.</b> Click a day to see it in both calendars at the left. The arrows move two weeks. To go further, scroll down and type a date, such as <code>2027-03-01</code>. Hijri dates run from 1900 to 2077.</li>
+<li><b>Create a task on a date.</b> Choose a day, then <b>Use for a task</b>.</li>
 </ul>
 <h3>Keep the Windows clock correct</h3>
-<p>Perch checks Google's time and corrects Windows when it is off by two seconds or more, if Windows allows it. Choose <b>Sync Google</b> to check now. If Windows refuses the correction, choose <b>Force sync Windows</b> and approve the Windows prompt.</p>
+<p>Perch checks Google's time and corrects Windows when it is off by two seconds or more, if Windows allows it. Choose <b>Sync clock</b> to check now. If Windows refuses the correction, choose <b>Set Windows clock</b> and approve the Windows prompt.</p>
 
 <h2 id="prayer">Prayer times and Adhan</h2>
-<p>Click the four dots, then <b>Prayer</b>.</p>
-<img src="images/prayer.png" width="588" alt="Prayer times for Cairo with Fajr next, an Adhan reminder menu and a Friday Surat Al-Kahf reminder">
+<p>Click the four squares, then <b>Prayer</b> &gt; <b>Prayer times</b>.</p>
+<img src="images/prayer.png" width="760" alt="Prayer times for Cairo with the next prayer marked, the city and the Adhan reminder">
 <ol>
 <li>Type your city and select it from the results.</li>
-<li>Leave the calculation method on <b>Automatic by city</b>, or choose the one your mosque uses. Choose <b>Standard</b> or <b>Hanafi</b> for Asr.</li>
-<li>Choose <b>Show prayer times</b>.</li>
-<li>Under <b>Adhan reminder</b>, choose at prayer time, 5, 10, 15 or 30 minutes before, or <b>Off</b>. It starts at 15 minutes before.</li>
-<li>To turn these reminders off or on quickly, choose <b>Prayer time reminders</b> in <b>Settings</b> or the tray menu. Perch remembers your timing.</li>
+<li>Click <b>Adhan</b> and choose at prayer time, 5, 10, 15 or 30 minutes before, or <b>Off</b>. It starts at 15 minutes before.</li>
+<li>Scroll down for the rest. Leave <b>Method</b> on <b>Automatic by city</b>, or choose the one your mosque uses. Choose <b>Standard</b> or <b>Hanafi</b> for <b>Asr time</b>.</li>
+<li>To turn these reminders off or on quickly, use <b>Prayer time reminders</b> in <b>Settings</b> &gt; <b>Reminders</b>. Perch remembers your timing.</li>
 <li>Choose <b>Preview Adhan</b> to check the sound.</li>
 </ol>
 <p>When the Adhan plays, choose <b>Stop and dismiss</b> on its card to silence it. Times work without internet. They are calculated, so compare them with your local timetable.</p>
 <ul>
-<li><b>Change or remove your city:</b> choose <b>Change location</b>. <b>Forget location</b> is there too.</li>
-<li><b>See the next prayer in the closed notch:</b> turn on <b>Show next prayer in the notch</b> in <b>Settings</b>.</li>
-<li><b>Surat Al-Kahf on Fridays:</b> a card appears at 09:00 in your city and stays until Maghrib. Choose <b>Done</b>, or <b>In 1 hour</b> to be asked again. Clear the box under the Adhan reminder to turn it off.</li>
-<li><b>Use your own recording:</b> choose <b>Open data folder</b> in <b>Settings</b> and save the recording there as <code>adhan.mp3</code>.</li>
+<li><b>Change or remove your city:</b> click the city. <b>Forget location</b> is there too.</li>
+<li><b>See the next prayer in the closed notch:</b> turn on <b>Next prayer</b> in <b>Settings</b> &gt; <b>Notch</b>.</li>
+<li><b>Surat Al-Kahf on Fridays:</b> a card appears at 09:00 in your city and stays until Maghrib. Choose <b>Done</b>, or <b>In 1 hour</b> to be asked again. Turn it off with <b>Al-Kahf on Fridays</b> in <b>Settings</b> &gt; <b>Reminders</b>.</li>
+<li><b>Use your own recording:</b> choose <b>Open data folder</b> in <b>Settings</b> &gt; <b>Your data</b> and save the recording there as <code>adhan.mp3</code>.</li>
 </ul>
 
 <h2 id="power">Shut down on a schedule</h2>
 <p class="note"><b>Save your work first.</b> At the chosen time, Windows closes every app without asking, and unsaved work is lost.</p>
 <ol>
-<li>Click the four dots, then <b>Power</b>.</li>
+<li>Click the four squares, then <b>PC</b> &gt; <b>Power</b>.</li>
 <li>Choose <b>Shut down</b> or <b>Restart</b>, then a date and time.</li>
 <li>Choose <b>Schedule shutdown</b> or <b>Schedule restart</b>.</li>
 </ol>
-<img src="images/power.png" width="608" alt="Power schedule with an action, date and time">
+<img src="images/power.png" width="760" alt="Power schedule with an action, date and time">
 <p>The closed notch shows the time left. To stop it, open <b>Power</b> and choose <b>Cancel schedule</b>. Only one can be set at a time. Perch must stay running: exiting cancels the schedule, and a time missed while the computer was asleep is skipped.</p>
 
 <h2 id="tools">More tools</h2>
-<p>Click the four dots and choose a tile, or type the tool's name. A tool that is <b>off at first</b> explains itself and does nothing until you turn it on inside it.</p>
+<p>Click the four squares and choose a category, then a tile. Or search for the tool's name. A tool that is <b>off at first</b> explains itself and does nothing until you turn it on inside it.</p>
 <h3>Tasbih, prayer log and Ramadan</h3>
-<p><b>Tasbih</b> counts with one large button, up to a target you choose or through the after-prayer 33, 33 and 34. <b>Undo</b> takes back a slip. To add your own phrases, choose <b>Open data folder</b> in <b>Settings</b> and write one per line in <code>adhkar.txt</code>.</p>
+<p><b>Tasbih</b> counts with one large button, up to a target you choose or through the after-prayer 33, 33 and 34. <b>Undo</b> takes back a slip. To add your own phrases, scroll down, choose <b>Your own adhkar</b> and write one per line in <code>adhkar.txt</code>.</p>
 <p><b>Prayer log</b> marks each of the five prayers by day, and shows the week and your streak.</p>
-<p>During Ramadan, the closed notch shows when suhoor ends and iftar begins. Turn this off with <b>Suhoor and iftar times</b>. If your country starts Ramadan on another day than Makkah, move its start in <b>Prayer</b>.</p>
+<p>During Ramadan, the closed notch shows when suhoor ends and iftar begins. Turn this off with <b>Suhoor and iftar</b> in <b>Prayer</b>, or <b>Ramadan</b> in <b>Settings</b> &gt; <b>Notch</b>. If your country starts Ramadan on another day than Makkah, move its start with <b>Ramadan starts</b> in <b>Prayer times</b>.</p>
 <h3>Timers, water and keeping awake</h3>
+<img src="images/timers.png" width="760" alt="Two running timers beside the box to start another">
 <p><b>Timers</b> run up to eight at once. Type <code>5</code> for five minutes, or <code>90s</code>, <code>1h30</code> or <code>1:30</code>, or pick a quick choice. The soonest one shows in the closed notch, and a card says when one ends, with <b>Again</b>.</p>
 <p><b>Water reminders</b> come every 15 minutes to 4 hours between the times you set, and wait until you are at the computer. <b>Keep awake</b> keeps the computer from sleeping, and the screen too if you like, for a set time or until you turn it off. <b>Week number</b> says the week and the day of the year.</p>
 <h3>System, sound and screen</h3>
@@ -245,31 +255,30 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 <p><b>Screenshot</b> opens the Windows snipping bar. <b>Copy text from the screen</b> lets you select an area and copies the text in it; <b>Copy text from a copied picture</b> reads a picture you copied. Windows reads the text on this computer. On the shelf, <b>Share</b> sends the chosen files through the Windows share window.</p>
 <h3>Weather and lyrics</h3>
 <p class="note">These two use the internet, so they are off until you turn them on. <b>Weather</b> sends the location of your prayer city to Open-Meteo. <b>Lyrics</b> sends the title, singer, album and length of the music that plays to LRCLIB. Neither needs an account.</p>
-<p><b>Weather</b> shows the weather now, today and the next two days for the city in <b>Prayer</b>. <b>Weather in the notch</b> shows the temperature in the closed notch when nothing else is going on.</p>
-<p><b>Lyrics</b> follows the song that is playing, line by line when the lyrics are timed. <b>Lyrics in the notch</b> shows the line being sung in place of the title.</p>
+<p><b>Weather</b> shows the weather now, today and the next two days for the city in <b>Prayer</b>. <b>Show in the closed notch</b> shows the temperature in the closed notch when nothing else is going on.</p>
+<p><b>Lyrics</b> follows the song that is playing, line by line when the lyrics are timed. <b>Lyrics</b> in <b>Settings</b> &gt; <b>Notch</b> shows the line being sung in place of the title.</p>
 <h3>Perch bird</h3>
-<p>Turn on <b>Perch bird</b> to put Perch's bird at the left of the closed notch. It sleeps at night and when you are away, listens while music plays, looks up when something needs you and cheers when you finish a task. Everything it shows, the notch also says.</p>
+<p>Turn on <b>Perch bird</b> in <b>Settings</b> &gt; <b>Notch</b> to put Perch's bird at the left of the closed notch. It sleeps at night and when you are away, listens while music plays, looks up when something needs you and cheers when you finish a task. Everything it shows, the notch also says.</p>
 <h3>Dock</h3>
-<p>Turn on <b>Show the dock at the bottom of the screen</b> in <b>Dock</b>. It shows the programs you keep and the ones that are open. Click one to open it or switch to it; a program with several windows shows their previews. Right-click it to keep it in the dock, open a new window or close it. The dock steps aside for full-screen apps and windows that need the space, and comes back when you point at the bottom of the screen.</p>
-<p><b>Hide the Windows taskbar while the dock shows</b> is a separate choice. Perch puts the taskbar back when you turn the dock off, when Perch closes, and if Perch stops unexpectedly. The Windows key and <kbd>Alt+Tab</kbd> keep working.</p>
+<p>Turn on <b>Show the dock</b> in <b>Settings</b> &gt; <b>Dock</b>. It shows the programs you keep and the ones that are open. Click one to open it or switch to it; a program with several windows shows their previews. Right-click it to keep it in the dock, open a new window or close it. The dock steps aside for full-screen apps and windows that need the space, and comes back when you point at the bottom of the screen.</p>
+<p><b>Hide the Windows taskbar</b> is a separate choice. Perch puts the taskbar back when you turn the dock off, when Perch closes, and if Perch stops unexpectedly. The Windows key and <kbd>Alt+Tab</kbd> keep working.</p>
 
 <h2 id="settings">Settings</h2>
-<p>Click the four dots, then <b>Settings</b>. Right-clicking the Perch icon near the Windows clock opens the same menu.</p>
+<p>Click the four squares, then <b>Settings</b>. You can also right-click the Perch icon near the Windows clock and choose <b>Settings</b>.</p>
+<img src="images/settings.png" width="760" alt="General settings with the theme, Start with Windows, the quick capture shortcut and Exit Perch">
 <div class="scroll"><table>
-<tr><th>Setting</th><th>What it does</th></tr>
-<tr><td>Keep the notch on screen</td><td>Shows or hides the closed notch</td></tr>
-<tr><td>Show next prayer in the notch</td><td>Replaces the open count with your next prayer</td></tr>
-<tr><td>Quick capture shortcut</td><td>Lets you add a task from any app</td></tr>
-<tr><td>Theme</td><td>Dark, light, or the same as Windows</td></tr>
-<tr><td>Start with Windows</td><td>Opens Perch when you sign in. Not available in the portable copy</td></tr>
-<tr><td>Back up, import, export</td><td>See <a href="#data">Back up and move tasks</a></td></tr>
-<tr><td>Open data folder</td><td>Shows where Perch keeps your tasks</td></tr>
-<tr><td>About &amp; shortcuts</td><td>Shows the version, shortcuts and data folder</td></tr>
+<tr><th>Tab</th><th>What it holds</th></tr>
+<tr><td>General</td><td>Dark, light, or the same theme as Windows. <b>Start with Windows</b>, which is not available in the portable copy. The quick capture shortcut, and <b>Exit Perch</b></td></tr>
+<tr><td>Notch</td><td>Whether the closed notch stays on screen and follows your screen, and what it may show: what's playing, lyrics, the next prayer, Ramadan times, the weather, system use, the Perch bird and the microphone dot</td></tr>
+<tr><td>Reminders</td><td>Prayer time reminders and when they come, Surat Al-Kahf on Fridays, drinking water, finished downloads and low battery</td></tr>
+<tr><td>Dock</td><td>The dock, the Windows taskbar, previews of windows, and stepping aside for windows</td></tr>
+<tr><td>Your data</td><td>Backup, import, export and the data folder. See <a href="#data">Back up and move tasks</a></td></tr>
+<tr><td>About</td><td>The version, every shortcut and where your tasks are</td></tr>
 </table></div>
 
 <h2 id="data">Back up and move tasks</h2>
 <ul>
-<li><b>Back up.</b> Choose <b>Back up tasks</b> in <b>Settings</b> and pick a place, ideally on another drive.</li>
+<li><b>Back up.</b> Choose <b>Back up tasks</b> in <b>Settings</b> &gt; <b>Your data</b> and pick a place, ideally on another drive.</li>
 <li><b>Move to another computer or restore a backup.</b> Choose <b>Import tasks</b> and select the backup file. It adds tasks that aren't already there.</li>
 <li><b>Open your tasks in Excel.</b> Choose <b>Export to a spreadsheet</b>. This file can't be imported back, so it isn't a backup.</li>
 </ul>
@@ -283,15 +292,15 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 <tr><th>You want to</th><th>Do this</th><th>Reminders and timers</th></tr>
 <tr><td>Close the notch</td><td>Press <kbd>Esc</kbd> or click elsewhere</td><td>Keep going</td></tr>
 <tr><td>Hide it completely</td><td>Right-click it and choose <b>Hide notch</b></td><td>Keep going</td></tr>
-<tr><td>Bring it back</td><td>Click the Perch icon near the Windows clock, then turn on <b>Keep the notch on screen</b> in <b>Settings</b></td><td>Keep going</td></tr>
-<tr><td>Stop Perch</td><td>Click the exit button at the top of the open notch, or right-click the notch and choose <b>Exit Perch</b></td><td>Stop. Perch asks first if a timer or shutdown is set, or a task isn't saved</td></tr>
+<tr><td>Bring it back</td><td>Click the Perch icon near the Windows clock, then turn on <b>Stay on screen</b> in <b>Settings</b> &gt; <b>Notch</b></td><td>Keep going</td></tr>
+<tr><td>Stop Perch</td><td>Right-click the notch or the Perch icon near the Windows clock and choose <b>Exit Perch</b>. It is also in <b>Settings</b> &gt; <b>General</b></td><td>Stop. Perch asks first if a timer or shutdown is set, or a task isn't saved</td></tr>
 </table></div>
 
 <h2 id="keys">Keyboard shortcuts</h2>
 <p>These work while the notch is open. Your quick capture shortcut works in any app. With the pointer on the closed notch, <kbd>Ctrl</kbd> lets you click what's underneath.</p>
 <div class="scroll"><table>
 <tr><th>Anywhere in the notch</th><th></th></tr>
-<tr><td><kbd>Ctrl+K</kbd> or <kbd>Ctrl+F</kbd></td><td>Find any feature, setting or task</td></tr>
+<tr><td><kbd>Ctrl+K</kbd> or <kbd>Ctrl+F</kbd></td><td>Find any tool, setting or task</td></tr>
 <tr><td><kbd>Ctrl+N</kbd></td><td>New task with every detail</td></tr>
 <tr><td><kbd>Ctrl+Shift+N</kbd></td><td>Quick capture</td></tr>
 <tr><td><kbd>Ctrl+Shift+T</kbd></td><td>Stopwatch</td></tr>
@@ -313,9 +322,9 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 <h2 id="help">If something goes wrong</h2>
 <div class="scroll"><table>
 <tr><th>What you see</th><th>What to do</th></tr>
-<tr><td>The notch is missing</td><td>Click the Perch icon near the Windows clock. It may be behind the small arrow there. If there is no icon, open <code>Perch.exe</code> again</td></tr>
+<tr><td>The notch is missing</td><td>Click the Perch icon near the Windows clock. The icon may be behind the small arrow there. If there is no icon, open <code>Perch.exe</code> again</td></tr>
 <tr><td>A reminder didn't appear</td><td>Open the task and check that a reminder is set. Perch must also be running, so turn on <b>Start with Windows</b></td></tr>
-<tr><td>"Set location" in prayer times</td><td>Open <b>Prayer</b> and choose your city</td></tr>
+<tr><td>No prayer times</td><td>Open <b>Prayer</b> &gt; <b>Prayer times</b> and choose your city</td></tr>
 <tr><td>A capture shortcut is refused</td><td>Another app already uses it. Choose a different one</td></tr>
 <tr><td>Windows warns you on first launch</td><td>Perch isn't code-signed, so SmartScreen may ask about a copied file. Continue only if the copy came from your own build</td></tr>
 <tr><td>"Your task file is damaged"</td><td>Choose <b>Restore copy</b> to return to the latest daily copy. The damaged file is kept</td></tr>

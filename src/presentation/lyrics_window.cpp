@@ -19,7 +19,7 @@ void LyricsWindow::make() {
         c.text(view_.song.empty() ? L"Nothing is playing" : view_.song, 14, 5, c.width - 8, Type::Small, c.text());
         c.text(view_.song.empty() ? L"Play some music" : played(), 14, 22, c.width - 8, Type::Small, c.muted());
     });
-    inNotch_ = parts.toggle(InNotch, Icon::NotchLyrics, L"Show in the notch", options_.inNotch); parts.tip(inNotch_, L"The line being sung, in the closed notch");
+    inNotch_ = parts.toggle(InNotch, Icon::NotchLyrics, L"Show in notch", options_.inNotch); parts.tip(inNotch_, L"The line being sung, in the closed notch");
     on_ = parts.toggle(On, Icon::Lyrics, L"Find lyrics for the music", options_.on);
     turnOn_ = parts.action(TurnOn, L"Turn on lyrics", Look::Primary);
     intro_ = parts.picture(L"Lyrics for the music that plays. When on, Perch sends the title, singer, album and length of the music to LRCLIB to find its lyrics. No account is needed.", [](Canvas& c) {

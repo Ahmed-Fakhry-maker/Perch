@@ -13,7 +13,6 @@ protected:
     virtual void make() = 0;                             // creates the controls
     virtual Rows rows() const { return {}; }             // how much there is, and how much of it is in view at once
     virtual void compose(int from) = 0;                  // puts what is in view, starting at `from`, on a row 720 wide
-    bool compact() const final { return true; }
     int from() const { return from_; }
     // As drawn in the design, 720 wide. A narrower row brings the parts closer together; squares stay square.
     void put(HWND control, double x, int y, double width, int height) {
@@ -38,7 +37,7 @@ protected:
     // Another page when there are several, and three lines of a list at once.
     void turn(int direction) { scrollTo(from_ + direction * rows().page); }
     void build() final { make(); track_ = parts.track(track, L"More"); }
-    int arrange(int width) final {
+    void arrange(int width) final {
         auto all = rows(); bool more = all.total > all.page;
         from_ = std::max(0, std::min(from_, all.total - all.page)); shown_.clear();
         scale_ = (more ? width - 16 : width) / static_cast<double>(designWidth);
@@ -54,7 +53,6 @@ protected:
         }
         paged();
         if (lost) SetFocus(stop ? stop : window_); // the keyboard never stays on something that is gone
-        return compact::contentHeight;
     }
     void scrolled(HWND, int position) override { scrollTo(position); }
     LRESULT message(UINT message, WPARAM w, LPARAM l, bool& handled) override {

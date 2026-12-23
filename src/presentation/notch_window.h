@@ -55,7 +55,6 @@ public:
     void tick();    // once a second, and after any activity change
     void drawLogo(); // while the logo moves
     void capture(HWND reference); // opens quick entry, temporarily when the notch is off
-    void showFeatures(HWND reference);            // the categories and their tiles
     void showSearch(HWND reference);
     void showList(Filter filter,HWND reference);
     void showTasks(HWND reference);
