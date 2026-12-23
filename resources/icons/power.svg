@@ -2,8 +2,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
   <title>power</title>
   <g id="Layer_1" data-name="Layer 1">
-    <path id="tint" d="M20 13 C20 17.42 16.42 21 12 21 C7.58 21 4 17.42 4 13 C4 8.58 7.58 5 12 5 C16.42 5 20 8.58 20 13 Z" fill="#80e5c5" opacity="0.22"/>
-    <path id="line" d="M17.7 7.4 C20.79 10.54 20.76 15.58 17.64 18.68 C14.52 21.79 9.48 21.79 6.36 18.68 C3.24 15.58 3.21 10.54 6.3 7.4" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <path id="line-2" data-name="line" d="M12 3.5 L12 12" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line" d="M10 2.8 L10 10.4" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M5.4 6.6 C3.09 8.45 2.15 11.54 3.03 14.37 C3.92 17.19 6.44 19.19 9.4 19.4" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-3" data-name="line" d="M14.6 6.6 C15.46 7.3 16.14 8.19 16.6 9.2" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="tint" d="M21.3 17 C21.3 19.54 19.24 21.6 16.7 21.6 C14.16 21.6 12.1 19.54 12.1 17 C12.1 14.46 14.16 12.4 16.7 12.4 C19.24 12.4 21.3 14.46 21.3 17 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line-4" data-name="line" d="M21.3 17 C21.3 19.54 19.24 21.6 16.7 21.6 C14.16 21.6 12.1 19.54 12.1 17 C12.1 14.46 14.16 12.4 16.7 12.4 C19.24 12.4 21.3 14.46 21.3 17 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-5" data-name="line" d="M16.7 15 L16.7 17.2 L18.2 17.2" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 </svg>

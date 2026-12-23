@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>alert</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M12 3.6 L21 19.8 L3 19.8 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M12 3.6 L21 19.8 L3 19.8 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M12 9.6 L12 13.4" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M13.2 16.6 C13.2 17.26 12.66 17.8 12 17.8 C11.34 17.8 10.8 17.26 10.8 16.6 C10.8 15.94 11.34 15.4 12 15.4 C12.66 15.4 13.2 15.94 13.2 16.6 Z" fill="#80e5c5"/>
+  </g>
+</svg>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>notch-media</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="line" d="M6 4 L18 4 C19.66 4 21 5.34 21 7 L21 17 C21 18.66 19.66 20 18 20 L6 20 C4.34 20 3 18.66 3 17 L3 7 C3 5.34 4.34 4 6 4 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M8 4 L16 4 L16 5.6 C16 6.93 14.93 8 13.6 8 L10.4 8 C9.07 8 8 6.93 8 5.6 Z" fill="#80e5c5"/>
+    <path id="line-2" data-name="line" d="M10.8 16 L10.8 12 L15 11.2 L15 15" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid-2" data-name="solid" d="M11.5 16 C11.5 16.94 10.74 17.7 9.8 17.7 C8.86 17.7 8.1 16.94 8.1 16 C8.1 15.06 8.86 14.3 9.8 14.3 C10.74 14.3 11.5 15.06 11.5 16 Z" fill="#80e5c5"/>
+    <path id="solid-3" data-name="solid" d="M15.7 15.2 C15.7 16.14 14.94 16.9 14 16.9 C13.06 16.9 12.3 16.14 12.3 15.2 C12.3 14.26 13.06 13.5 14 13.5 C14.94 13.5 15.7 14.26 15.7 15.2 Z" fill="#80e5c5"/>
+  </g>
+</svg>
