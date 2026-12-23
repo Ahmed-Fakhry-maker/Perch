@@ -21,7 +21,7 @@ REAL_DATA = Path(os.environ["LOCALAPPDATA"]) / "Perch"
 UNINSTALL = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F0B5C6E-0B1B-4C0E-9C59-5D0B7E6C2A41}_is1"
 REAL_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
 TEST_RUN = r"Software\PerchInstallerTest"
-FILES = {"Perch.exe", "README.txt", "GOOGLE_CALENDAR_SETUP.txt", "THIRD_PARTY_NOTICES.txt", "unins000.exe", "unins000.dat"}
+FILES = {"Perch.exe", "README.txt", "THIRD_PARTY_NOTICES.txt", "unins000.exe", "unins000.dat"}
 
 user32 = ctypes.WinDLL("user32")
 CALLBACK = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)

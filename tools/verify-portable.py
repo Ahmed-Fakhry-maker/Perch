@@ -55,7 +55,7 @@ def run_app(folder, working_directory):
                 # Wait for the transaction and main-window initialization.
                 try:
                     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
-                        ready = db.execute("PRAGMA user_version").fetchone()[0] == 4
+                        ready = db.execute("PRAGMA user_version").fetchone()[0] == 5
                 except sqlite3.Error:
                     ready = False
                 if ready:
@@ -77,9 +77,9 @@ def main():
         raise RuntimeError("This smoke check requires Windows")
     archive = ROOT / "dist" / "Perch-Portable-Windows.zip"
     with zipfile.ZipFile(archive) as release:
-        expected = {"Perch.exe", "README.txt", "THIRD_PARTY_NOTICES.txt", "GOOGLE_CALENDAR_SETUP.txt", "perch.portable"}
+        expected = {"Perch.exe", "README.txt", "THIRD_PARTY_NOTICES.txt", "perch.portable"}
         if set(release.namelist()) != expected or len(release.infolist()) != len(expected):
-            raise RuntimeError("Portable ZIP must contain only the five release files")
+            raise RuntimeError("Portable ZIP must contain only the four release files")
         if release.read("perch.portable") != b"":
             raise RuntimeError("Portable marker must be empty")
         built_hash = hashlib.sha256((ROOT / "build" / "Perch.exe").read_bytes()).digest()
@@ -87,10 +87,7 @@ def main():
             raise RuntimeError("Portable ZIP does not contain the current build")
         with zipfile.ZipFile(ROOT / "dist" / "Perch-Windows.zip") as normal:
             if set(normal.namelist()) != expected - {"perch.portable"}:
-                raise RuntimeError("Regular ZIP must contain only executable, README, notices and setup guide")
-            guide = (ROOT / "docs" / "GOOGLE_CALENDAR_SETUP.md").read_bytes()
-            if normal.read("GOOGLE_CALENDAR_SETUP.txt") != guide or release.read("GOOGLE_CALENDAR_SETUP.txt") != guide:
-                raise RuntimeError("Both ZIPs must contain the current Google Calendar setup guide")
+                raise RuntimeError("Regular ZIP must contain only executable, README and notices")
         with tempfile.TemporaryDirectory(prefix="portable-check-", dir=ROOT / "build") as temporary:
             base = Path(temporary)
             original = base / "USB folder \u0645\u0647\u0627\u0645"
