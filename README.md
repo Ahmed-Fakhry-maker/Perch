@@ -36,7 +36,7 @@ To run it without installing, extract `dist\Perch-Windows.zip` anywhere and open
 | Right-click elsewhere | New task, all features or hide the notch |
 | Drag files onto the notch | Keep them on the file shelf |
 
-Collapsed, it never shows a task title. It shows one thing at a time, in this order: the last minute before a scheduled shutdown, a task due within five minutes, a finished task, files just added to the shelf, focus or break, a running stopwatch, the video or audio that is playing, a scheduled shutdown, then your open count or next prayer.
+Collapsed, it never shows a task title. It shows one thing at a time, in this order: the last minute before a scheduled shutdown, a task due within five minutes, a finished task, a timer that just ended or a change of volume or charger, files just added to the shelf, focus or break, a running stopwatch, a running timer or low battery, the video or audio that is playing, a scheduled shutdown, your next prayer, then the weather or system use if you chose to show them, or your open count.
 
 **What's playing.** When a browser or player plays something, the notch shows its title with the minutes and seconds played and the total, such as `01:23 / 04:56`. **Previous**, **Play/Pause** and **Next** appear right in the closed notch, beside the title, so you never have to open it. Clicking them leaves the keyboard with the app you are using. Previous and Next are dimmed when the app offers no other track, as with a single video. Paused from the notch, the buttons stay for ten minutes so you can play it again; paused elsewhere, they leave after 30 seconds. Something more urgent, such as focus or the stopwatch, takes the closed notch first; the open notch always has the same buttons. This needs Windows 10 version 1809 and an app that uses the Windows media controls, as Chrome, Edge and Spotify do. Some apps give no time, so only the title appears. Turn it off with **What's playing in the notch**.
 
@@ -48,7 +48,7 @@ The notch also stays above other always-on-top windows, such as a picture-in-pic
 
 ### All features
 
-The first screen has thirteen tiles: today's tasks, focus, stopwatch, file shelf, calendar, prayer times, power schedule, Google Calendar, new task, theme, backup, settings and help.
+The first screen has twenty tiles: today's tasks, focus, stopwatch, file shelf, calendar, prayer times, power schedule, Google Calendar, new task, theme, backup, settings, help, tasbih, timers, system, sound, brightness, clipboard and weather.
 
 ![All features in the notch](docs/images/features.png)
 
@@ -112,6 +112,26 @@ These shortcuts work while the notch is open:
 - **Stopwatch** with laps and CSV export.
 - **Power schedule** for one shutdown or restart. It closes apps by force, so save your work first.
 
+## More tools
+
+Each one is in all features: type its name, such as `timer`, `sound` or `weather`. Those marked *off at first* do nothing until you turn them on.
+
+- **Tasbih** with a target, the after-prayer 33, 33 and 34, and Undo. Add your own phrases to `adhkar.txt` in the data folder.
+- **Prayer log.** Mark each prayer by day, with the week and your streak.
+- **Suhoor and iftar times** in the closed notch during Ramadan, which can start a day earlier or up to two days later to follow local sighting. Diyanet, Kuwait, Qatar and Tehran join the prayer methods, chosen automatically in those countries.
+- **Timers.** Up to eight, typed as `5`, `90s`, `1h30` or `1:30`. The soonest shows in the closed notch.
+- **Water reminders** between the times you choose, and **Keep awake**, with or without the screen.
+- **System.** Processor, memory, network and free space on each drive. Perch warns at 20% and 10% battery.
+- **Sound, Brightness, Wi-Fi and Bluetooth.** Change the output or mute the microphone for every app. While an app uses the microphone or camera, a small dot shows in the closed notch.
+- **Clipboard history**, *off at first*. The last 30 texts you copied, in memory only. Text that password managers mark as private is never kept.
+- **Download notices**, *off at first*. A card when a download finishes, to open it or keep it on the shelf.
+- **Screenshot** and **Copy text from the screen.** Windows reads the text on this computer.
+- **Share** files from the shelf through Windows.
+- **Weather**, *off at first*. Now, today and the next two days for your prayer city.
+- **Lyrics**, *off at first*. The line being sung replaces the song's title in the closed notch.
+- **Perch bird**, *off at first*. The bird from the logo sits at the left of the closed notch. It sleeps at night, listens to music and cheers when you finish a task. It only repeats what the notch already says.
+- **Dock**, *off at first*. Your programs at the bottom of the screen, with previews of their windows. It can also hide the Windows taskbar while it shows. Perch puts the taskbar back when the dock goes or Perch closes, even unexpectedly.
+
 ## Closing and exiting
 
 Reminders, timers and power schedules carry on while the notch is closed or hidden. If you hide the notch, the Perch icon near the clock opens it again. The exit button at the top of the notch, or **Exit Perch** in the tray menu, stops everything, and asks first when something is running or unsaved. Turn on **Start with Windows** in the same menu if you want reminders after every sign-in.
@@ -122,7 +142,7 @@ Everything stays in `%LOCALAPPDATA%\Perch`, or in `data` beside a portable copy.
 
 Once a day, Perch saves a copy in the `backups` folder there and keeps the last seven. If the task file is ever damaged, Perch offers to restore the newest good copy and keeps the damaged file beside it.
 
-The network is used for two things: Google time for the clock, and Google Calendar if you connect it. When Google time is available and the Windows clock is off by two seconds or more, Perch corrects it if Windows allows that. Changes over five minutes must be confirmed over HTTPS first.
+The network is used for Google time for the clock and for Google Calendar if you connect it. Two tools use it only once you turn them on: **Weather** sends the location of your prayer city to Open-Meteo, and **Lyrics** sends the title, singer, album and length of the music that plays to LRCLIB. Neither needs an account. When Google time is available and the Windows clock is off by two seconds or more, Perch corrects it if Windows allows that. Changes over five minutes must be confirmed over HTTPS first.
 
 ## Build
 

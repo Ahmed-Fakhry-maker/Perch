@@ -26,7 +26,7 @@ domain/Task, Query, Counts, validation: independent of the UI and database
 platform/windows_util.h: text conversion and Windows path helpers
 ```
 
-Perch normally runs in one process. Manual Windows clock sync can briefly start a second copy for administrator approval. Optional Google sign-in temporarily opens a loopback callback listener and the system browser. Calendar publishing uses one lazy network worker. Search uses a short-lived debounce timer. Pending reminders arm one timer for the next reminder, capped at 60 seconds to accommodate clock changes and resume. No reminder timer runs when none are pending. Only one due task is read and displayed at a time. The native dialog uses a reentrancy guard, records delivery after dismissal, and leaves completion and undo history unchanged. Errors remain visible and retry after a minute.
+Perch normally runs in one process. Manual Windows clock sync can briefly start a second copy for administrator approval. Optional Google sign-in temporarily opens a loopback callback listener and the system browser. Calendar publishing uses one lazy network worker. While the dock hides the taskbar, a second copy started with `--taskbar-guard` waits for the first and puts the taskbar back if it stops. Search uses a short-lived debounce timer. Pending reminders arm one timer for the next reminder, capped at 60 seconds to accommodate clock changes and resume. No reminder timer runs when none are pending. Only one due task is read and displayed at a time. The native dialog uses a reentrancy guard, records delivery after dismissal, and leaves completion and undo history unchanged. Errors remain visible and retry after a minute.
 
 ## Layers
 
@@ -120,6 +120,16 @@ Files dropped on the notch arrive through an OLE `IDropTarget` registered on bot
 Menus, confirmations and file pickers opened from the notch count as part of the visit. Any other window coming to the front collapses it, unless the open tool is pinned.
 
 `exitPerchCommand` ends the process.
+
+## Extras
+
+`presentation/extras.cpp` holds the tools added beside the core: tasbih and prayer log, timers, water and keeping awake, system readings, sound, brightness and radios, clipboard history, download notices, capture, weather, lyrics, the dock and Perch's bird. Each is a `Companion` (`companion.h`) made in `extras.cpp`. It adds entries to the notch's feature list, may put a `NotchExtra` in the snapshot (quiet, running or urgent, which decides its place in `presentNotch`), and keeps its settings in the `[Extras]` section of `settings.ini`. `MainWindow` reaches them only through `Extras`; the bird goes last because it reacts to the others. New tools derive from `ui::Panel`, which gives them the notch's fonts, colors, scrolling and keys.
+
+Anything that changes Windows or uses the network sits behind an interface with a stand-in: audio, brightness and radios, the clipboard, the window list and taskbar, text recognition and `webGet`. `AppOptions::controlSystem` and `AppOptions::network` choose the real ones in `main.cpp`; tests leave them off, so they never change the computer they run on or reach the internet.
+
+Slow calls run on one worker per tool and post their results to a message window. Weather and lyrics load WinHTTP only when they are on, send nothing until then, and cache what they found: one forecast, and lyrics for at most 50 songs. Clipboard history holds at most 30 texts and is never written to disk.
+
+The dock is a layered window drawn with GDI+, with icons for at most 16 programs and DWM thumbnails while previews are open. Hiding the taskbar sets it to auto-hide and hides its windows. The previous setting is kept in `TaskbarRestore` until it is put back, so a guard that could not help is covered by the next start.
 
 ## Release packaging
 

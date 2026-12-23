@@ -1,6 +1,6 @@
 # Perch interface
 
-One surface does everything: a notch at the top of the screen that grows to fit the task at hand. Tools, the task editor and confirmations all open in it. Brand line: **A quiet place for what's next.**
+One surface does everything: a notch at the top of the screen that grows to fit the task at hand. Tools, the task editor and confirmations all open in it. The dock, once turned on, is the one other window: a bar at the bottom of the screen in the notch's colors. Brand line: **A quiet place for what's next.**
 
 ## Panel palette
 

@@ -65,6 +65,34 @@ Compared with 1.0 on the same computer, with 10,000 tasks. Other programs were b
 | Completing a task, median | 36 to 152 ms | 29 to 34 ms |
 | One step of resizing the window, median | 47 to 68 ms | 34 to 44 ms |
 
+## New tools
+
+Checked on 23 December 2026 on the same computer with `.\build.ps1 -Test`, before their release.
+
+| Suite | Covers |
+| --- | --- |
+| `companion_app_tests` | Every new tool in the real notch: found by its name, opened, fitting the notch and closed again, with its switches saved. Stand-ins take the place of everything that would change Windows. With every tool opened, the peak working set was 34.9 MB and 35.7 MB in two runs (limit 50 MB) |
+| `prayer_extras_tests`, `timers_tests` | New prayer methods, Ramadan, the prayer log, tasbih and adhkar; timers, water reminders, keeping awake and week numbers, with a fake clock |
+| `system_tests`, `sound_tests`, `quick_tests` | Readings and battery notices, with one real reading that changes nothing; app names for the privacy dot, and the registry watch on a disposable key; stand-in sound, brightness and radios |
+| `clipboard_tests`, `ocr_tests` | Clipboard history with a stand-in clipboard, download notices in a temporary folder, and Windows text recognition reading a picture drawn by the test |
+| `weather_tests`, `lyrics_tests` | Saved answers from Open-Meteo and LRCLIB, and timed lyrics, without the network |
+| `dock_tests` | Which windows the dock shows, kept programs, stepping aside and the taskbar guard, with stand-in windows and a stand-in taskbar |
+
+One live request each, with test values, reached Open-Meteo for the weather in Cairo and LRCLIB for the timed lyrics of a public-domain hymn, and Perch read both answers.
+
+With fresh disposable data on a separate Windows desktop, beside main's build of 22 December started the same way. Processor use is from two runs, of 90 seconds and four minutes:
+
+| Check | main | With the new tools |
+| --- | --- | --- |
+| Peak working set, default settings | 29.4 MB | 33.3 MB |
+| Peak working set with the dock, five kept programs and the bird | | 40.3 MB |
+| Processor use while idle, default settings | 0.07% to 0.12% of one core | 0.04% to 0.12% |
+| Processor use while idle with the dock | | 0.22% to 0.24% |
+
+Before these runs, the privacy dot read Windows' record of apps using the microphone and camera every two seconds, which cost up to 0.5% of one core. Perch now reads it only when Windows says it changed.
+
+Not checked: the dock with real windows and previews, and hiding the real taskbar, by hand; real changes to the volume, microphone, brightness, Wi-Fi and Bluetooth, which tests make only to stand-ins; and the privacy dot with a real app using the microphone or camera.
+
 ## Not checked
 
 - Narrator, high contrast and reduced motion by hand

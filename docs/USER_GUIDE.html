@@ -50,6 +50,7 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 <a href="#calendar">Calendar and clock</a>
 <a href="#prayer">Prayer times and Adhan</a>
 <a href="#power">Shut down on a schedule</a>
+<a href="#tools">More tools</a>
 <a href="#google">Google Calendar</a>
 <a href="#settings">Settings</a>
 <a href="#data">Back up and move tasks</a>
@@ -59,7 +60,7 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 </nav>
 <main>
 <h1>Perch user guide</h1>
-<p class="lead">Perch is a notch at the top of your screen. Your tasks, timers, calendar and prayer times all open inside it. There is no other window. This guide covers version 2.0.</p>
+<p class="lead">Perch is a notch at the top of your screen. Your tasks, timers, calendar and prayer times all open inside it. There is no other window, unless you turn on the dock. This guide covers version 2.0.</p>
 
 <h2 id="start">Start here</h2>
 <ol>
@@ -226,6 +227,32 @@ code{font:14px Consolas,monospace;background:var(--panel);border-radius:4px;padd
 </ol>
 <img src="images/power.png" width="608" alt="Power schedule with an action, date and time">
 <p>The closed notch shows the time left. To stop it, open <b>Power</b> and choose <b>Cancel schedule</b>. Only one can be set at a time. Perch must stay running: exiting cancels the schedule, and a time missed while the computer was asleep is skipped.</p>
+
+<h2 id="tools">More tools</h2>
+<p>Click the four dots and choose a tile, or type the tool's name. A tool that is <b>off at first</b> explains itself and does nothing until you turn it on inside it.</p>
+<h3>Tasbih, prayer log and Ramadan</h3>
+<p><b>Tasbih</b> counts with one large button, up to a target you choose or through the after-prayer 33, 33 and 34. <b>Undo</b> takes back a slip. To add your own phrases, choose <b>Open data folder</b> in <b>Settings</b> and write one per line in <code>adhkar.txt</code>.</p>
+<p><b>Prayer log</b> marks each of the five prayers by day, and shows the week and your streak.</p>
+<p>During Ramadan, the closed notch shows when suhoor ends and iftar begins. Turn this off with <b>Suhoor and iftar times</b>. If your country starts Ramadan on another day than Makkah, move its start in <b>Prayer</b>.</p>
+<h3>Timers, water and keeping awake</h3>
+<p><b>Timers</b> run up to eight at once. Type <code>5</code> for five minutes, or <code>90s</code>, <code>1h30</code> or <code>1:30</code>, or pick a quick choice. The soonest one shows in the closed notch, and a card says when one ends, with <b>Again</b>.</p>
+<p><b>Water reminders</b> come every 15 minutes to 4 hours between the times you set, and wait until you are at the computer. <b>Keep awake</b> keeps the computer from sleeping, and the screen too if you like, for a set time or until you turn it off. <b>Week number</b> says the week and the day of the year.</p>
+<h3>System, sound and screen</h3>
+<p><b>System</b> shows processor and memory use, network speed and free space on each drive. Perch shows the battery when the charger is connected or removed, and warns at 20% and 10%.</p>
+<p><b>Sound</b> sets the volume and the output, and mutes the microphone for every app. While an app uses the microphone or camera, a small amber or green dot shows in the closed notch, and Sound names the app. <b>Brightness</b> has a slider for each screen that allows it. <b>Wi-Fi</b> and <b>Bluetooth</b> turn on and off here too.</p>
+<h3>Clipboard, downloads and screenshots</h3>
+<p><b>Clipboard history</b> is off at first. Once on, it keeps the last 30 texts you copied, in memory only, with search and pins. Text that password managers mark as private is never kept, and turning it off forgets everything.</p>
+<p><b>Download notices</b> is off at first. Once on, a card appears when a download finishes, to open it, show it in its folder or keep it on the shelf.</p>
+<p><b>Screenshot</b> opens the Windows snipping bar. <b>Copy text from the screen</b> lets you select an area and copies the text in it; <b>Copy text from a copied picture</b> reads a picture you copied. Windows reads the text on this computer. On the shelf, <b>Share</b> sends the chosen files through the Windows share window.</p>
+<h3>Weather and lyrics</h3>
+<p class="note">These two use the internet, so they are off until you turn them on. <b>Weather</b> sends the location of your prayer city to Open-Meteo. <b>Lyrics</b> sends the title, singer, album and length of the music that plays to LRCLIB. Neither needs an account.</p>
+<p><b>Weather</b> shows the weather now, today and the next two days for the city in <b>Prayer</b>. <b>Weather in the notch</b> shows the temperature in the closed notch when nothing else is going on.</p>
+<p><b>Lyrics</b> follows the song that is playing, line by line when the lyrics are timed. <b>Lyrics in the notch</b> shows the line being sung in place of the title.</p>
+<h3>Perch bird</h3>
+<p>Turn on <b>Perch bird</b> to put the bird from Perch's logo at the left of the closed notch. It sleeps at night and when you are away, listens while music plays, looks up when something needs you and cheers when you finish a task. Everything it shows, the notch also says.</p>
+<h3>Dock</h3>
+<p>Turn on <b>Show the dock at the bottom of the screen</b> in <b>Dock</b>. It shows the programs you keep and the ones that are open. Click one to open it or switch to it; a program with several windows shows their previews. Right-click it to keep it in the dock, open a new window or close it. The dock steps aside for full-screen apps and windows that need the space, and comes back when you point at the bottom of the screen.</p>
+<p><b>Hide the Windows taskbar while the dock shows</b> is a separate choice. Perch puts the taskbar back when you turn the dock off, when Perch closes, and if Perch stops unexpectedly. The Windows key and <kbd>Alt+Tab</kbd> keep working.</p>
 
 <h2 id="google">Google Calendar</h2>
 <p>Optional. Perch can publish tasks that have a future reminder to a separate <b>Perch</b> calendar in your Google account. It works one way: changes you make in Google Calendar don't come back to Perch.</p>
