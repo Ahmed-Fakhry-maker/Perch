@@ -25,9 +25,9 @@ Checked on 14 December 2026 on the same computer, for one Windows user.
 - `tools/verify-installer.py` installed Perch without an administrator and found the desktop and Start menu icons. It opened the icon's program with disposable data, updated it while it was open, and uninstalled it. Uninstalling was refused while Perch was open. The test task was kept throughout, and the real tasks and startup setting did not change.
 - `tools/verify-website.py` found every local file, and the same structure in English and Arabic.
 - In a browser at 375, 1000 and 1280 pixels: no sideways scrolling, the Arabic page runs from right to left, and the phone message appears only away from Windows.
-- The page works with the security headers in `firebase.json`. The Firebase emulator did not send those headers, so check them once the site is online.
+- The page works with the security headers in `firebase.json`. The live site sends them, checked on 23 December 2026; the Firebase emulator does not.
 
-Not checked: the installer clicked through by hand, the SmartScreen warning on a downloaded file, an update from an older published version, and the public download link, which needs a published release.
+Not checked: the installer clicked through by hand, the SmartScreen warning on a downloaded file, and an update from an older published version. The public download link was checked on 23 December 2026: the website's button downloads the same `PerchSetup.exe` as the 2.0.0 release.
 
 ## On screen
 

@@ -1,8 +1,8 @@
 # Perch website and download plan
 
-**Status:** steps 1 and 2 are built and tested on this PC (14 December 2026). Nothing has been published.
+**Status:** published on 23 December 2026. The website is at <https://perch-notch.web.app> and the installer is in the [2.0.0 release](https://github.com/Ahmed-Fakhry-maker/Perch/releases/tag/v2.0.0).
 
-**Choices:** 1A, Inno Setup, was approved. 2A, Firebase Hosting, is prepared as the recommended choice; the pages also work on GitHub Pages.
+**Choices:** 1A, Inno Setup, was approved. 2A, Firebase Hosting, is in use, in the Firebase project `perch-notch`; the pages also work on GitHub Pages.
 
 ## Notes
 
@@ -25,11 +25,16 @@
 - Visitors on a phone or Mac see a short message asking them to open the page on a Windows PC.
 - The site loads nothing from other companies: no fonts, trackers or cookies.
 
-**Before publishing**
+**Publishing again**
+
+- Put the website online with `firebase deploy --only hosting --project perch-notch`.
+- Every GitHub release needs a file named exactly `PerchSetup.exe`, because the download button always opens the newest one.
+- The app screenshots on the website still show the previous small bird.
+
+**Good to know**
 
 - **The GitHub repository is already public.** Both older Adhan recordings were removed from its history on 14 December 2026. GitHub still serves them to anyone who has the exact address of an old commit, until GitHub Support clears its copies. Versions of Perch before the current recording no longer build from the history.
 - The Adhan now included in Perch, by Aaqib Azeez, is CC0 on Wikimedia Commons: no credit is required and commercial use is allowed. The recording before it (CC BY-NC-ND 3.0, credit required, non-commercial only) is still in the Git history.
-- The download button works only after a GitHub release contains `PerchSetup.exe`.
 - When the version changes, update it at the bottom of both pages. `tools/verify-website.py` fails until they match.
 
 ## Goal
@@ -161,7 +166,7 @@ These are estimates.
 ## Done when
 
 - [x] The page opens correctly on a phone and a computer, in English and Arabic.
-- [ ] The download button downloads the current `PerchSetup.exe`. Needs a published release.
+- [x] The download button downloads the current `PerchSetup.exe`.
 - [x] Installing adds a working Perch icon to the desktop.
 - [x] Updating keeps existing tasks.
 - [x] Uninstalling removes the app and its shortcuts, and keeps the person's tasks.
@@ -176,7 +181,7 @@ These are estimates.
 - [x] The Adhan recording replaced with a CC0 one, so no permission or credit is needed.
 - [x] The old recordings removed from the public Git history.
 - [ ] GitHub Support asked to clear its stored copies of the old commits.
-- [ ] Your Google sign-in, if you choose Firebase.
+- [x] Your Google sign-in, for Firebase.
 - [ ] The contact link to show on the website.
 
 ## Approval points

@@ -2,13 +2,15 @@
 
 **A quiet place for what's next.** Perch is a small, offline task manager for Windows with a notch at the top of your screen. Capture a task from any app, see what is due and do everything else in the same place. There is no other window.
 
+**[Website and download](https://perch-notch.web.app)**, also [in Arabic](https://perch-notch.web.app/ar/).
+
 ![The open notch with a running focus session, a stopwatch and three tasks](docs/images/notch.png)
 
 ## Install
 
 Perch needs 64-bit Windows 10 (version 1607 or later) or Windows 11. No account and no administrator password.
 
-1. Get `PerchSetup.exe` from the [releases page](https://github.com/Ahmed-Fakhry-maker/Perch/releases), or build it with `.\build.ps1 -Installer` (see [Build](#build)).
+1. Get `PerchSetup.exe` from the [website](https://perch-notch.web.app) or the [releases page](https://github.com/Ahmed-Fakhry-maker/Perch/releases), or build it with `.\build.ps1 -Installer` (see [Build](#build)).
 2. Open it and choose **Install**. If Windows shows "Windows protected your PC", choose **More info**, then **Run anyway**: Perch is not code-signed.
 3. Open Perch from its icon on the desktop.
 
