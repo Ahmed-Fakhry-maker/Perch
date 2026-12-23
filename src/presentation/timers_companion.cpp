@@ -51,10 +51,10 @@ public:
             count ? number(count) + L" running" : L"", L"Timers"));
         list.push_back(feature(OpenWater, static_cast<int>(ui::Icon::Water), L"Water reminders",
             L"drink hydrate hydration glass glasses health \u0645\u0627\u0621 \u0634\u0631\u0628 \u062A\u0630\u0643\u064A\u0631", onOff(state_.water.on)));
-        list.push_back(feature(ToggleAwake, static_cast<int>(ui::Icon::Cup), L"Keep awake",
+        list.push_back(feature(ToggleAwake, static_cast<int>(ui::Icon::Awake), L"Keep awake",
             L"caffeine coffee insomnia stay awake no sleep prevent sleep screen on presentation \u0645\u0646\u0639 \u0627\u0644\u0646\u0648\u0645 \u0627\u0644\u0634\u0627\u0634\u0629",
             onOff(state_.awake.on())));
-        list.push_back(feature(ShowWeek, static_cast<int>(ui::Icon::Calendar), L"Week number",
+        list.push_back(feature(ShowWeek, static_cast<int>(ui::Icon::Week), L"Week number",
             L"iso calendar week number kw day of the year date today رقم الأسبوع", weekState()));
     }
     static std::wstring weekState() { auto week = civil::isoWeek(localDay()); return L"Week " + number(week.week); }
@@ -130,7 +130,7 @@ public:
             s.extras.push_back(e);
         }
         if (state_.awake.on()) {
-            NotchExtra e; e.id = ToggleAwake + 50; e.icon = static_cast<int>(ui::Icon::Cup); e.level = ExtraLevel::Quiet; e.label = L"Staying awake";
+            NotchExtra e; e.id = ToggleAwake + 50; e.icon = static_cast<int>(ui::Icon::Awake); e.level = ExtraLevel::Quiet; e.label = L"Staying awake";
             if (state_.awake.until()) e.value = countdownText(static_cast<std::int64_t>(state_.awake.until() - std::min(state_.awake.until(), ticks)));
             s.extras.push_back(e);
         }

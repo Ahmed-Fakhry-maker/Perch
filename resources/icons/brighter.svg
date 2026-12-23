@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>brighter</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M11.4 12 C11.4 13.55 10.15 14.8 8.6 14.8 C7.05 14.8 5.8 13.55 5.8 12 C5.8 10.45 7.05 9.2 8.6 9.2 C10.15 9.2 11.4 10.45 11.4 12 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M11.4 12 C11.4 13.55 10.15 14.8 8.6 14.8 C7.05 14.8 5.8 13.55 5.8 12 C5.8 10.45 7.05 9.2 8.6 9.2 C10.15 9.2 11.4 10.45 11.4 12 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M13.3 12 L14.8 12 M11.92 15.32 L12.98 16.38 M8.6 16.7 L8.6 18.2 M5.28 15.32 L4.22 16.38 M3.9 12 L2.4 12 M5.28 8.68 L4.22 7.62 M8.6 7.3 L8.6 5.8 M11.92 8.68 L12.98 7.62" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-3" data-name="line" d="M19 17.4 L19 6.8 M16.4 9.4 L19 6.8 L21.6 9.4" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

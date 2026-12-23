@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>dimmer</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M10.8 12 C10.8 13.22 9.82 14.2 8.6 14.2 C7.38 14.2 6.4 13.22 6.4 12 C6.4 10.78 7.38 9.8 8.6 9.8 C9.82 9.8 10.8 10.78 10.8 12 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M10.8 12 C10.8 13.22 9.82 14.2 8.6 14.2 C7.38 14.2 6.4 13.22 6.4 12 C6.4 10.78 7.38 9.8 8.6 9.8 C9.82 9.8 10.8 10.78 10.8 12 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M13.1 12 L13.15 12 M11.78 15.18 L11.82 15.22 M8.6 16.5 L8.6 16.55 M5.42 15.18 L5.38 15.22 M4.1 12 L4.05 12 M5.42 8.82 L5.38 8.78 M8.6 7.5 L8.6 7.45 M11.78 8.82 L11.82 8.78" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-3" data-name="line" d="M19 6.6 L19 17.2 M16.4 14.6 L19 17.2 L21.6 14.6" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

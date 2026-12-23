@@ -49,7 +49,7 @@ public:
             last_.cpu >= 0 ? L"CPU " + percent(last_.cpu) : L"", L"System"));
         list.push_back(feature(ShowBattery, static_cast<int>(ui::Icon::Battery), L"Battery",
             L"power charge charging charger percent plugged unplugged laptop saver low \u0627\u0644\u0628\u0637\u0627\u0631\u064A\u0629 \u0634\u062D\u0646 \u0627\u0644\u0634\u0627\u062D\u0646", batteryState()));
-        list.push_back(feature(ToggleUseInNotch, static_cast<int>(ui::Icon::Gauge), L"System use in the notch",
+        list.push_back(feature(ToggleUseInNotch, static_cast<int>(ui::Icon::NotchSystem), L"System use in the notch",
             L"cpu processor memory ram show closed usage", onOff(options_.inNotch)));
     }
     void read(std::uint64_t now) {

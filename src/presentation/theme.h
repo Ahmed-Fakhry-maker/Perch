@@ -105,23 +105,8 @@ inline void outlined(HDC dc, const RECT& rect, float radius, COLORREF c, float t
     path.AddArc(x+w-d, y+h-d, d, d, 0.f, 90.f); path.AddArc(x, y+h-d, d, d, 90.f, 90.f); path.CloseFigure();
     Gdiplus::Pen pen(color(c), thickness); graphics.DrawPath(&pen, &path);
 }
-// The Perch mark: a bird on a perch. tools/generate_icon.py draws the same shape for the app icon.
-inline void brandMark(HDC dc, float x, float y, float size, COLORREF foreground, COLORREF behind) {
-    using namespace Gdiplus;
-    Graphics graphics(dc); graphics.SetSmoothingMode(SmoothingModeAntiAlias); graphics.SetPixelOffsetMode(PixelOffsetModeHalf);
-    bool tiny = size < 26;
-    auto at = [&](float px, float py) { return PointF(x + px * size, y + py * size); };
-    PointF body[] = {at(.04f,.60f), at(.22f,.55f),at(.31f,.14f),at(.62f,.14f), at(.74f,.14f),at(.82f,.21f),at(.84f,.31f),
-        at(.88f,.34f),at(.92f,.36f),at(.97f,.39f), at(.92f,.42f),at(.88f,.44f),at(.84f,.45f),
-        at(.83f,.66f),at(.67f,.80f),at(.47f,.80f), at(.29f,.80f),at(.14f,.73f),at(.04f,.60f)};
-    GraphicsPath path; path.AddBeziers(body, 19); path.CloseFigure();
-    SolidBrush fill(color(foreground)), eye(color(behind)); graphics.FillPath(&fill, &path);
-    float r = size * (tiny ? .065f : .048f); graphics.FillEllipse(&eye, x + .665f * size - r, y + .325f * size - r, 2 * r, 2 * r);
-    Pen perch(color(foreground), size * (tiny ? .105f : .09f)), wing(color(behind), size * .042f);
-    for (Pen* pen : {&perch, &wing}) { pen->SetStartCap(LineCapRound); pen->SetEndCap(LineCapRound); }
-    graphics.DrawLine(&perch, at(.14f,.905f), at(.86f,.905f));
-    if (!tiny) graphics.DrawBezier(&wing, at(.30f,.55f), at(.40f,.68f), at(.56f,.64f), at(.60f,.50f));
-}
+// The Perch logo: a bird on the notch, from resources/logo.svg. The eye and wing show what is behind it.
+void brandMark(HDC dc, float x, float y, float size, COLORREF foreground, COLORREF behind);
 inline void label(HDC dc, const std::wstring& text, RECT rect, HFONT font, COLORREF foreground, UINT flags = DT_LEFT) {
     auto old = SelectObject(dc, font); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, foreground);
     DrawTextW(dc, text.c_str(), static_cast<int>(text.size()), &rect,
@@ -139,8 +124,15 @@ inline void themeScroll(HWND window, const Palette& palette) {
     SetWindowTheme(window, palette.dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
 }
 void themeMenus(const Palette& palette);
-enum class Icon { Check, List, Star, Search, Plus, Trash, Pencil, Chevron, Info, Stopwatch, Calendar, Power, Moon, Close, ChevronUp, ArrowOut, Undo, Pause, Settings, Sync, Focus, Theme, Save, Table, Folder, Exit, Bell, Keyboard, Window, Back, Pin, Note, Video, Play, Previous, Next, Shelf, Grid,
-    Beads, Hourglass, Water, Cup, Gauge, Battery, Speaker, Mic, Sun, Wifi, Bluetooth, Airplane, Clipboard, Camera, Scan, Cloud, Dock, Share, Download, Bird };
+enum class Icon {
+    // One icon for each feature and setting, so the same picture never means two things.
+    Today, Task, Clock, Alarm, Break, Drop, Upcoming, Prayer, Adhan, NewTask, Add, Capture, Light, Dark, MatchWindows, Import, Alert,
+    Completed, FollowScreen, Startup, NotchPrayer, NotchMedia, NotchHide, SearchTasks, Collapse, PageUp, PageDown,
+    Check, List, Star, Search, Plus, Trash, Pencil, Chevron, Info, Stopwatch, Calendar, Power, Close, ChevronUp, ArrowOut, Undo, Pause, Settings, Sync, Focus, Theme, Save, Table, Folder, Exit, Keyboard, Window, Back, Pin, Note, Video, Play, Previous, Next, Shelf, Grid,
+    // The tools added beside the core.
+    Beads, PrayerLog, Ramadan, Hourglass, Water, Awake, Week, Gauge, NotchSystem, Battery, Speaker, MuteSound, SoundOutput, MuteMic,
+    Brightness, Brighter, Dimmer, Wifi, Bluetooth, Airplane, Clipboard, KeepClipboard, Download, DownloadsFolder, Camera, Scan, ScanPicture,
+    Cloud, NotchWeather, Sunny, ClearNight, Rain, Lyrics, NotchLyrics, Bird, NotchBird, Dock, ShowDock, HideTaskbar };
 // True when the first letter belongs to a right-to-left script, such as Arabic.
 inline bool startsRightToLeft(const std::wstring& text) {
     for (wchar_t c : text) {

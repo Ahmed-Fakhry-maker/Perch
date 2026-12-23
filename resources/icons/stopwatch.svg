@@ -2,9 +2,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
   <title>stopwatch</title>
   <g id="Layer_1" data-name="Layer 1">
-    <path id="tint" d="M12 13.5 L12 6 C16.14 6 19.5 9.36 19.5 13.5 Z" fill="#80e5c5" opacity="0.22"/>
-    <path id="line" d="M19.5 13.5 C19.5 17.64 16.14 21 12 21 C7.86 21 4.5 17.64 4.5 13.5 C4.5 9.36 7.86 6 12 6 C16.14 6 19.5 9.36 19.5 13.5 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <path id="line-2" data-name="line" d="M9.7 2.8 L14.3 2.8 M12 2.8 L12 6" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <path id="line-3" data-name="line" d="M12 13.5 L12 9.7" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line" d="M19.4 13.6 C19.4 17.69 16.09 21 12 21 C7.91 21 4.6 17.69 4.6 13.6 C4.6 9.51 7.91 6.2 12 6.2 C16.09 6.2 19.4 9.51 19.4 13.6 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M9.5 2.8 L14.5 2.8 M12 2.8 L12 6.2 M18.4 6.6 L19.8 5.2" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M12 13.6 L12 9.2 C14.43 9.2 16.4 11.17 16.4 13.6 Z" fill="#80e5c5"/>
   </g>
 </svg>

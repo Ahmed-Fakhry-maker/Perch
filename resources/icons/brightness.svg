@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>brightness</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M5.5 4 L18.5 4 C19.88 4 21 5.12 21 6.5 L21 13.9 C21 15.28 19.88 16.4 18.5 16.4 L5.5 16.4 C4.12 16.4 3 15.28 3 13.9 L3 6.5 C3 5.12 4.12 4 5.5 4 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M5.5 4 L18.5 4 C19.88 4 21 5.12 21 6.5 L21 13.9 C21 15.28 19.88 16.4 18.5 16.4 L5.5 16.4 C4.12 16.4 3 15.28 3 13.9 L3 6.5 C3 5.12 4.12 4 5.5 4 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M12 16.4 L12 20.2 M8.4 20.2 L15.6 20.2" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M13.9 10.2 C13.9 11.25 13.05 12.1 12 12.1 C10.95 12.1 10.1 11.25 10.1 10.2 C10.1 9.15 10.95 8.3 12 8.3 C13.05 8.3 13.9 9.15 13.9 10.2 Z" fill="#80e5c5"/>
+    <path id="line-3" data-name="line" d="M15.7 10.2 L15.75 10.2 M14.62 12.82 L14.65 12.85 M12 13.9 L12 13.95 M9.38 12.82 L9.35 12.85 M8.3 10.2 L8.25 10.2 M9.38 7.58 L9.35 7.55 M12 6.5 L12 6.45 M14.62 7.58 L14.65 7.55" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

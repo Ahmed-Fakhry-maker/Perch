@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>clear-night</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M17.9 14.17 C17.3 17.84 13.99 20.45 10.28 20.18 C6.57 19.91 3.67 16.85 3.6 13.13 C3.53 9.41 6.32 6.25 10.02 5.84 C8.26 8.1 8.42 11.31 10.39 13.39 C12.36 15.47 15.55 15.8 17.9 14.17 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M17.9 14.17 C17.3 17.84 13.99 20.45 10.28 20.18 C6.57 19.91 3.67 16.85 3.6 13.13 C3.53 9.41 6.32 6.25 10.02 5.84 C8.26 8.1 8.42 11.31 10.39 13.39 C12.36 15.47 15.55 15.8 17.9 14.17 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M18.4 2.6 C18.74 4.39 19.41 5.06 21.2 5.4 C19.41 5.74 18.74 6.41 18.4 8.2 C18.06 6.41 17.39 5.74 15.6 5.4 C17.39 5.06 18.06 4.39 18.4 2.6 Z" fill="#80e5c5"/>
+  </g>
+</svg>

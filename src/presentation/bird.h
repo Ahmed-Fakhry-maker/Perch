@@ -2,7 +2,7 @@
 #include "theme.h"
 
 namespace dayapp {
-// Perch's bird, the one in its logo, as a small companion on the closed notch. Each mood echoes
+// Perch's bird, drawn from its first logo, as a small companion on the closed notch. Each mood echoes
 // something the notch already shows, so the bird is never the only sign of anything.
 enum class BirdMood { Off, Perched, Asleep, Listening, Alert, Cheering };
 
@@ -45,7 +45,7 @@ inline void drawBird(HDC dc, float x, float y, float size, BirdMood mood, COLORR
             SolidBrush shine(ui::color(body)); float s = r * .45f;
             g.FillEllipse(&shine, .665f * size - r * .2f, .325f * size - r * .75f, s, s);
             float m = size * .035f; g.DrawEllipse(&line, .60f * size - m, .52f * size - m, 2 * m, 2 * m);
-        } else { // the logo's smile
+        } else { // the first logo's smile
             PointF smile[] = {at(.50f,.50f), at(.55f,.59f),at(.66f,.59f),at(.72f,.49f)};
             g.DrawBeziers(&line, smile, 4);
         }

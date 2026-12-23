@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>light</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M16.4 12 C16.4 14.43 14.43 16.4 12 16.4 C9.57 16.4 7.6 14.43 7.6 12 C7.6 9.57 9.57 7.6 12 7.6 C14.43 7.6 16.4 9.57 16.4 12 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M16.4 12 C16.4 14.43 14.43 16.4 12 16.4 C9.57 16.4 7.6 14.43 7.6 12 C7.6 9.57 9.57 7.6 12 7.6 C14.43 7.6 16.4 9.57 16.4 12 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M20.2 12 L21.8 12 M17.8 17.8 L18.93 18.93 M12 20.2 L12 21.8 M6.2 17.8 L5.07 18.93 M3.8 12 L2.2 12 M6.2 6.2 L5.07 5.07 M12 3.8 L12 2.2 M17.8 6.2 L18.93 5.07" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

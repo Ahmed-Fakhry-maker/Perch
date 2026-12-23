@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>notch-bird</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="line" d="M6 4 L18 4 C19.66 4 21 5.34 21 7 L21 17 C21 18.66 19.66 20 18 20 L6 20 C4.34 20 3 18.66 3 17 L3 7 C3 5.34 4.34 4 6 4 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M8 4 L16 4 L16 5.6 C16 6.93 14.93 8 13.6 8 L10.4 8 C9.07 8 8 6.93 8 5.6 Z" fill="#80e5c5"/>
+    <path id="solid-2" data-name="solid" d="M7.63 15.42 C9.32 14.95 10.17 11.1 13.08 11.1 C14.21 11.1 14.96 11.76 15.15 12.7 C15.53 12.98 15.9 13.17 16.37 13.45 C15.9 13.73 15.53 13.92 15.15 14.01 C15.05 15.99 13.55 17.3 11.67 17.3 C9.98 17.3 8.57 16.64 7.63 15.42 Z" fill="#80e5c5"/>
+  </g>
+</svg>

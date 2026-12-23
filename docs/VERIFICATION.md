@@ -76,6 +76,7 @@ Checked on 23 December 2026 on the same computer with `.\build.ps1 -Test`, befor
 | `clipboard_tests`, `ocr_tests` | Clipboard history with a stand-in clipboard, download notices in a temporary folder, and Windows text recognition reading a picture drawn by the test |
 | `weather_tests`, `lyrics_tests` | Saved answers from Open-Meteo and LRCLIB, and timed lyrics, without the network |
 | `dock_tests` | Which windows the dock shows, kept programs, stepping aside and the taskbar guard, with stand-in windows and a stand-in taskbar |
+| `icon_tests` | The new tools' icons with main's: each draws and stays inside its square at the sizes Perch uses |
 
 One live request each, with test values, reached Open-Meteo for the weather in Cairo and LRCLIB for the timed lyrics of a public-domain hymn, and Perch read both answers.
 

@@ -15,9 +15,9 @@ public:
         list.push_back(feature(OpenDhikr, static_cast<int>(ui::Icon::Beads), L"Tasbih",
             L"dhikr zikr tasbeeh counter beads misbaha adhkar remembrance \u0633\u0628\u062D\u0629 \u062A\u0633\u0628\u064A\u062D \u0630\u0643\u0631 \u0623\u0630\u0643\u0627\u0631 \u0645\u0633\u0628\u062D\u0629",
             dhikr_.tasbihState(), L"Tasbih"));
-        list.push_back(feature(OpenPrayerLog, static_cast<int>(ui::Icon::Check), L"Prayer log",
+        list.push_back(feature(OpenPrayerLog, static_cast<int>(ui::Icon::PrayerLog), L"Prayer log",
             L"prayed salah salat record streak track tracker missed \u0633\u062C\u0644 \u0627\u0644\u0635\u0644\u0627\u0629 \u0635\u0644\u064A\u062A", dhikr_.logState()));
-        list.push_back(feature(ToggleRamadan, static_cast<int>(ui::Icon::Moon), L"Suhoor and iftar times",
+        list.push_back(feature(ToggleRamadan, static_cast<int>(ui::Icon::Ramadan), L"Suhoor and iftar times",
             L"ramadan fasting fast imsak sehri suhur iftar \u0631\u0645\u0636\u0627\u0646 \u0633\u062D\u0648\u0631 \u0625\u0641\u0637\u0627\u0631 \u0635\u064A\u0627\u0645",
             onOff(context_.prayers.ramadanOn())));
     }

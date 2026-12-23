@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>rain</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M7.6 13.2 C6.45 13.2 5.41 12.55 4.91 11.52 C4.4 10.49 4.53 9.26 5.23 8.36 C5.93 7.45 7.09 7.03 8.21 7.26 C8.39 5.02 10.32 3.31 12.57 3.4 C14.82 3.49 16.6 5.35 16.6 7.6 C18.15 7.6 19.4 8.85 19.4 10.4 C19.4 11.95 18.15 13.2 16.6 13.2 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M7.6 13.2 C6.45 13.2 5.41 12.55 4.91 11.52 C4.4 10.49 4.53 9.26 5.23 8.36 C5.93 7.45 7.09 7.03 8.21 7.26 C8.39 5.02 10.32 3.31 12.57 3.4 C14.82 3.49 16.6 5.35 16.6 7.6 C18.15 7.6 19.4 8.85 19.4 10.4 C19.4 11.95 18.15 13.2 16.6 13.2 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M8.4 16.2 L7.4 19.6 M12.4 16.2 L11.4 19.6 M16.4 16.2 L15.4 19.6" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>hide-taskbar</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="line" d="M6 4 L18 4 C19.66 4 21 5.34 21 7 L21 17 C21 18.66 19.66 20 18 20 L6 20 C4.34 20 3 18.66 3 17 L3 7 C3 5.34 4.34 4 6 4 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M3 15.6 L21 15.6 L21 17 C21 18.66 19.66 20 18 20 L6 20 C4.34 20 3 18.66 3 17 Z" fill="#80e5c5"/>
+    <path id="line-2" data-name="line" d="M9.7 7.3 L14.3 11.9 M14.3 7.3 L9.7 11.9" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

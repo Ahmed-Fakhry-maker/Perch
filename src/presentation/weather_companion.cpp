@@ -92,7 +92,7 @@ public:
     void features(std::vector<NotchFeature>& list) const override {
         list.push_back(feature(OpenWeather, static_cast<int>(ui::Icon::Cloud), L"Weather",
             L"forecast temperature rain sun cloud wind humidity today tomorrow \u0627\u0644\u0637\u0642\u0633 \u062F\u0631\u062C\u0629 \u0627\u0644\u062D\u0631\u0627\u0631\u0629 \u0645\u0637\u0631", state(), L"Weather"));
-        list.push_back(feature(ToggleWeatherNotch, static_cast<int>(ui::Icon::Cloud), L"Weather in the notch",
+        list.push_back(feature(ToggleWeatherNotch, static_cast<int>(ui::Icon::NotchWeather), L"Weather in the notch",
             L"temperature closed show forecast \u0627\u0644\u0637\u0642\u0633", options_.on ? onOff(options_.inNotch) : L"Weather is off"));
     }
     bool run(int id) override {

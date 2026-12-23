@@ -118,6 +118,13 @@ void prayerTools(Notch& n, const std::wstring& directory) {
     for (int tries = 0; tries < 4 && (tries == 0 || !IsWindowVisible(n.finder())); ++tries) { click(n.notch, 3002); pump(n.app, 320); click(n.notch, 3026); pump(n.app, 320); }
     expect(windowText(GetDlgItem(n.notch, 3100 + 12)) == L"Tasbih" && windowText(GetDlgItem(n.notch, 3100 + 18)) == L"Weather", "the new tools' tiles follow the core ones");
     snapshot(n.notch, L"tiles");
+    // And what some searches list, to see the tools' icons beside the core ones: each feature and setting has its own.
+    if (GetEnvironmentVariableW(L"PERCH_SNAPSHOTS", nullptr, 0)) {
+        const wchar_t* searches[][2] = {{L"in the notch", L"search-notch"}, {L"sound", L"search-sound"}, {L"screen", L"search-screen"},
+                                        {L"clipboard", L"search-clipboard"}, {L"dock", L"search-dock"}, {L"prayer", L"search-prayer"}, {L"weather", L"search-weather"}};
+        for (auto& search : searches) { SetWindowTextW(n.finder(), search[0]); pump(n.app, 500); snapshot(n.notch, search[1]); }
+        SetWindowTextW(n.finder(), L""); pump(n.app, 300);
+    }
     HWND dhikr = n.open(L"Tasbih", L"Perch.Dhikr");
     checkFit(dhikr, "tasbih");
     snapshot(n.notch, L"tasbih");
@@ -399,28 +406,33 @@ void lyricsTools(Notch& n, const std::wstring& directory) {
     n.close();
 }
 int closedWidth(HWND notch) { RECT box{}; return GetWindowRgnBox(notch, &box) == ERROR ? 0 : box.right - box.left; }
+// The closed notch's width once it has stopped changing: it looks again each second and then moves to its new size.
+int steadyWidth(Notch& n) {
+    int last = -1, now = closedWidth(n.notch);
+    for (int tries = 0; tries < 6 && now != last; ++tries) { pump(n.app, 1100); last = now; now = closedWidth(n.notch); }
+    return now;
+}
 void birdTools(Notch& n, const std::wstring& directory) {
-    pump(n.app, 1200);
-    int before = closedWidth(n.notch);
+    int before = steadyWidth(n); // the stand-in song of the lyrics check stops with it
     HWND bird = n.open(L"Perch bird", L"Perch.Bird");
     checkFit(bird, "bird, off");
-    expect(hasText(bird, L"The bird from Perch's logo"), "it says what the bird is, and that it never says anything alone");
+    expect(hasText(bird, L"Perch's bird sits at the left of the closed notch"), "it says what the bird is, and that it never says anything alone");
     expect(!IsWindowEnabled(GetDlgItem(bird, 1702)), "sleeping is an option of the bird");
     press(bird, 1701);
     expect(extra(directory, L"Bird") == L"1" && IsWindowEnabled(GetDlgItem(bird, 1702)), "turned on and remembered");
     checkFit(bird, "bird");
     pump(n.app, 100); // so the picture shows the box ticked
     snapshot(n.notch, L"bird");
-    n.close(); pump(n.app, 1500);
-    expect(before > 0 && closedWidth(n.notch) == before, "with nothing else going on, the bird takes the place of Perch's mark");
+    n.close();
+    expect(before > 0 && steadyWidth(n) == before, "with nothing else going on, the bird takes the place of Perch's mark");
     snapshot(n.notch, L"closed-bird");
-    n.open(L"Next prayer in the notch", nullptr); n.close(); pump(n.app, 1500);
-    int with = closedWidth(n.notch);
+    n.open(L"Next prayer in the notch", nullptr); n.close();
+    int with = steadyWidth(n);
     snapshot(n.notch, L"closed-bird-prayer");
     n.open(L"Bird on the notch", nullptr);
     expect(extra(directory, L"Bird") == L"0", "and it flies off from the list in one step");
-    n.close(); pump(n.app, 1500);
-    expect(with > closedWidth(n.notch), "beside something else, the closed notch makes room for the bird, and takes it back"); // a minute may pass, never the bird's width
+    n.close();
+    expect(with > steadyWidth(n), "beside something else, the closed notch makes room for the bird, and takes it back"); // a minute may pass, never the bird's width
     n.open(L"Next prayer in the notch", nullptr); n.close(); pump(n.app, 1200);
 }
 HWND dockWindow() {

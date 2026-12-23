@@ -2,10 +2,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
   <title>calendar</title>
   <g id="Layer_1" data-name="Layer 1">
-    <path id="tint" d="M4 10 L4 8 C4 6.34 5.34 5 7 5 L17 5 C18.66 5 20 6.34 20 8 L20 10 Z" fill="#80e5c5" opacity="0.22"/>
-    <path id="line" d="M7 5 L17 5 C18.66 5 20 6.34 20 8 L20 17.5 C20 19.16 18.66 20.5 17 20.5 L7 20.5 C5.34 20.5 4 19.16 4 17.5 L4 8 C4 6.34 5.34 5 7 5 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <path id="line-2" data-name="line" d="M4 10 L20 10" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <path id="line-3" data-name="line" d="M8.3 2.8 L8.3 6 M15.7 2.8 L15.7 6" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <path id="solid" d="M17 15.3 C17 16.29 16.19 17.1 15.2 17.1 C14.21 17.1 13.4 16.29 13.4 15.3 C13.4 14.31 14.21 13.5 15.2 13.5 C16.19 13.5 17 14.31 17 15.3 Z" fill="#80e5c5"/>
+    <path id="tint" d="M3.5 10 L3.5 8 C3.5 6.34 4.84 5 6.5 5 L17.5 5 C19.16 5 20.5 6.34 20.5 8 L20.5 10 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M6.5 5 L17.5 5 C19.16 5 20.5 6.34 20.5 8 L20.5 17.7 C20.5 19.36 19.16 20.7 17.5 20.7 L6.5 20.7 C4.84 20.7 3.5 19.36 3.5 17.7 L3.5 8 C3.5 6.34 4.84 5 6.5 5 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M3.5 10 L20.5 10" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-3" data-name="line" d="M8 2.8 L8 6 M16 2.8 L16 6" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M15.1 17 C14.39 18.47 12.75 19.24 11.17 18.85 C9.58 18.46 8.49 17.01 8.55 15.38 C8.6 13.75 9.79 12.38 11.4 12.1 C10.69 13.26 10.77 14.73 11.58 15.81 C12.4 16.89 13.79 17.36 15.1 17 Z" fill="#80e5c5"/>
   </g>
 </svg>

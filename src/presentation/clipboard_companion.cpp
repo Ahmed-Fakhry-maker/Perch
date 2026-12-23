@@ -45,7 +45,7 @@ public:
     void features(std::vector<NotchFeature>& list) const override {
         list.push_back(feature(OpenClipboard, static_cast<int>(ui::Icon::Clipboard), L"Clipboard history",
             L"copy paste copied clips text pasteboard recent \u0627\u0644\u062D\u0627\u0641\u0638\u0629 \u0646\u0633\u062E \u0644\u0635\u0642", state(), L"Clipboard"));
-        list.push_back(feature(ToggleHistory, static_cast<int>(ui::Icon::Clipboard), L"Keep clipboard history",
+        list.push_back(feature(ToggleHistory, static_cast<int>(ui::Icon::KeepClipboard), L"Keep clipboard history",
             L"copy paste remember turn on off \u0627\u0644\u062D\u0627\u0641\u0638\u0629", onOff(on_)));
         list.push_back(feature(ClearHistory, static_cast<int>(ui::Icon::Trash), L"Clear clipboard history",
             L"forget delete copied text remove \u0645\u0633\u062D \u0627\u0644\u062D\u0627\u0641\u0638\u0629"));

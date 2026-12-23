@@ -138,8 +138,8 @@ public:
     }
     void features(std::vector<NotchFeature>& list) const override {
         list.push_back(feature(OpenDock, static_cast<int>(ui::Icon::Dock), L"Dock", L"apps programs launcher bar windows taskbar previews switch pin \u0634\u0631\u064A\u0637 \u0627\u0644\u0628\u0631\u0627\u0645\u062C", onOff(state_.dock)));
-        list.push_back(feature(ToggleDock, static_cast<int>(ui::Icon::Dock), L"Show the dock", L"apps programs bar bottom", onOff(state_.dock)));
-        list.push_back(feature(ToggleTaskbar, static_cast<int>(ui::Icon::Dock), L"Hide the taskbar", L"taskbar windows bar bottom full screen", state_.dock ? onOff(state_.taskbar) : L"Needs the dock"));
+        list.push_back(feature(ToggleDock, static_cast<int>(ui::Icon::ShowDock), L"Show the dock", L"apps programs bar bottom", onOff(state_.dock)));
+        list.push_back(feature(ToggleTaskbar, static_cast<int>(ui::Icon::HideTaskbar), L"Hide the taskbar", L"taskbar windows bar bottom full screen", state_.dock ? onOff(state_.taskbar) : L"Needs the dock"));
     }
     bool run(int id) override {
         if (id == OpenDock) { context_.show(panel_, 560); panel_.update(note()); return true; }

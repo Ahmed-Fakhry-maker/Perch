@@ -29,7 +29,7 @@ public:
     void features(std::vector<NotchFeature>& list) const override {
         list.push_back(feature(ToggleDownloads, static_cast<int>(ui::Icon::Download), L"Download notices",
             L"downloads downloaded finished file browser card tell \u0627\u0644\u062A\u0646\u0632\u064A\u0644\u0627\u062A \u062A\u0646\u0632\u064A\u0644", onOff(on_)));
-        list.push_back(feature(OpenDownloads, static_cast<int>(ui::Icon::Folder), L"Downloads folder",
+        list.push_back(feature(OpenDownloads, static_cast<int>(ui::Icon::DownloadsFolder), L"Downloads folder",
             L"open downloads files explorer \u0645\u062C\u0644\u062F \u0627\u0644\u062A\u0646\u0632\u064A\u0644\u0627\u062A"));
     }
     bool run(int id) override {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>scan-picture</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M8.6 7 L15.4 7 C16.28 7 17 7.72 17 8.6 L17 15.4 C17 16.28 16.28 17 15.4 17 L8.6 17 C7.72 17 7 16.28 7 15.4 L7 8.6 C7 7.72 7.72 7 8.6 7 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M3.5 8.2 L3.5 6 C3.5 4.62 4.62 3.5 6 3.5 L8.2 3.5 M15.8 3.5 L18 3.5 C19.38 3.5 20.5 4.62 20.5 6 L20.5 8.2 M20.5 15.8 L20.5 18 C20.5 19.38 19.38 20.5 18 20.5 L15.8 20.5 M8.2 20.5 L6 20.5 C4.62 20.5 3.5 19.38 3.5 18 L3.5 15.8" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M7.4 16.6 L10.8 12.2 L13.2 15 L14.6 13.6 L16.6 16.6 Z" fill="#80e5c5"/>
+    <path id="solid-2" data-name="solid" d="M15.6 9.9 C15.6 10.62 15.02 11.2 14.3 11.2 C13.58 11.2 13 10.62 13 9.9 C13 9.18 13.58 8.6 14.3 8.6 C15.02 8.6 15.6 9.18 15.6 9.9 Z" fill="#80e5c5"/>
+  </g>
+</svg>

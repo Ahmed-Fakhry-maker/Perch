@@ -18,7 +18,7 @@ BirdWindow::BirdWindow(Options& options, std::function<void(int)> changed)
 void BirdWindow::build() {
     title_ = label(L"Perch bird", Font::Title);
     on_ = check(L"Show Perch's bird on the closed notch", On, options_.on);
-    about_ = label(L"The bird from Perch's logo sits at the left of the closed notch and reacts to what the notch shows. Everything it reacts to is shown in words too.", Font::Small);
+    about_ = label(L"Perch's bird sits at the left of the closed notch and reacts to what the notch shows. Everything it reacts to is shown in words too.", Font::Small);
     std::wstring name;
     for (const auto& m : moods) name += std::wstring(m.name) + L": " + m.when + L". ";
     moods_ = art(Moods, name); // for screen readers

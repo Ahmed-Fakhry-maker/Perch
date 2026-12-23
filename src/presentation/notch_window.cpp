@@ -1285,7 +1285,7 @@ struct NotchWindow::Impl {
         }
         if(view==View::Focus) {
             auto now=GetTickCount64();
-            if(focus.timing())text(dc,number(focus.session())+L" of "+number(int(FocusTimer::cycle)),200,12,92,34,action,shell.silver,DT_RIGHT);
+            if(focus.timing())text(dc,number(focus.session())+L" of "+number(int(FocusTimer::cycle)),160,12,92,34,action,shell.silver,DT_RIGHT);
             text(dc,focus.title().empty()?L"A quiet stretch of work":focus.title(),24,offset+56,340,28,normal,shell.mist,DT_CENTER);
             if(focus.timing()) {
                 digits(dc,minutesSeconds((focus.remaining(now)+999)/1000),194,offset+88,62,timer,shell.mist);
@@ -1334,11 +1334,15 @@ struct NotchWindow::Impl {
         case NotchActivity::Done:ringCheck(dc,x,(h-size)/2,size,tint);break;
         case NotchActivity::Stopwatch:ui::icon(dc,ui::Icon::Stopwatch,ix,iy,s,tint);break;
         case NotchActivity::Power:ui::icon(dc,ui::Icon::Power,ix,iy,s,tint);break;
-        case NotchActivity::Prayer:ui::icon(dc,ui::Icon::Moon,ix,iy,s,tint);break;
+        case NotchActivity::Prayer:ui::icon(dc,ui::Icon::Prayer,ix,iy,s,tint);break;
         case NotchActivity::Audio:ui::icon(dc,ui::Icon::Note,ix,iy,s,tint);break;
         case NotchActivity::Video:ui::icon(dc,ui::Icon::Video,ix,iy,s,tint);break;
         case NotchActivity::MediaPaused:ui::icon(dc,ui::Icon::Pause,ix,iy,s,tint);break;
-        case NotchActivity::Shelved:case NotchActivity::Drop:ui::icon(dc,ui::Icon::Shelf,ix,iy,s,tint);break;
+        case NotchActivity::Shelved:ui::icon(dc,ui::Icon::Shelf,ix,iy,s,tint);break;
+        case NotchActivity::Drop:ui::icon(dc,ui::Icon::Drop,ix,iy,s,tint);break;
+        case NotchActivity::Due:ui::icon(dc,ui::Icon::Alarm,ix,iy,s,tint);break;
+        case NotchActivity::Break:ui::icon(dc,ui::Icon::Break,ix,iy,s,tint);break;
+        case NotchActivity::FocusPrompt:ui::icon(dc,host.notchFocus().phase()==FocusPhase::BreakPrompt?ui::Icon::Break:ui::Icon::Focus,ix,iy,s,tint);break;
         case NotchActivity::Extra:ui::icon(dc,static_cast<ui::Icon>(value.icon),ix,iy,s,tint);break;
         default:ui::icon(dc,ui::Icon::Focus,ix,iy,s,tint);
         }
@@ -1383,7 +1387,7 @@ struct NotchWindow::Impl {
                 if(task.dueAt) {
                     text(dc,task.title,4,5,w-8,24,normal,done?shell.silver:shell.mist);
                     auto now=currentTime();bool late=task.dueAt<now&&!task.completed;COLORREF c=task.completed?shell.silver:late?shell.amber:shell.seafoam;
-                    ui::icon(dc,ui::Icon::Focus,static_cast<float>(px(4)),static_cast<float>(px(30)),static_cast<float>(px(13)),c);
+                    ui::icon(dc,late?ui::Icon::Alarm:ui::Icon::Clock,static_cast<float>(px(4)),static_cast<float>(px(30)),static_cast<float>(px(13)),c);
                     text(dc,(late?L"Overdue, ":L"")+friendlyTaskTime(task.dueAt,now)+(task.repeat?L", repeats":L""),22,27,w-26,20,smallFont,c);
                 } else text(dc,task.title,4,0,w-8,h,normal,done?shell.silver:shell.mist);
             }
@@ -1412,10 +1416,10 @@ struct NotchWindow::Impl {
             bool best=index==0&&GetFocus()==finder; // Enter opens this one
             if(best)ui::rounded(dc,r,static_cast<float>(px(11)),ui::blend(shell.slate,shell.mist,.1*heat),shell.slate,shell.highContrast);else soft(11);
             if(index==resultCount()&&moreTasks) {
-                ui::icon(dc,ui::Icon::Search,static_cast<float>(px(15)),static_cast<float>(px((h-20)/2.)),static_cast<float>(px(18)),shell.seafoam);
+                ui::icon(dc,ui::Icon::SearchTasks,static_cast<float>(px(15)),static_cast<float>(px((h-20)/2.)),static_cast<float>(px(18)),shell.seafoam);
                 text(dc,moreName(),46,0,w-58,h,normal,shell.seafoam);
             } else if(index<resultCount()) {
-                bool task=index>=count;auto kind=task?ui::Icon::List:static_cast<ui::Icon>(foundFeatures[index].icon);
+                bool task=index>=count;auto kind=task?ui::Icon::Task:static_cast<ui::Icon>(foundFeatures[index].icon);
                 ui::icon(dc,kind,static_cast<float>(px(15)),static_cast<float>(px((h-20)/2.)),static_cast<float>(px(18)),task?shell.silver:shell.highContrast?shell.mist:shell.seafoam);
                 std::wstring tail=task?L"Task":foundFeatures[index].state;int tw=tail.empty()?0:textWidth(tail,smallFont)+14;
                 text(dc,task?foundTasks[index-count].title:foundFeatures[index].name,46,0,w-58-tw,h,normal,shell.mist);
@@ -1437,7 +1441,7 @@ struct NotchWindow::Impl {
             text(dc,listTotal(),x,1,totalWidth+2,h,action,shell.silver);x+=totalWidth+6;
             ui::icon(dc,ui::Icon::Chevron,static_cast<float>(px(x)),static_cast<float>(px((h-13)/2.+1)),static_cast<float>(px(13)),shell.silver);break;}
         case AllFeatures:soft(10);glyph(ui::Icon::Grid,22,shell.silver);break;
-        case PageUp:case PageDown:soft(10);glyph(id==PageUp?ui::Icon::ChevronUp:ui::Icon::Chevron,16,disabled?(shell.highContrast?GetSysColor(COLOR_GRAYTEXT):shell.divider):shell.silver);break;
+        case PageUp:case PageDown:soft(10);glyph(id==PageUp?ui::Icon::PageUp:ui::Icon::PageDown,16,disabled?(shell.highContrast?GetSysColor(COLOR_GRAYTEXT):shell.divider):shell.silver);break;
         case Main: {
             int left=12;
             if(bird&&view==View::Closed) {
@@ -1450,14 +1454,14 @@ struct NotchWindow::Impl {
         }
         case MiniAdd:
             if(view==View::Closed)ui::fill(dc,{0,px(11),std::max(1,px(1)),px(targetHeight-11)},shell.divider);
-            ui::icon(dc,ui::Icon::Plus,static_cast<float>(px(13)),static_cast<float>(px((targetHeight-18)/2.)),static_cast<float>(px(18)),ui::blend(shell.seafoam,shell.mist,heat));break;
-        case Close:soft(10);glyph(view==View::Tasks||view==View::Focus||view==View::Features||view==View::Tool?ui::Icon::ChevronUp:ui::Icon::Close,18,shell.silver);break;
+            ui::icon(dc,ui::Icon::Add,static_cast<float>(px(13)),static_cast<float>(px((targetHeight-18)/2.)),static_cast<float>(px(18)),ui::blend(shell.seafoam,shell.mist,heat));break;
+        case Close:soft(10);glyph(view==View::Tasks||view==View::Focus||view==View::Features||view==View::Tool?ui::Icon::Collapse:ui::Icon::Close,18,shell.silver);break;
         case ShowTasks:soft(10);glyph(ui::Icon::List,18,shell.silver);break;
         case NewFocus:soft(10);ui::icon(dc,ui::Icon::Focus,static_cast<float>(px(9)),static_cast<float>(px(9)),static_cast<float>(px(18)),shell.silver);break;
         case EntryAdd:ui::rounded(dc,r,static_cast<float>(px(16)),pressed?blend(shell.seafoam,shell.charcoal,30):ui::blend(shell.seafoam,shell.mist,.25*heat),shell.seafoam,false);glyph(ui::Icon::Plus,18,shell.ink);break;
         case More: {
             soft(10);auto name=moreText();text(dc,name,8,0,124,h,action,shell.seafoam);
-            auto kind=name==L"Show more"?ui::Icon::Chevron:name==L"Show less"?ui::Icon::ChevronUp:ui::Icon::Plus;
+            auto kind=name==L"Show more"?ui::Icon::Chevron:name==L"Show less"?ui::Icon::ChevronUp:name==L"New task"?ui::Icon::NewTask:ui::Icon::Pencil;
             ui::icon(dc,kind,static_cast<float>(px(8+textWidth(name,action)+8)),static_cast<float>(px((h-14)/2.)),static_cast<float>(px(14)),shell.seafoam);break;}
         case Quit:soft(10);glyph(ui::Icon::Exit,18,ui::blend(shell.silver,shell.salmon,heat));break;
         case Back:soft(10);glyph(ui::Icon::Back,20,shell.silver);break;
@@ -1478,7 +1482,7 @@ struct NotchWindow::Impl {
             break;}
         case Keep:soft(10);text(dc,windowText(raw.hwndItem),8,0,w-8,h,action,shell.silver);break;
         case End:soft(10);text(dc,L"End session",0,0,w,h,action,shell.silver,DT_CENTER);break;
-        case Add:case Anyway:pill(shell.seafoam,shell.ink,ui::Icon::Plus,id==Add);break;
+        case Add:case Anyway:pill(shell.seafoam,shell.ink,ui::Icon::Add,id==Add);break;
         case Primary:{bool pause=windowText(raw.hwndItem)==L"Pause";pill(shell.seafoam,shell.ink,ui::Icon::Pause,pause&&view==View::Focus);break;}
         case Existing:case Secondary:pill(shell.slate,shell.mist,ui::Icon::Check,false);break;
         }

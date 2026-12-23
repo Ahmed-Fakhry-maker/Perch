@@ -161,9 +161,9 @@ public:
         return view_.lyrics.timed ? L"Following " + song_.title : view_.lyrics.found ? L"Found" : view_.fetching ? L"Looking" : L"";
     }
     void features(std::vector<NotchFeature>& list) const override {
-        list.push_back(feature(OpenLyrics, static_cast<int>(ui::Icon::Note), L"Lyrics",
+        list.push_back(feature(OpenLyrics, static_cast<int>(ui::Icon::Lyrics), L"Lyrics",
             L"song music words sing karaoke lrc lrclib \u0643\u0644\u0645\u0627\u062A \u0623\u063A\u0646\u064A\u0629", state()));
-        list.push_back(feature(ToggleLyricsNotch, static_cast<int>(ui::Icon::Note), L"Lyrics in the notch",
+        list.push_back(feature(ToggleLyricsNotch, static_cast<int>(ui::Icon::NotchLyrics), L"Lyrics in the notch",
             L"song line closed sing karaoke \u0643\u0644\u0645\u0627\u062A", options_.on ? onOff(options_.inNotch) : L"Lyrics are off"));
     }
     bool run(int id) override {

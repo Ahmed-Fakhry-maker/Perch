@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>week</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="tint" d="M3.5 10 L3.5 8 C3.5 6.34 4.84 5 6.5 5 L17.5 5 C19.16 5 20.5 6.34 20.5 8 L20.5 10 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line" d="M6.5 5 L17.5 5 C19.16 5 20.5 6.34 20.5 8 L20.5 17.7 C20.5 19.36 19.16 20.7 17.5 20.7 L6.5 20.7 C4.84 20.7 3.5 19.36 3.5 17.7 L3.5 8 C3.5 6.34 4.84 5 6.5 5 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-2" data-name="line" d="M3.5 10 L20.5 10" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-3" data-name="line" d="M8 2.8 L8 6 M16 2.8 L16 6" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M7.6 13.1 L16.4 13.1 C17.17 13.1 17.8 13.73 17.8 14.5 L17.8 15.2 C17.8 15.97 17.17 16.6 16.4 16.6 L7.6 16.6 C6.83 16.6 6.2 15.97 6.2 15.2 L6.2 14.5 C6.2 13.73 6.83 13.1 7.6 13.1 Z" fill="#80e5c5"/>
+  </g>
+</svg>

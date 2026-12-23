@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>sound-output</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="line" d="M4 13.4 C4 8.98 7.58 5.4 12 5.4 C16.42 5.4 20 8.98 20 13.4" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="tint" d="M5.2 12.4 L5.8 12.4 C7.02 12.4 8 13.38 8 14.6 L8 18.4 C8 19.62 7.02 20.6 5.8 20.6 L5.2 20.6 C3.98 20.6 3 19.62 3 18.4 L3 14.6 C3 13.38 3.98 12.4 5.2 12.4 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line-2" data-name="line" d="M5.2 12.4 L5.8 12.4 C7.02 12.4 8 13.38 8 14.6 L8 18.4 C8 19.62 7.02 20.6 5.8 20.6 L5.2 20.6 C3.98 20.6 3 19.62 3 18.4 L3 14.6 C3 13.38 3.98 12.4 5.2 12.4 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="tint-2" data-name="tint" d="M18.2 12.4 L18.8 12.4 C20.02 12.4 21 13.38 21 14.6 L21 18.4 C21 19.62 20.02 20.6 18.8 20.6 L18.2 20.6 C16.98 20.6 16 19.62 16 18.4 L16 14.6 C16 13.38 16.98 12.4 18.2 12.4 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line-3" data-name="line" d="M18.2 12.4 L18.8 12.4 C20.02 12.4 21 13.38 21 14.6 L21 18.4 C21 19.62 20.02 20.6 18.8 20.6 L18.2 20.6 C16.98 20.6 16 19.62 16 18.4 L16 14.6 C16 13.38 16.98 12.4 18.2 12.4 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

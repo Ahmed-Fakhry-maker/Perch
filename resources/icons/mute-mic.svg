@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
-  <title>mic</title>
+  <title>mute-mic</title>
   <g id="Layer_1" data-name="Layer 1">
     <path id="tint" d="M12 3.5 L12 3.5 C13.66 3.5 15 4.84 15 6.5 L15 11 C15 12.66 13.66 14 12 14 L12 14 C10.34 14 9 12.66 9 11 L9 6.5 C9 4.84 10.34 3.5 12 3.5 Z" fill="#80e5c5" opacity="0.22"/>
     <path id="line" d="M12 3.5 L12 3.5 C13.66 3.5 15 4.84 15 6.5 L15 11 C15 12.66 13.66 14 12 14 L12 14 C10.34 14 9 12.66 9 11 L9 6.5 C9 4.84 10.34 3.5 12 3.5 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     <path id="line-2" data-name="line" d="M6 11 C6 14.31 8.69 17 12 17 C15.31 17 18 14.31 18 11" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     <path id="line-3" data-name="line" d="M12 17 L12 20.5 M8.8 20.5 L15.2 20.5" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="line-4" data-name="line" d="M4.6 3.6 L19.4 20.4" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 </svg>

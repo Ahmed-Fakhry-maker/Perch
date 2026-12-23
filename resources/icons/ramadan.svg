@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="0 0 24 24">
+  <title>ramadan</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="line" d="M12 2 L12 3.8" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid" d="M7.4 8.2 L16.6 8.2 L14.2 4.6 L9.8 4.6 Z" fill="#80e5c5"/>
+    <path id="tint" d="M8.2 8.2 L15.8 8.2 L17.1 13.3 L15.8 18.4 L8.2 18.4 L6.9 13.3 Z" fill="#80e5c5" opacity="0.22"/>
+    <path id="line-2" data-name="line" d="M8.2 8.2 L15.8 8.2 L17.1 13.3 L15.8 18.4 L8.2 18.4 L6.9 13.3 Z" fill="none" stroke="#80e5c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="solid-2" data-name="solid" d="M12 10.2 C13.2 11.7 14 12.8 14 14.1 C14 15.2 13.1 16.1 12 16.1 C10.9 16.1 10 15.2 10 14.1 C10 12.8 10.8 11.7 12 10.2 Z" fill="#80e5c5"/>
+    <path id="solid-3" data-name="solid" d="M9.4 18.4 L14.6 18.4 L13.6 20.8 L10.4 20.8 Z" fill="#80e5c5"/>
+  </g>
+</svg>

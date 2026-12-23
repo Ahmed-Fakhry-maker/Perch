@@ -128,7 +128,7 @@ Each one is in all features: type its name, such as `timer`, `sound` or `weather
 - **Share** files from the shelf through Windows.
 - **Weather**, *off at first*. Now, today and the next two days for your prayer city.
 - **Lyrics**, *off at first*. The line being sung replaces the song's title in the closed notch.
-- **Perch bird**, *off at first*. The bird from the logo sits at the left of the closed notch. It sleeps at night, listens to music and cheers when you finish a task. It only repeats what the notch already says.
+- **Perch bird**, *off at first*. Perch's bird sits at the left of the closed notch. It sleeps at night, listens to music and cheers when you finish a task. It only repeats what the notch already says.
 - **Dock**, *off at first*. Your programs at the bottom of the screen, with previews of their windows. It can also hide the Windows taskbar while it shows. Perch puts the taskbar back when the dock goes or Perch closes, even unexpectedly.
 
 ## Closing and exiting

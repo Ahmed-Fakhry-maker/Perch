@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="100" viewBox="0 0 100 100">
+  <title>logo</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path id="bird" d="M9 15 C15 13 21 14 25 18 C31 25 36 33 44 35 C46 20 55 9 68 9 C78 9 85 16 86 25 L97 31 L86 37 C86 58 72 72 53 72 C30 72 15 52 9 15 Z" fill="#80e5c5"/>
+    <path id="notch" d="M7 79 L93 79 C95 79 96.5 80.5 96.5 82.2 C96.5 84 95 85.4 93 85.4 C84 85.4 80 87 78.5 91 C77 95 74 97 69 97 L31 97 C26 97 23 95 21.5 91 C20 87 16 85.4 7 85.4 C5 85.4 3.5 84 3.5 82.2 C3.5 80.5 5 79 7 79 Z" fill="#80e5c5"/>
+    <path id="eye" d="M75.6 26 C75.6 28.54 73.54 30.6 71 30.6 C68.46 30.6 66.4 28.54 66.4 26 C66.4 23.46 68.46 21.4 71 21.4 C73.54 21.4 75.6 23.46 75.6 26 Z" fill="#101719"/>
+    <path id="wing" d="M65 43 C66 57 48 64 35 53" fill="none" stroke="#101719" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
