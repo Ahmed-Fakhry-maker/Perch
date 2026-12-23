@@ -70,7 +70,7 @@ class LyricsCompanion : public Companion {
 public:
     explicit LyricsCompanion(CompanionContext& context)
         : Companion(context), get_(context.options.network ? Get([](const std::wstring& host, const std::wstring& path) { return webGet(host, path, 512 * 1024); }) : Get(standInLyrics)),
-          window_(options_, [this](int id) { changed(id); }, [this] { return position(); }) {
+          window_(options_, [this](int id) { changed(id); }, [this] { return position(); }, [this] { return song_.durationMs; }) {
         // Tests: a song that plays while lyrics are on, as the real notch would show one
         standIn_ = !context.options.network && GetEnvironmentVariableW(L"PERCH_STANDIN_SONG", nullptr, 0) > 0;
     }

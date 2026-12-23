@@ -7,7 +7,7 @@
 
 namespace dayapp {
 namespace {
-enum Feature { OpenQuick = 1100, ToggleWiFi, ToggleBluetooth, Brighter, Dimmer, AirplaneMode };
+enum Feature { OpenQuick = 1100, ToggleWiFi, ToggleBluetooth, Brighter, Dimmer, AirplaneMode, OpenWireless };
 constexpr UINT quickMessage = WM_APP + 210; // the worker has an answer
 constexpr std::uint64_t refreshEvery = 5000, staleAfter = 15000;
 // What the worker learned, and what went wrong if anything did.
@@ -20,6 +20,7 @@ std::wstring radioName(RadioKind kind) { return kind == RadioKind::WiFi ? L"Wi-F
 class QuickCompanion : public Companion {
     std::unique_ptr<QuickControls> controls_;
     QuickWindow window_;
+    WirelessWindow wireless_;
     QuickState state_;
     mutable std::uint64_t askedAt_ = 0;
     mutable bool asking_ = false;
@@ -31,8 +32,7 @@ class QuickCompanion : public Companion {
 public:
     explicit QuickCompanion(CompanionContext& context)
         : Companion(context), controls_(makeQuickControls(context.options.controlSystem)),
-          window_({[this](const Display& d, int percent) { brightness(d, percent); },
-                   [this](RadioKind kind, bool on) { radio(kind, on); }}) {}
+          window_([this](const Display& d, int percent) { brightness(d, percent); }), wireless_([this](RadioKind kind, bool on) { radio(kind, on); }) {}
     ~QuickCompanion() override { stop(); }
     void start() override { ask(); }
     // Runs on the worker: reads everything, then hands the answer to the window thread.
@@ -103,9 +103,11 @@ public:
     void features(std::vector<NotchFeature>& list) const override {
         if (GetTickCount64() - askedAt_ > staleAfter) ask(); // fresh states for the next look
         list.push_back(feature(OpenQuick, ui::Icon::Brightness, NotchCategory::Pc, L"Brightness",
-            L"screen display monitor dim dimmer bright brighter darker light ddc wireless "
+            L"screen display monitor dim dimmer bright brighter darker light ddc "
             L"\u0627\u0644\u0633\u0637\u0648\u0639 \u0627\u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0625\u0636\u0627\u0621\u0629",
             brightnessState()).tile(3, L"Brightness", true));
+        list.push_back(feature(OpenWireless, ui::Icon::Wifi, NotchCategory::Pc, L"Wireless",
+            L"wifi bluetooth network radio airplane \u0644\u0627\u0633\u0644\u0643\u064A", wifiState()).tile(4, L"Wireless", true));
         list.push_back(feature(ToggleWiFi, ui::Icon::Wifi, NotchCategory::Pc, L"Wi-Fi",
             L"wifi wireless wlan network internet connect disconnect radio \u0648\u0627\u064A \u0641\u0627\u064A \u0627\u0644\u0634\u0628\u0643\u0629 \u0627\u0644\u0625\u0646\u062A\u0631\u0646\u062A", wifiState()));
         list.push_back(feature(ToggleBluetooth, ui::Icon::Bluetooth, NotchCategory::Pc, L"Bluetooth",
@@ -120,11 +122,12 @@ public:
     bool run(int id) override {
         switch (id) {
         case OpenQuick: show(); return true;
+        case OpenWireless: showWireless(); return true;
         case ToggleWiFi:
         case ToggleBluetooth: {
             RadioKind kind = id == ToggleWiFi ? RadioKind::WiFi : RadioKind::Bluetooth;
             const Radio* r = state_.radio(kind);
-            if (!r || !r->usable) { show(); window_.focusRadio(kind); return true; } // the tool explains why
+            if (!r || !r->usable) { showWireless(); wireless_.focusRadio(kind); return true; } // the tool explains why
             radio(kind, !r->on);
             context_.host.extrasNotice(L"Turning " + radioName(kind) + (r->on ? L" off\u2026" : L" on\u2026"), false);
             return true;
@@ -152,12 +155,13 @@ public:
         return false;
     }
     bool open(int id) override {
-        if (id == ToggleWiFi || id == ToggleBluetooth) { show(); window_.focusRadio(id == ToggleWiFi ? RadioKind::WiFi : RadioKind::Bluetooth); return true; }
-        return id == OpenQuick ? run(id) : false;
+        if (id == ToggleWiFi || id == ToggleBluetooth) { showWireless(); wireless_.focusRadio(id == ToggleWiFi ? RadioKind::WiFi : RadioKind::Bluetooth); return true; }
+        return id == OpenQuick || id == OpenWireless ? run(id) : false;
     }
     void show() { ask(); context_.show(window_, OpenQuick); }
+    void showWireless() { ask(); context_.show(wireless_, OpenWireless); }
     void tick() override {
-        if (window_.visible() && GetTickCount64() - askedAt_ >= refreshEvery) ask();
+        if ((window_.visible() || wireless_.visible()) && GetTickCount64() - askedAt_ >= refreshEvery) ask();
     }
     bool message(UINT message, WPARAM, LPARAM, LRESULT& result) override {
         if (message != quickMessage) return false;
@@ -168,10 +172,11 @@ public:
         asking_ = false;
         auto before = brightnessState() + L"|" + wifiState() + L"|" + bluetoothState();
         state_ = std::move(answer->state);
-        if (window_.visible()) {
-            window_.update(state_);
-            if (!answer->error.empty()) window_.report(answer->error, true);
-            else if (answer->asked) window_.report(answer->done, false);
+        window_.update(state_); wireless_.update(state_);
+        if (window_.visible() || wireless_.visible()) {
+            auto report = [&](const std::wstring& text, bool error) { if (wireless_.visible()) wireless_.report(text, error); else window_.report(text, error); };
+            if (!answer->error.empty()) report(answer->error, true);
+            else if (answer->asked) report(answer->done, false);
         } else if (answer->asked) {
             // Changes asked for from the feature list are answered in the notch.
             if (!answer->error.empty()) context_.host.extrasNotice(answer->error, true);
@@ -180,7 +185,7 @@ public:
         if (before != brightnessState() + L"|" + wifiState() + L"|" + bluetoothState()) context_.host.extrasChanged();
         return true;
     }
-    bool translate(MSG& message) override { return window_.translate(message); }
+    bool translate(MSG& message) override { return window_.translate(message) || wireless_.translate(message); }
     void stop() override {
         // What the controls made on the worker's thread is released there, before it leaves COM.
         worker_.shutdown([this] { controls_.reset(); });

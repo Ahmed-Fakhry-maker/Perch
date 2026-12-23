@@ -84,7 +84,7 @@ HWND best(HWND notch) {
 void categories(MainWindow& application,HWND notch) {
     auto key=[&](HWND target,WPARAM code){PostMessageW(target,WM_KEYDOWN,code,0);pump(application,60);};
     click(notch,3002);pump(application,320);click(notch,3026);pump(application,320);
-    const int tiles[]={5,6,4,5,6,5};
+    const int tiles[]={5,6,4,5,7,5};
     for(int i=0;i<6;++i) {
         click(notch,3130+i);pump(application,200);
         expect(SendDlgItemMessageW(notch,3130+i,BM_GETCHECK,0,0)==BST_CHECKED,"the category is chosen");

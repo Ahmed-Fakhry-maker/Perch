@@ -333,9 +333,9 @@ void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
     case Kind::Row: {
         int right = r.right - at(12), line = part.state.empty() ? 0 : textWidth(part.state, small_);
         line = std::min(line, std::max(48, width - 38 - 24 - textWidth(part.title, small_))); // the name matters more than its state
-        picture(10, 8, 20, accent);
-        if (line) write(dc, part.state, std::max(38, width - 12 - line), 9, right, small_, held ? accent : muted);
-        write(dc, part.title, 38, 9, line ? right - at(line + 12) : right, small_, text); break;
+        double top = height / 2. - 9; picture(10, top - 1, 20, accent);
+        if (line) write(dc, part.state, std::max(38, width - 12 - line), top, right, small_, held ? accent : muted);
+        write(dc, part.title, 38, top, line ? right - at(line + 12) : right, small_, text); break;
     }
     case Kind::Header:
         icon(dc, part.icon, px((width - compact::headerIcon) / 2.), px((height - compact::headerIcon) / 2.), px(compact::headerIcon),
@@ -454,6 +454,15 @@ void Canvas::ring(double x, double y, double size, double share, COLORREF c) con
     Gdiplus::Pen rail(color(p.highContrast ? p.disabledText : p.raised), parts_.px(p.highContrast ? 1 : 5)), bar(color(c), parts_.px(5));
     bar.SetStartCap(Gdiplus::LineCapRound); bar.SetEndCap(Gdiplus::LineCapRound); g.DrawEllipse(&rail, left, top, side, side);
     if (share >= 1) g.DrawEllipse(&bar, left, top, side, side); else if (share > 0) g.DrawArc(&bar, left, top, side, side, -90.f, static_cast<float>(360 * share));
+}
+void Canvas::toggle(double x, double y, bool on) const {
+    RECT track{parts_.at(x), parts_.at(y), parts_.at(x) + parts_.at(34), parts_.at(y) + parts_.at(20)};
+    if (on) box(x, y, 34, 20, 10, accent()); else outlined(dc, track, parts_.px(10), muted(), parts_.px(1.5));
+    box(x + (on ? 18 : 4), y + 4, 12, 12, 6, on ? p.canvas : muted());
+}
+void Canvas::setting(Icon picture, const std::wstring& title, const std::wstring& line, bool active) {
+    card(active, compact::rowRadius); icon(picture, 12, 12, 20, active ? accent() : muted());
+    text(title, 42, 5, width - 8, Type::Small, this->text()); text(line, 42, 22, width - 8, Type::Small, active ? accent() : muted());
 }
 void Canvas::curve(const std::vector<double>& shares, double x, double y, double w, double h, COLORREF c) const {
     if (shares.size() < 2) return;

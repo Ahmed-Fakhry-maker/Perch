@@ -1,115 +1,114 @@
 #include "quick_window.h"
 #include <commctrl.h>
+#include <shellapi.h>
 
 namespace dayapp {
-QuickWindow::QuickWindow(Actions actions) : Panel(L"Perch.Quick", L"Brightness and wireless"), actions_(std::move(actions)) {}
-
-void QuickWindow::build() {
-    INITCOMMONCONTROLSEX classes{sizeof(classes), ICC_BAR_CLASSES}; InitCommonControlsEx(&classes); // the sliders
-    title_ = label(L"Brightness and wireless", Font::Title);
-    brightnessTitle_ = label(L"Brightness", Font::Strong);
-    waiting_ = label(L"", Font::Small);
+using ui::Canvas; using ui::Icon; using ui::Type;
+using Look = ui::Parts::Look;
+QuickWindow::QuickWindow(std::function<void(const Display&, int)> change) : Board(L"Perch.Quick", L"Brightness"), change_(std::move(change)) {}
+void QuickWindow::make() {
     for (int i = 0; i < screens; ++i) {
-        name_[i] = label(L"", Font::Small);
-        slider_[i] = control(TRACKBAR_CLASSW, L"Brightness", Slider + i, WS_TABSTOP | TBS_HORZ | TBS_NOTICKS | TBS_DOWNISLEFT);
-        SendMessageW(slider_[i], TBM_SETRANGE, TRUE, MAKELPARAM(0, 100));
-        SendMessageW(slider_[i], TBM_SETPAGESIZE, 0, 10); SendMessageW(slider_[i], TBM_SETLINESIZE, 0, 5);
-        level_[i] = label(L"", Font::Strong, SS_RIGHT);
+        slider_[i] = parts.slider(Slider + i, L"Brightness", 100); SendMessageW(slider_[i], TBM_SETLINESIZE, 0, 5);
+        card_[i] = parts.picture(L"", [this, i](Canvas& c) {
+            if (i >= count()) return;
+            c.card(); c.icon(state_.displays[i].builtIn ? Icon::Brightness : Icon::Window, 16, 14, 22, c.accent());
+            c.text(state_.displays[i].name, 48, 16, c.width - 70, Type::Small, c.muted());
+            c.text(number(level(i)) + L"%", 200, 12, c.width - 14, Type::Large, c.text(), Canvas::Side::Right);
+        });
     }
-    wirelessTitle_ = label(L"Wireless", Font::Strong);
-    wifi_ = check(L"Wi-Fi", WiFi, false);
-    network_ = label(L"", Font::Small);
-    bluetooth_ = check(L"Bluetooth", Bluetooth, false);
-    airplane_ = button(L"Airplane mode", Airplane);
-    bluetoothSettings_ = button(L"Bluetooth devices", BluetoothSettings);
-    status_ = label(L"", Font::Small);
-    useStatus(status_);
+    waiting_ = parts.picture(L"", [this](Canvas& c) {
+        c.card(); c.icon(Icon::Brightness, 16, 14, 20, c.accent());
+        c.text(state_.loaded ? L"No screen here lets apps change its brightness" : L"Asking the screens\u2026", 46, 13, c.width - 14, Type::Body, c.text());
+        if (state_.loaded) c.text(L"Monitors may need DDC/CI turned on in their own menu.", 16, 45, c.width - 14, Type::Small, c.muted());
+    });
+    more_ = parts.picture(L"Another monitor? It may need DDC/CI turned on in its own menu before apps can change its brightness.", [](Canvas& c) {
+        c.card(); c.icon(Icon::Info, 16, 14, 20, c.accent());
+        c.text(L"Another monitor?", 46, 13, c.width - 14, Type::Body, c.text());
+        c.lines(L"It may need DDC/CI turned on in its own menu before apps can change its brightness.", 16, 45, c.width - 14, 2, 18, Type::Small, c.muted());
+    });
 }
-int QuickWindow::arrange(int width) {
-    bool narrow = width < 460;
-    int y = 8;
-    place(title_, 0, y, width, 32); y += 42;
-    place(brightnessTitle_, 0, y, width, 24); y += 30;
-    int shown = count();
-    shown_ = shown;
-    if (!shown) { place(waiting_, 0, y, width, 40); y += 48; }
-    for (int i = 0; i < shown; ++i) {
-        place(name_[i], 0, y, width, 20); y += 22;
-        place(slider_[i], 0, y, width - 70, 36); place(level_[i], width - 64, y, 64, 36); y += 44;
+void QuickWindow::compose(int from) {
+    shown_ = count();
+    if (!shown_) { put(waiting_, 0, 0, 720, 96); return; }
+    for (int i = 0; i < 2; ++i) {
+        int screen = from * 2 + i; double x = 364 * i;
+        if (screen < shown_) { put(card_[screen], x, 0, 356, 96); put(slider_[screen], x + 48, 56, 260, 22); }
+        else if (i) put(more_, x, 0, 356, 96);
     }
-    for (int i = 0; i < screens; ++i) for (HWND c : {name_[i], slider_[i], level_[i]}) ShowWindow(c, i < shown ? SW_SHOWNA : SW_HIDE);
-    ShowWindow(waiting_, shown ? SW_HIDE : SW_SHOWNA);
-    y += 8;
-    place(wirelessTitle_, 0, y, width, 24); y += 30;
-    place(wifi_, 0, y, width, 32); y += 34;
-    place(network_, 0, y, width, 20); y += 30;
-    place(bluetooth_, 0, y, width, 32); y += 42;
-    if (narrow) { place(airplane_, 0, y, width, 36); y += 42; place(bluetoothSettings_, 0, y, width, 36); y += 46; }
-    else { int half = (width - 12) / 2; place(airplane_, 0, y, half, 36); place(bluetoothSettings_, half + 12, y, half, 36); y += 46; }
-    place(status_, 0, y, width, 40);
-    return y + 44;
 }
-HWND QuickWindow::first() { return count() ? slider_[0] : IsWindowEnabled(wifi_) ? wifi_ : airplane_; }
+void QuickWindow::name(int screen) {
+    parts.title(card_[screen], state_.displays[screen].name + L", " + number(level(screen)) + L"%"); parts.redraw(card_[screen]);
+}
 void QuickWindow::update(const QuickState& state) {
     state_ = state;
     if (!window_) return;
     if (count() != shown_) relayout();
-    setText(waiting_, !state_.loaded ? L"Asking the screens\u2026" : L"No screen here lets apps change its brightness. Monitors may need DDC/CI turned on in their own menu.");
+    parts.title(waiting_, state_.loaded ? L"No screen here lets apps change its brightness. Monitors may need DDC/CI turned on in their own menu." : L"Asking the screens\u2026"); parts.redraw(waiting_);
     for (int i = 0; i < count(); ++i) {
         const auto& d = state_.displays[i];
-        setText(name_[i], d.name);
-        SetWindowTextW(slider_[i], (d.name + L" brightness").c_str());
+        parts.title(slider_[i], d.name + L" brightness");
         // A slider being moved keeps the position under the pointer or keyboard.
         if (GetCapture() != slider_[i] && GetTickCount64() - movedAt_[i] > 2000) SendMessageW(slider_[i], TBM_SETPOS, TRUE, d.brightness);
-        setText(level_[i], number(static_cast<int>(SendMessageW(slider_[i], TBM_GETPOS, 0, 0))) + L"%");
+        name(i);
     }
-    const Radio* wifi = state_.radio(RadioKind::WiFi);
-    const Radio* bluetooth = state_.radio(RadioKind::Bluetooth);
-    EnableWindow(wifi_, wifi && wifi->usable); setChecked(wifi_, wifi && wifi->on);
-    EnableWindow(bluetooth_, bluetooth && bluetooth->usable); setChecked(bluetooth_, bluetooth && bluetooth->on);
-    std::wstring network;
-    if (!state_.loaded) network = L"";
-    else if (!wifi) network = L"This computer has no Wi-Fi.";
-    else if (!wifi->usable) network = L"Wi-Fi is held off, by airplane mode or a switch on the computer.";
-    else if (!wifi->on) network = L"Wi-Fi is off.";
-    else if (state_.network.empty()) network = L"Not connected.";
-    else network = L"Connected to " + state_.network + (state_.signal > 0 ? L", signal " + number(state_.signal) + L"%." : L".");
-    setText(network_, network);
-    SetWindowTextW(bluetooth_, bluetooth || !state_.loaded ? L"Bluetooth" : L"Bluetooth (not on this computer)");
 }
 LRESULT QuickWindow::message(UINT message, WPARAM w, LPARAM l, bool& handled) {
-    handled = false;
-    if (message != WM_HSCROLL) return 0;
-    for (int i = 0; i < count(); ++i) {
+    if (message == WM_HSCROLL) for (int i = 0; i < count(); ++i) {
         if (reinterpret_cast<HWND>(l) != slider_[i]) continue;
-        handled = true;
-        int position = static_cast<int>(SendMessageW(slider_[i], TBM_GETPOS, 0, 0));
-        setText(level_[i], number(position) + L"%");
-        movedAt_[i] = GetTickCount64();
-        if (LOWORD(w) != TB_ENDTRACK) { state_.displays[i].brightness = position; actions_.brightness(state_.displays[i], position); }
+        handled = true; movedAt_[i] = GetTickCount64(); name(i);
+        if (LOWORD(w) != TB_ENDTRACK) { state_.displays[i].brightness = level(i); change_(state_.displays[i], level(i)); }
         return 0;
     }
-    return 0;
+    return Board::message(message, w, l, handled);
 }
-void QuickWindow::command(int id, int code) {
+
+WirelessWindow::WirelessWindow(std::function<void(RadioKind, bool)> change) : Board(L"Perch.Wireless", L"Wireless"), change_(std::move(change)) {}
+std::wstring WirelessWindow::line(int i) const {
+    auto r = state_.radio(kind(i));
+    if (!state_.loaded) return L"One moment\u2026";
+    if (!r) return L"Not on this computer";
+    if (!r->usable) return L"Held off by airplane mode or a switch";
+    if (!r->on) return L"Off";
+    return i ? L"On" : state_.network.empty() ? L"Not connected" : L"Connected to " + state_.network;
+}
+void WirelessWindow::make() {
+    const wchar_t* names[] = {L"Wi-Fi", L"Bluetooth"}; const Icon icons[] = {Icon::Wifi, Icon::Bluetooth};
+    for (int i = 0; i < 2; ++i) radio_[i] = parts.press(WiFi + i, names[i], [this, i, names, icons](Canvas& c) {
+        bool lit = on(i); c.card(lit);
+        c.icon(icons[i], 16, 14, 22, lit ? c.accent() : c.muted()); c.toggle(c.width - 48.6, 15, lit);
+        c.text(i ? L"Bluetooth" : L"Wi-Fi", 16, 45, c.width - 10, Type::Body, c.text()); c.text(line(i), 16, 67, c.width - 10, Type::Small, lit ? c.accent() : c.muted());
+    });
+    airplane_ = parts.press(Airplane, L"Airplane mode, opens Windows Settings", [](Canvas& c) {
+        c.card(); c.icon(Icon::Airplane, 16, 14, 22, c.muted());
+        c.text(L"Airplane mode", 16, 45, c.width - 10, Type::Body, c.text()); c.text(L"Opens Windows Settings", 16, 67, c.width - 10, Type::Small, c.muted());
+    });
+    devices_ = parts.card(BluetoothSettings, Icon::Bluetooth, L"Bluetooth devices", L"Opens Windows Settings");
+    networks_ = parts.card(NetworkSettings, Icon::Wifi, L"Wi-Fi networks", L"Opens Windows Settings");
+}
+void WirelessWindow::compose(int from) {
+    if (from) { put(networks_, 0, 0, 234.67, 44); put(devices_, 242.67, 0, 234.67, 44); return; }
+    put(radio_[0], 0, 0, 234.67, 96); put(radio_[1], 242.67, 0, 234.67, 96); put(airplane_, 485.33, 0, 234.67, 96);
+}
+void WirelessWindow::update(const QuickState& state) {
+    state_ = state;
+    if (!window_) return;
+    for (int i = 0; i < 2; ++i) {
+        auto r = state_.radio(kind(i)); bool usable = r && r->usable;
+        auto text = std::wstring(i ? L"Bluetooth" : L"Wi-Fi") + (on(i) ? L", on" : L", off"), more = line(i);
+        if (more != L"On" && more != L"Off") text += L", " + more;
+        if (!i && on(i) && state_.signal > 0 && !state_.network.empty()) text += L", signal " + number(state_.signal) + L"%";
+        parts.title(radio_[i], text); parts.tip(radio_[i], more); parts.redraw(radio_[i]);
+        if ((IsWindowEnabled(radio_[i]) != FALSE) != usable) { if (!usable && GetFocus() == radio_[i]) SetFocus(airplane_); EnableWindow(radio_[i], usable); }
+    }
+}
+void WirelessWindow::command(int id, int code) {
     if (code != BN_CLICKED) return;
-    switch (id) {
-    case WiFi:
-        say(checked(wifi_) ? L"Turning Wi-Fi on\u2026" : L"Turning Wi-Fi off\u2026");
-        actions_.radio(RadioKind::WiFi, checked(wifi_));
-        return;
-    case Bluetooth:
-        say(checked(bluetooth_) ? L"Turning Bluetooth on\u2026" : L"Turning Bluetooth off\u2026");
-        actions_.radio(RadioKind::Bluetooth, checked(bluetooth_));
-        return;
-    case Airplane:
-    case BluetoothSettings: {
-        // Windows keeps airplane mode to itself, so this opens its page.
-        auto page = id == Airplane ? L"ms-settings:network-airplanemode" : L"ms-settings:bluetooth";
-        auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(window_, L"open", page, nullptr, nullptr, SW_SHOWNORMAL));
-        if (result <= 32) say(L"Windows did not open Settings.", true);
-        return;
+    if (id == WiFi || id == Bluetooth) {
+        int i = id - WiFi; bool turnOn = !on(i);
+        say(std::wstring(L"Turning ") + (i ? L"Bluetooth" : L"Wi-Fi") + (turnOn ? L" on\u2026" : L" off\u2026")); change_(kind(i), turnOn); return;
     }
-    }
+    // Windows keeps airplane mode to itself, so this opens its page.
+    auto page = id == Airplane ? L"ms-settings:network-airplanemode" : id == NetworkSettings ? L"ms-settings:network-wifi" : id == BluetoothSettings ? L"ms-settings:bluetooth" : nullptr;
+    if (page && reinterpret_cast<INT_PTR>(ShellExecuteW(window_, L"open", page, nullptr, nullptr, SW_SHOWNORMAL)) <= 32) say(L"Windows did not open Settings.", true);
 }
 }

@@ -33,6 +33,8 @@ protected:
         if (next == from_) return;
         from_ = next; relayout();
     }
+    // The same as choosing the control, so a failure is shown in the notch.
+    void run(int id) { SendMessageW(window_, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), reinterpret_cast<LPARAM>(window_)); }
     // Another page when there are several, and three lines of a list at once.
     void turn(int direction) { scrollTo(from_ + direction * rows().page); }
     void build() final { make(); track_ = parts.track(track, L"More"); }
@@ -50,6 +52,7 @@ protected:
             if (!show && (c == focus || IsChild(c, focus))) lost = true;
             ShowWindow(c, show ? SW_SHOWNA : SW_HIDE);
         }
+        paged();
         if (lost) SetFocus(stop ? stop : window_); // the keyboard never stays on something that is gone
         return compact::contentHeight;
     }
@@ -63,6 +66,7 @@ protected:
         }
         return 0;
     }
+    virtual void paged() {} // the parts are placed; the ones in a list may stand for something else now
     virtual void wheel(int steps) { scrollTo(from_ + steps); }
     bool key(const MSG& message) override {
         if (message.wParam != VK_PRIOR && message.wParam != VK_NEXT) return false;

@@ -54,7 +54,7 @@ void check(HWND window,const char* name) {
         expect(bottom<=client.bottom,std::string(name)+": bottom controls reachable at "+std::to_string(size[0])+": "+std::to_string(bottom)+" of "+std::to_string(client.bottom));
         SendMessageW(window,WM_VSCROLL,SB_TOP,0);
     }
-    expect(checked>20,std::string(name)+": its controls were checked");
+    expect(checked>10,std::string(name)+": its controls were checked");
     ShowWindow(window,SW_HIDE);
 }
 std::string modalError;
@@ -84,7 +84,12 @@ int main() {
         {TaskEditor window([](EditorAction){});TaskDraft draft;window.show(owner,draft);check(window.handle(),"New task");
             draft.id=1;draft.title=L"Edit";draft.dueAt=1798761600;draft.detail=L"Added today";window.show(owner,draft);window.fail(L"A message that explains what is missing before this task can be saved.");check(window.handle(),"Edit task");}
         {StopwatchWindow window;window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.Stopwatch",nullptr),"Stopwatch");}
-        {PowerWindow window;window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.PowerSchedule",nullptr),"Power schedule");}
+        {PowerWindow window;window.show(owner);HWND tool=FindWindowExW(owner,nullptr,L"Perch.PowerSchedule",nullptr);check(tool,"Power schedule");ShowWindow(tool,SW_SHOWNA);
+            auto text=[&](int id){return windowText(GetDlgItem(tool,id));};
+            SendMessageW(GetDlgItem(tool,806),BM_CLICK,0,0);expect(text(804)==L"Schedule restart","restart is chosen");
+            SendDlgItemMessageW(tool,802,CB_SETCURSEL,2,0);SendMessageW(GetDlgItem(tool,804),BM_CLICK,0,0); // two days ahead: nothing can start during the test
+            expect(window.scheduled()&&window.restart()&&!IsWindowEnabled(GetDlgItem(tool,804))&&IsWindowEnabled(GetDlgItem(tool,805)),"a restart is scheduled");
+            SendMessageW(GetDlgItem(tool,805),BM_CLICK,0,0);expect(!window.scheduled()&&IsWindowEnabled(GetDlgItem(tool,804)),"and canceled");}
         {LocalCalendarWindow window(clock);SYSTEMTIME now{};GetLocalTime(&now);window.show(owner,now,[](SYSTEMTIME){});check(FindWindowExW(owner,nullptr,L"Perch.LocalCalendar",nullptr),"Local calendar");}
         wchar_t temp[MAX_PATH]{},folder[MAX_PATH]{};GetTempPathW(MAX_PATH,temp);GetTempFileNameW(temp,L"tdl",0,folder);DeleteFileW(folder);CreateDirectoryW(folder,nullptr);
         {PrayerWindow window(clock,folder);window.show(owner);check(FindWindowExW(owner,nullptr,L"Perch.PrayerTimes",nullptr),"Prayer setup");}

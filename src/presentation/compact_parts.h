@@ -32,6 +32,8 @@ public:
     void icon(Icon icon, double x, double y, double size, COLORREF c, bool filled = false) const;
     void bar(double x, double y, double w, double share, COLORREF c) const; // 6 high
     void ring(double x, double y, double size, double share, COLORREF c) const;
+    void toggle(double x, double y, bool on) const; // a switch, 34 by 20
+    void setting(Icon icon, const std::wstring& title, const std::wstring& line, bool active = false); // a whole card like a setting, but one that only tells
     void curve(const std::vector<double>& shares, double x, double y, double w, double h, COLORREF c) const; // oldest first, each from 0 to 1
     COLORREF accent() const { return !enabled ? p.disabledText : p.highContrast ? p.text : p.accent; }
     COLORREF text() const { return enabled ? p.text : p.disabledText; }
