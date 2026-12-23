@@ -1,8 +1,10 @@
 // The logo and every button icon draw, and stay inside their square, at the sizes Perch uses.
 #include "../src/presentation/theme.h"
+#include "../src/presentation/logo.h"
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 using namespace dayapp;
 namespace {
@@ -21,9 +23,9 @@ struct Canvas {
         ui::icon(dc,kind,static_cast<float>(margin),static_cast<float>(margin),static_cast<float>(size),RGB(255,255,255),solid);
         return inked(size,outside);
     }
-    int logo(int size,bool& outside) {
+    int logo(int size,bool& outside,double time,bool plain) {
         std::fill(pixels,pixels+side*side,0);
-        ui::brandMark(dc,static_cast<float>(margin),static_cast<float>(margin),static_cast<float>(size),RGB(255,255,255),RGB(0,0,0));
+        ui::brandMark(dc,static_cast<float>(margin),static_cast<float>(margin),static_cast<float>(size),plain?RGB(1,1,1):RGB(255,255,255),plain?RGB(255,255,255):RGB(0,0,0),time);
         return inked(size,outside);
     }
     int inked(int size,bool& outside) {
@@ -43,8 +45,21 @@ void run() {
         expect(!outside,name+" stays inside its square");
     }
     for(int size:{22,24,30,44}) {
-        expect(canvas.logo(size,outside)>=size*size/4,"the logo is drawn at "+std::to_string(size));
-        expect(!outside,"the logo stays inside its square at "+std::to_string(size));
+        for(double time=0;time<=ui::LogoFlight;time+=50)for(bool plain:{false,true}) {
+            auto name="the logo at "+std::to_string(size)+", "+std::to_string(static_cast<int>(time))+" ms";
+            expect(canvas.logo(size,outside,time,plain)>=size*size/4,name+" is drawn");
+            expect(!outside,name+" stays inside its square");
+        }
+        canvas.logo(size,outside,0,false);std::vector<DWORD> still(canvas.pixels,canvas.pixels+side*side);
+        canvas.logo(size,outside,ui::LogoFlight,false);
+        expect(std::equal(still.begin(),still.end(),canvas.pixels),"a flight ends where it began at "+std::to_string(size));
+        canvas.logo(size,outside,225,false);
+        expect(!std::equal(still.begin(),still.end(),canvas.pixels),"the wings move at "+std::to_string(size));
+    }
+    for(int size:{16,20,24,32})for(double time:{0.,225.,1100.}) {
+        HICON icon=ui::brandIcon(size,time);ICONINFO info{};BITMAP picture{};
+        expect(icon&&GetIconInfo(icon,&info)&&GetObjectW(info.hbmColor,sizeof(picture),&picture)&&picture.bmWidth==size,"the tray icon is made at "+std::to_string(size));
+        DeleteObject(info.hbmColor);DeleteObject(info.hbmMask);DestroyIcon(icon);
     }
     int hollow=canvas.draw(ui::Icon::Star,18,false,outside),filled=canvas.draw(ui::Icon::Star,18,true,outside);
     expect(filled>hollow&&!outside,"a chosen star is filled in");

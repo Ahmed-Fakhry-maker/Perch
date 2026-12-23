@@ -38,7 +38,7 @@ Reserve the right side for **+** in every compact state. Clicking the left side 
 
 | Activity | Compact display | Interaction |
 | --- | --- | --- |
-| Idle | **5 open** or **All done** | Open the list. Keep the resting state still. |
+| Idle | **5 open** or **All done** | Open the list. Keep the resting state still, apart from the bird's short flight. |
 | Upcoming task | **Due in 5 min** | Briefly widen for three seconds as the next unfinished task enters its final five minutes. Open the due task on click, even if outside the preview. |
 | Stopwatch | **Stopwatch 00:12:08** | Mirror the existing running stopwatch while its window is hidden. Click to restore its controls. |
 | Focus or break | **Focus 16:40** or **Break 04:20** | Show progress along the outer edge. Click to pause, resume or skip in the expanded view. |
@@ -113,7 +113,7 @@ Use a flat top edge, two concave shoulders and generously rounded bottom corners
 | Salmon | `#FF9B92` | Error text paired with a clear message |
 | Borders | `#708586` and `#344043` | Input outline and decorative dividers, respectively |
 
-Open in 240 ms with an ease-out and close in 170 ms, one frame per display refresh. Keep text at its final size and fade it with the shape. Show a brief checked state before removing a completed row and moving focus to the next available task. With Windows animations disabled, switch instantly. Stop animation timers at rest. Use system colors in high contrast, a visible 2 px focus outline and distinct filled or outlined shapes for state.
+Open in 240 ms with an ease-out and close in 170 ms, one frame per display refresh. Keep text at its final size and fade it with the shape. Show a brief checked state before removing a completed row and moving focus to the next available task. With Windows animations disabled, switch instantly. Stop animation timers at rest; the bird's timer wakes once between flights. Use system colors in high contrast, a visible 2 px focus outline and distinct filled or outlined shapes for state.
 
 ## Window and tray behavior
 

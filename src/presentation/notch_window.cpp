@@ -1,6 +1,7 @@
 #include "notch_window.h"
 #include "bird.h"
 #include "theme.h"
+#include "logo.h"
 #include "motion.h"
 #include "tool_panel.h"
 #include "../domain/quick_capture.h"
@@ -1753,6 +1754,12 @@ struct NotchWindow::Impl {
         if(powerUrgent&&view!=View::Closed)for(int top:{48,108}){RECT r{px(18),px(top),px(viewWidth()-18),px(top+28)};InvalidateRect(content,&r,FALSE);}
     }
     void drawBackdropIfIdle(){if(!animating())drawBackdrop();}
+    void drawLogo() {
+        if(!content||!shown()||animating()||!IsWindowVisible(content))return;
+        if(view==View::Closed){if(compact.activity==NotchActivity::Idle)InvalidateRect(item(Main),nullptr,FALSE);return;}
+        if(view==View::Focus||view==View::Tool)return; // nothing moves beside a focus session, and tools show no logo
+        RECT mark{px(18),px(16),px(42)+1,px(40)+1};InvalidateRect(content,&mark,FALSE);
+    }
     void refresh() {
         if(!content||!(on||temporary))return;
         loadActivity();
@@ -1787,6 +1794,7 @@ bool NotchWindow::enabled() const {return impl_->on;}
 bool NotchWindow::open() const {return impl_->view!=View::Closed;}
 void NotchWindow::refresh(){impl_->refresh();}
 void NotchWindow::tick(){impl_->tick();}
+void NotchWindow::drawLogo(){impl_->drawLogo();}
 void NotchWindow::capture(HWND reference) {
     auto& self=*impl_;
     self.summon(reference);

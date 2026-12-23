@@ -58,6 +58,7 @@ public:
     bool showing(HWND tool) const;
     void refresh(); // tasks, counts or settings changed
     void tick();    // once a second, and after any activity change
+    void drawLogo(); // while the logo moves
     void capture(HWND reference); // opens quick entry, temporarily when the notch is off
     void focusSetup(TaskId id,const std::wstring& title,HWND reference);
     void showFocus();

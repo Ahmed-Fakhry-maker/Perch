@@ -105,8 +105,6 @@ inline void outlined(HDC dc, const RECT& rect, float radius, COLORREF c, float t
     path.AddArc(x+w-d, y+h-d, d, d, 0.f, 90.f); path.AddArc(x, y+h-d, d, d, 90.f, 90.f); path.CloseFigure();
     Gdiplus::Pen pen(color(c), thickness); graphics.DrawPath(&pen, &path);
 }
-// The Perch logo: a bird on the notch, from resources/logo.svg. The eye and wing show what is behind it.
-void brandMark(HDC dc, float x, float y, float size, COLORREF foreground, COLORREF behind);
 inline void label(HDC dc, const std::wstring& text, RECT rect, HFONT font, COLORREF foreground, UINT flags = DT_LEFT) {
     auto old = SelectObject(dc, font); SetBkMode(dc, TRANSPARENT); SetTextColor(dc, foreground);
     DrawTextW(dc, text.c_str(), static_cast<int>(text.size()), &rect,
@@ -124,6 +122,7 @@ inline void themeScroll(HWND window, const Palette& palette) {
     SetWindowTheme(window, palette.dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
 }
 void themeMenus(const Palette& palette);
+bool highContrast(); // the Windows setting, now
 enum class Icon {
     // One icon for each feature and setting, so the same picture never means two things.
     Today, Task, Clock, Alarm, Break, Drop, Upcoming, Prayer, Adhan, NewTask, Add, Capture, Light, Dark, MatchWindows, Import, Alert,

@@ -33,7 +33,7 @@ Not checked: the installer clicked through by hand, the SmartScreen warning on a
 
 With disposable data, for 2.0: the notch collapsed and open, the long list, capture, features, search, the editor with and without a date, the calendar opened from the editor, every tool in both themes, the About and exit sheets, and the warning about unsaved changes. With a real mouse and keyboard: opening, typing, Tab order, drop-down lists, saving with Ctrl+S, pinning, clicking elsewhere and returning to unsaved work. Fourteen launches in a row opened the notch, features and stopwatch without a failure.
 
-Checked on earlier versions and not changed since: reminder cards, the new logo from 16 to 256 pixels, and opening and closing without flicker or cut-off text.
+Checked on earlier versions and not changed since: reminder cards, and opening and closing without flicker or cut-off text.
 
 The app was also stopped by force right after 30 quick additions: all 30 were there on the next start. A deliberately damaged task file was recognized at startup, restored from that day's copy, and kept beside it. A database created by Tandone was upgraded with its tasks intact and a copy kept.
 
@@ -43,14 +43,17 @@ Since then the closed notch no longer hides for maximized windows. With disposab
 
 Full-screen apps no longer hide it either. With disposable data over a topmost full-screen test window: the notch was back on top within 2.5 seconds of being covered, a Ctrl tap let a click reach that window, the notch was solid again after the pointer left, and an opened notch collapsed on an outside click and stayed visible. Not checked: real video players and games, and the shutdown card while the notch is turned off.
 
+The moving logo, with disposable data: the bird flew in the notch and in the tray without any input, window handles did not grow over 25 seconds, and Perch closed normally. The website's bird moved in Chromium on both pages under the headers in `firebase.json`, with no console errors. Not checked: high contrast, battery saver, the lock screen and full-screen apps, where the bird should rest.
+
 ## Measured
 
-Working set in 2.0 with the editor and features opened: 19 MB, 20 MB at its peak. The rest was measured on 1.1; later versions add no timers or background work. Rows about scrolling and resizing the old window no longer apply.
+Working set in 2.0 with the editor and features opened: 19 MB, 20 MB at its peak. The rest was measured on 1.1; later versions add no timers or background work, except the logo's flight. Rows about scrolling and resizing the old window no longer apply.
 
 | Check | Result |
 | --- | --- |
 | Peak working set while timing the actions below with 10,000 tasks | 21.3 MB (limit 50 MB) |
-| Processor use while idle | Under 0.1% of one core |
+| Processor use while idle, before the logo moved | Under 0.1% of one core |
+| Processor use while idle, with the logo flying every 4.2 seconds | About 0.5% of one core |
 | Processor use with a focus session | About 0.1% of one core |
 
 Compared with 1.0 on the same computer, with 10,000 tasks. Other programs were busy, so single runs vary:

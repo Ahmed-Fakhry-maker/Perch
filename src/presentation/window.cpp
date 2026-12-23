@@ -6,8 +6,10 @@
 #include "shelf_window.h"
 #include "task_editor.h"
 #include "theme.h"
+#include "logo.h"
 #include "tool_panel.h"
 #include "message_dialog.h"
+#include "motion.h"
 #include "card_stack.h"
 #include "notch_window.h"
 #include "extras.h"
@@ -62,7 +64,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     DuePreview duePreview;
     MediaSession media;
     MediaClock mediaClock;
-    bool dueVisible=false,hotkeyRegistered=false,startHidden=false,running=false;
+    bool dueVisible=false,hotkeyRegistered=false,startHidden=false,running=false,logoMoving=false;
     bool pickingDate=false; // the calendar was opened from the editor and returns to it
     Task nearestDue;
     std::uint64_t doneUntil=0,kahfLater=0,shelvedUntil=0;
@@ -547,6 +549,22 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         if(settings.notch)notch.enable(true,window);
         if(options.installed&&!settings.importOffered)offerImport();
         if(!startHidden)PostMessageW(window,restorePerchMessage,0,0);
+        SetTimer(window,5,ui::LogoFrame,nullptr);
+    }
+    // The bird stays still when Windows animations are off, power is being saved, or a full-screen app or lock screen is in front.
+    static bool logoMayFly() {
+        SYSTEM_POWER_STATUS power{};QUERY_USER_NOTIFICATION_STATE state{};
+        if(!ui::motionEnabled()||(GetSystemPowerStatus(&power)&&power.SystemStatusFlag))return false;
+        return FAILED(SHQueryUserNotificationState(&state))||(state!=QUNS_NOT_PRESENT&&state!=QUNS_BUSY&&state!=QUNS_RUNNING_D3D_FULL_SCREEN&&state!=QUNS_PRESENTATION_MODE);
+    }
+    // One flight, a last frame at rest, then nothing until the next flight.
+    void moveLogo() {
+        if(!logoMoving){if(logoMayFly()){logoMoving=true;ui::flyLogo();SetTimer(window,5,ui::LogoFrame,nullptr);}return;}
+        logoMoving=ui::logoFlying();
+        constexpr double step=75; // Explorer redraws the tray for each picture, so it gets fewer than the notch
+        auto frame=static_cast<std::size_t>(ui::logoTime()/step);
+        tray.show(frame,[&]{return ui::brandIcon(GetSystemMetrics(SM_CXSMICON),frame*step);});notch.drawLogo();
+        if(!logoMoving)SetTimer(window,5,static_cast<UINT>(ui::LogoCycle-ui::LogoFlight),nullptr);
     }
     bool registerShortcut(int choice) {
         if(hotkeyRegistered){UnregisterHotKey(window,captureHotkey);hotkeyRegistered=false;}
@@ -720,6 +738,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         case WM_TIMER:
             if(w==2)checkReminder();
             else if(w==4)everySecond();
+            else if(w==5)moveLogo();
             return 0;
         case WM_TIMECHANGE:refresh();if(options.synchronizeClock)googleClock.sync(ClockSync::Refresh);return 0;
         case WM_POWERBROADCAST:
@@ -733,7 +752,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         case WM_DESTROY:
             extras.stop();
             notch.enable(false,nullptr);cards.clear();prayers.stopAdhan();registerShortcut(0);tray.remove();
-            for(UINT_PTR timer:{UINT_PTR(2),UINT_PTR(4)})KillTimer(window,timer);
+            for(UINT_PTR timer:{UINT_PTR(2),UINT_PTR(4),UINT_PTR(5)})KillTimer(window,timer);
             PostQuitMessage(0);return 0;
         }
         return DefWindowProcW(window,message,w,l);
