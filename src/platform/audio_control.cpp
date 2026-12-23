@@ -63,6 +63,9 @@ public:
 
 class RealAudio : public AudioControl {
     ComPtr<IMMDeviceEnumerator> devices_;
+    // Windows' record of which apps use the microphone or camera. Reading it looks through every app
+    // that ever asked, so it is read only after Windows says it changed.
+    RegistryWatch consent_{HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore"};
     ComPtr<IAudioEndpointVolume> watched_;
     Listener* listener_ = nullptr;
     HWND window_ = nullptr; UINT message_ = 0;
@@ -142,6 +145,7 @@ public:
         watched_.Reset(); listener_->Release(); listener_ = nullptr;
     }
     std::wstring usedBy(bool camera) override { return dayapp::appUsing(camera ? L"webcam" : L"microphone"); }
+    bool usageMayHaveChanged() override { return consent_.changed(); }
 };
 // Remembers what it was told, so the tool behaves the same in tests without touching Windows.
 class StandInAudio : public AudioControl {
@@ -167,6 +171,7 @@ public:
         wchar_t value[8]{};
         return !camera && GetEnvironmentVariableW(L"PERCH_STANDIN_MICROPHONE", value, 8) ? L"Stand-in recorder" : L"";
     }
+    bool usageMayHaveChanged() override { return true; }
 };
 bool active(HKEY root, const std::wstring& path, std::wstring& app) {
     HKEY key = nullptr;
@@ -185,6 +190,24 @@ bool active(HKEY root, const std::wstring& path, std::wstring& app) {
     RegCloseKey(key);
     return found;
 }
+}
+RegistryWatch::RegistryWatch(HKEY root, const std::wstring& path) {
+    if (RegOpenKeyExW(root, path.c_str(), 0, KEY_NOTIFY, &key_) != ERROR_SUCCESS) key_ = nullptr;
+    else changed_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+}
+RegistryWatch::~RegistryWatch() {
+    if (key_) RegCloseKey(key_); // ends a pending notice
+    if (changed_) CloseHandle(changed_);
+}
+void RegistryWatch::arm() {
+    ResetEvent(changed_);
+    armed_ = RegNotifyChangeKeyValue(key_, TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_THREAD_AGNOSTIC, changed_, TRUE) == ERROR_SUCCESS;
+}
+bool RegistryWatch::changed() {
+    if (!changed_) return true;
+    if (armed_ && WaitForSingleObject(changed_, 0) != WAIT_OBJECT_0) return false;
+    arm(); // again before the caller reads, so a change made while it reads is not missed
+    return true;
 }
 std::unique_ptr<AudioControl> makeAudioControl(bool real) {
     if (real) return std::unique_ptr<AudioControl>(new RealAudio);

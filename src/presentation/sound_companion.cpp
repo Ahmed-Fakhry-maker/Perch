@@ -72,7 +72,7 @@ public:
     void tick() override {
         auto now = GetTickCount64();
         bool visible = window_.visible();
-        if ((options_.privacyDot || visible) && now - privacyAt_ >= privacyEvery) {
+        if ((options_.privacyDot || visible) && now - privacyAt_ >= privacyEvery && audio_->usageMayHaveChanged()) {
             privacyAt_ = now;
             auto microphone = audio_->usedBy(false), camera = audio_->usedBy(true);
             if (microphone != microphoneApp_ || camera != cameraApp_) { microphoneApp_ = microphone; cameraApp_ = camera; context_.host.extrasChanged(); }

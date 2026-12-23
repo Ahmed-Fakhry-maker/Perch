@@ -27,8 +27,24 @@ public:
     virtual void stopWatching() = 0;
     // The app using the microphone or the camera now, or "" when none. See appUsing.
     virtual std::wstring usedBy(bool camera) = 0;
+    // Whether usedBy may answer differently than when this was last asked. Windows says when its
+    // record of apps using the microphone and camera changes, so nothing is read while nothing does.
+    virtual bool usageMayHaveChanged() = 0;
 };
 std::unique_ptr<AudioControl> makeAudioControl(bool real);
+// Says when anything under a registry key changes, so what it holds is read only then.
+class RegistryWatch {
+public:
+    RegistryWatch(HKEY root, const std::wstring& path);
+    ~RegistryWatch();
+    RegistryWatch(const RegistryWatch&) = delete;
+    RegistryWatch& operator=(const RegistryWatch&) = delete;
+    // True at first, after each change, and every time when Windows cannot say.
+    bool changed();
+private:
+    void arm();
+    HKEY key_ = nullptr; HANDLE changed_ = nullptr; bool armed_ = false;
+};
 // Whether an app is using the microphone or camera now, as Windows records for its own privacy
 // icons, and which: "Zoom", or "" when none. Reading changes nothing.
 std::wstring appUsing(const wchar_t* capability); // L"microphone" or L"webcam"
