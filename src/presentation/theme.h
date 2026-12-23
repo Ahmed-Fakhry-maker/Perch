@@ -16,39 +16,45 @@ inline bool darkTheme() {
         L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
     return light == 0;
 }
-// All application surfaces share these semantic colors and drawing primitives.
+// Every color in Perch: the notch, its tools, the cards and the dock all read this one table.
+// The values are those of the "Perch compact" design. High contrast replaces them with system colors.
 struct Palette {
-    COLORREF canvas = RGB(244,247,246), rail = RGB(16,23,25), surface = RGB(255,255,255);
-    COLORREF text = RGB(23,33,31), muted = RGB(85,101,106), line = RGB(214,223,221);
-    COLORREF accent = RGB(21,110,88), accentText = RGB(255,255,255), selected = RGB(216,239,231);
-    COLORREF accentHover = RGB(16,92,73), accentPressed = RGB(11,73,58), disabledSurface = RGB(233,238,236);
-    COLORREF danger = RGB(163,50,50), hover = RGB(230,236,234);
-    COLORREF railText = RGB(244,247,246), railMuted = RGB(170,184,184), railSelected = RGB(38,49,52);
-    COLORREF mint = RGB(128,229,197), success = RGB(16,23,25), important = RGB(149,96,20);
+    // Shared by the compact design.
+    COLORREF canvas = RGB(0xF4,0xF7,0xF6), field = RGB(0xE6,0xEC,0xEA), raised = RGB(0xD9,0xE2,0xDF);
+    COLORREF text = RGB(0x17,0x21,0x1F), muted = RGB(0x55,0x65,0x6A), divider = RGB(0xC6,0xD1,0xCE);
+    COLORREF accent = RGB(0x15,0x6E,0x58), accentText = RGB(0xFF,0xFF,0xFF), selected = RGB(0xD3,0xED,0xE4);
+    COLORREF important = RGB(0x8A,0x55,0x0B), danger = RGB(0xA3,0x32,0x32), dangerField = RGB(0xF7,0xE1,0xDF);
+    // States and edges the design does not name.
+    COLORREF accentHover = RGB(0x10,0x5C,0x49), accentPressed = RGB(0x0B,0x49,0x3A), importantField = RGB(0xF6,0xE8,0xD0);
+    COLORREF edge = RGB(0xA9,0xB9,0xB6), disabledText = RGB(0x6E,0x7D,0x7F), disabledSurface = RGB(0xE9,0xEE,0xEC);
+    // The taller panels, until the compact ones replace them.
+    COLORREF surface = RGB(0xFF,0xFF,0xFF), line = RGB(0xD6,0xDF,0xDD), hover = RGB(0xE6,0xEC,0xEA);
+    COLORREF rail = RGB(0x10,0x17,0x19), railText = RGB(0xF4,0xF7,0xF6), railMuted = RGB(0xAA,0xB8,0xB8), railSelected = RGB(0x26,0x31,0x34);
+    COLORREF mint = RGB(0x80,0xE5,0xC5), success = RGB(0x10,0x17,0x19);
     bool highContrast = false, dark = false;
     void update() {
         *this = Palette{};
         HIGHCONTRASTW settings{}; settings.cbSize = sizeof(settings);
         highContrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(settings), &settings, 0)
             && (settings.dwFlags & HCF_HIGHCONTRASTON);
-        if (highContrast) {
-            canvas = rail = surface = GetSysColor(COLOR_WINDOW);
-            text = muted = GetSysColor(COLOR_WINDOWTEXT); line = GetSysColor(COLOR_WINDOWTEXT);
-            accent = selected = hover = GetSysColor(COLOR_HIGHLIGHT); accentText = GetSysColor(COLOR_HIGHLIGHTTEXT);
-            accentHover = accentPressed = GetSysColor(COLOR_HIGHLIGHT);
-            disabledSurface = GetSysColor(COLOR_WINDOW);
-            danger = GetSysColor(COLOR_WINDOWTEXT);
-            railText = railMuted = GetSysColor(COLOR_WINDOWTEXT);
-            railSelected = GetSysColor(COLOR_HIGHLIGHT);
-            mint = GetSysColor(COLOR_HIGHLIGHTTEXT);
-            success = important = GetSysColor(COLOR_WINDOWTEXT);
-        } else if (darkTheme()) {
-            dark = true;
-            canvas = RGB(16,23,25); surface = RGB(30,39,42); text = RGB(236,241,240); muted = RGB(163,177,178); line = RGB(58,70,74);
-            accent = RGB(128,229,197); accentText = RGB(16,23,25); selected = RGB(28,54,49);
-            accentHover = RGB(156,237,212); accentPressed = RGB(104,205,174); disabledSurface = RGB(22,30,32);
-            danger = RGB(255,155,146); hover = RGB(43,54,58); important = RGB(255,198,108);
-        }
+        if (highContrast) useSystem(); else if (darkTheme()) useDark();
+    }
+    void useDark() {
+        dark = true;
+        canvas = RGB(0x10,0x17,0x19); field = RGB(0x1E,0x28,0x2B); raised = RGB(0x2B,0x37,0x3B);
+        text = RGB(0xF4,0xF7,0xF6); muted = RGB(0xAA,0xB8,0xB8); divider = RGB(0x34,0x40,0x43);
+        accent = RGB(0x80,0xE5,0xC5); accentText = RGB(0x10,0x17,0x19); selected = RGB(0x1C,0x36,0x31);
+        important = RGB(0xFF,0xC6,0x6C); danger = RGB(0xFF,0x9B,0x92); dangerField = RGB(0x3A,0x24,0x23);
+        accentHover = RGB(0x9C,0xED,0xD4); accentPressed = RGB(0x68,0xCD,0xAE); importantField = RGB(0x38,0x2D,0x1E);
+        edge = RGB(0x70,0x85,0x86); disabledText = RGB(0x6E,0x7D,0x7F); disabledSurface = RGB(0x16,0x1E,0x20);
+        surface = field; hover = raised; line = RGB(0x3A,0x46,0x4A);
+    }
+    void useSystem() {
+        highContrast = true;
+        canvas = field = raised = rail = surface = disabledSurface = dangerField = importantField = GetSysColor(COLOR_WINDOW);
+        text = muted = line = divider = edge = danger = important = success = railText = railMuted = GetSysColor(COLOR_WINDOWTEXT);
+        accent = accentHover = accentPressed = selected = hover = railSelected = GetSysColor(COLOR_HIGHLIGHT);
+        accentText = mint = GetSysColor(COLOR_HIGHLIGHTTEXT); disabledText = GetSysColor(COLOR_GRAYTEXT);
     }
 };
 inline Gdiplus::Color color(COLORREF c) { return Gdiplus::Color(255, GetRValue(c), GetGValue(c), GetBValue(c)); }

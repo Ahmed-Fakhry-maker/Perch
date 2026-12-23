@@ -8,19 +8,22 @@ One surface does everything: a notch at the top of the screen that grows to fit 
 | --- | --- | --- |
 | Sheet heading | `#101719` | same |
 | Canvas | `#F4F7F6` | `#101719` |
-| Surface | `#FFFFFF` | `#1E272A` |
-| Text | `#17211F` | `#ECF1F0` |
-| Muted | `#55656A` | `#A3B1B2` |
-| Line | `#D6DFDD` | `#3A464A` |
+| Field: cards, entry and hover in the notch | `#E6ECEA` | `#1E282B` |
+| Raised: secondary buttons and ring tracks | `#D9E2DF` | `#2B373B` |
+| Panel surface | `#FFFFFF` | `#1E282B` |
+| Text | `#17211F` | `#F4F7F6` |
+| Muted | `#55656A` | `#AAB8B8` |
+| Divider | `#C6D1CE` | `#344043` |
+| Panel line, notch and dock edge | `#D6DFDD`, `#A9B9B6` | `#3A464A`, `#708586` |
 | Primary action | `#156E58`, hover `#105C49`, pressed `#0B493A` | `#80E5C5`, hover `#9CEDD4`, pressed `#68CDAE` |
-| Selected | `#D8EFE7` | `#1C3631` |
-| Hover and disabled | `#E6ECEA`, `#E9EEEC` | `#2B363A`, `#161E20` |
+| Selected | `#D3EDE4` | `#1C3631` |
+| Hover and disabled | `#E6ECEA`, `#E9EEEC` | `#2B373B`, `#161E20` |
 | Sheet heading text, muted, selected | `#F4F7F6`, `#AAB8B8`, `#263134` | same |
 | Completed | `#80E5C5` with a `#101719` check | same |
-| Important | `#956014` | `#FFC66C` |
-| Danger | `#A33232` | `#FF9B92` |
+| Important, on its field | `#8A550B` on `#F6E8D0` | `#FFC66C` on `#382D1E` |
+| Danger, on its field | `#A33232` on `#F7E1DF` | `#FF9B92` on `#3A2423` |
 
-Notch colors, sizes and motion are in [the notch plan](docs/NOTCH.md). Panels are the same color as the notch around them, so no edge shows between the two. Dark is the default. Both palettes live in `src/presentation/theme.h`. High contrast replaces them with Windows system colors.
+Notch sizes and motion are in [the notch plan](docs/NOTCH.md). The notch, its panels and the dock read the same colors. Panels are the same color as the notch around them, so no edge shows between the two. Dark is the default. Both palettes live in `src/presentation/theme.h`. High contrast replaces them with Windows system colors.
 
 ## Rules
 

@@ -105,7 +105,7 @@ Use a flat top edge, two concave shoulders and generously rounded bottom corners
 | Role | Color | Use |
 | --- | --- | --- |
 | Charcoal | `#101719` | Solid shell and dark plus on mint |
-| Slate | `#263134` | Input fill and hover |
+| Slate | `#1E282B` | Input fill and hover |
 | Mist | `#F4F7F6` | Task names and heading |
 | Silver | `#AAB8B8` | Supporting text, empty circles and inactive stars |
 | Seafoam | `#80E5C5` | Checkmark, primary action, focus ring and time |

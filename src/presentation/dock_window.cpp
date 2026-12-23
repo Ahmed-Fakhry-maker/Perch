@@ -17,13 +17,7 @@ struct Colors {
     bool contrast = false;
     Colors() {
         ui::Palette p; p.update();
-        if (p.highContrast) {
-            bar = raised = GetSysColor(COLOR_WINDOW); text = muted = edge = GetSysColor(COLOR_WINDOWTEXT); accent = GetSysColor(COLOR_HIGHLIGHT); contrast = true;
-        } else if (!p.dark) {
-            bar = RGB(0xF4,0xF7,0xF6); raised = RGB(0xE2,0xEA,0xE7); text = p.text; muted = p.muted; accent = p.accent; edge = RGB(0xA9,0xB9,0xB6);
-        } else {
-            bar = RGB(0x10,0x17,0x19); raised = RGB(0x26,0x31,0x34); text = RGB(0xF4,0xF7,0xF6); muted = RGB(0xAA,0xB8,0xB8); accent = RGB(0x80,0xE5,0xC5); edge = RGB(0x70,0x85,0x86);
-        }
+        bar = p.canvas; raised = p.field; text = p.text; muted = p.muted; accent = p.accent; edge = p.edge; contrast = p.highContrast;
     }
 };
 Gdiplus::Color argb(COLORREF c, BYTE alpha = 255) { return Gdiplus::Color(alpha, GetRValue(c), GetGValue(c), GetBValue(c)); }

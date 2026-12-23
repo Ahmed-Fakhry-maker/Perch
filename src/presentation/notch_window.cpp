@@ -39,26 +39,18 @@ int listCount(const Counts& counts,Filter filter) {
     }
 }
 
+// The notch's own names for the shared colors.
 struct Shell {
-    COLORREF charcoal=RGB(0x10,0x17,0x19),slate=RGB(0x26,0x31,0x34),mist=RGB(0xF4,0xF7,0xF6),silver=RGB(0xAA,0xB8,0xB8);
-    COLORREF seafoam=RGB(0x80,0xE5,0xC5),amber=RGB(0xFF,0xC6,0x6C),salmon=RGB(0xFF,0x9B,0x92);
-    COLORREF border=RGB(0x70,0x85,0x86),divider=RGB(0x34,0x40,0x43),ink=RGB(0x10,0x17,0x19);
-    COLORREF greenChip=RGB(0x1C,0x36,0x31),amberChip=RGB(0x38,0x2D,0x1E);
+    COLORREF charcoal=0,slate=0,mist=0,silver=0,seafoam=0,amber=0,salmon=0,border=0,divider=0,ink=0,greenChip=0,amberChip=0,disabled=0;
     bool highContrast=false,light=false;
+    Shell(){update();}
     void update() {
-        *this=Shell{};
-        ui::Palette system;system.update();
-        if(!system.highContrast) {
-            if(system.dark)return;
-            light=true;
-            charcoal=system.canvas;slate=RGB(0xE2,0xEA,0xE7);mist=system.text;silver=system.muted;seafoam=system.accent;ink=system.accentText;
-            amber=RGB(0x8A,0x55,0x0B);salmon=system.danger;border=RGB(0xA9,0xB9,0xB6);divider=RGB(0xD0,0xDA,0xD8);
-            greenChip=system.selected;amberChip=RGB(0xF6,0xE8,0xD0);return;
-        }
-        highContrast=true;
-        charcoal=slate=greenChip=amberChip=GetSysColor(COLOR_WINDOW);
-        mist=silver=amber=salmon=border=divider=GetSysColor(COLOR_WINDOWTEXT);
-        seafoam=GetSysColor(COLOR_HIGHLIGHT);ink=GetSysColor(COLOR_HIGHLIGHTTEXT);
+        ui::Palette p;p.update();
+        highContrast=p.highContrast;light=!p.highContrast&&!p.dark;
+        charcoal=p.canvas;slate=p.field;mist=p.text;silver=p.muted;seafoam=p.accent;ink=p.accentText;
+        amber=p.important;salmon=p.danger;border=p.edge;divider=p.divider;disabled=p.disabledText;
+        // In high contrast a chip is an outline, so its text stays readable.
+        greenChip=p.highContrast?p.canvas:p.selected;amberChip=p.importantField;
     }
 };
 // A flat top edge, two concave shoulders and round bottom corners, or an inset capsule.
@@ -1470,7 +1462,7 @@ struct NotchWindow::Impl {
             bool keep=pinned();if(keep)ui::rounded(dc,r,static_cast<float>(px(10)),ui::blend(shell.greenChip,shell.mist,.12*heat),shell.greenChip,shell.highContrast);else soft(10);
             glyph(ui::Icon::Pin,17,keep?shell.seafoam:shell.silver);break;}
         case Details:soft(10);text(dc,L"Details",0,0,w,h,action,shell.silver,DT_CENTER);break;
-        case Undo:{soft(10);auto c=disabled?(shell.highContrast?GetSysColor(COLOR_GRAYTEXT):RGB(0x6E,0x7D,0x7F)):shell.silver;ui::icon(dc,ui::Icon::Undo,static_cast<float>(px(14)),static_cast<float>(px((h-16)/2.)),static_cast<float>(px(16)),c);text(dc,L"Undo",38,0,44,h,action,c);break;}
+        case Undo:{soft(10);auto c=disabled?shell.disabled:shell.silver;ui::icon(dc,ui::Icon::Undo,static_cast<float>(px(14)),static_cast<float>(px((h-16)/2.)),static_cast<float>(px(16)),c);text(dc,L"Undo",38,0,44,h,action,c);break;}
         case When:case Important:case Remind:case AssistA:case AssistB:case AssistC: {
             bool amber=id==Important,quiet=id==AssistA||id==AssistB||id==AssistC||(id==Remind&&!remind);
             bool wrong=id==When&&!due;
