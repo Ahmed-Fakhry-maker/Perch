@@ -109,6 +109,10 @@ With `PERCH_LOOKS` set, the first two suites also showed each screen in both the
 
 High contrast was checked the same way with a test copy that always uses the Windows system colors, at 125%. The Windows setting itself was not changed. With every tool opened, the peak working set was 28.6 MB (limit 50 MB).
 
+The website shows the new notch. In a browser at eight widths from 320 to 1920 pixels, in English and Arabic: every picture loads, nothing scrolls sideways except the pictures on a phone, and the console has no errors.
+
+On 24 December 2026 the published 2.0.0 installer was updated to 2.1.0 while Perch was open, with disposable data: it closed, was replaced and opened again, and the tasks were unchanged.
+
 Not checked: the new notch with a real mouse and keyboard over a full day, a screen narrower than 830 pixels by hand, and Narrator.
 
 ## Not checked

@@ -356,7 +356,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             entry(OpenReminderSettings,Icon::Alarm,Place::Settings,L"Reminder settings",L"options preferences notifications cards alerts اعدادات تذكير").tile(3,L"Reminders",true),
             entry(OpenDataSettings,Icon::Save,Place::Settings,L"Your data",L"backup import export folder copy settings بيانات",savedText()).tile(5,L"Your data",true),
             entry(BackupCommand,Icon::Save,Place::Settings,L"Back up tasks",L"backup save copy database نسخة احتياطية",L"Save a copy"),
-            entry(About,Icon::Info,Place::Settings,L"About & shortcuts",L"help keyboard version مساعدة",L"Version 2.0").tile(6,L"About",true),
+            entry(About,Icon::Info,Place::Settings,L"About & shortcuts",L"help keyboard version مساعدة",L"Version 2.1").tile(6,L"About",true),
             entry(ImportCommand,Icon::Import,Place::Settings,L"Import tasks",L"restore backup tandone load استيراد"),
             entry(ExportCommand,Icon::Table,Place::Settings,L"Export to a spreadsheet",L"csv excel save tasks تصدير"),
             entry(OpenDataFolder,Icon::Folder,Place::Settings,L"Open data folder",L"files backups location مجلد"),

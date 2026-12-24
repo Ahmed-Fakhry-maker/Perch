@@ -69,10 +69,10 @@ constexpr int basics = 6, page = 8, all = static_cast<int>(sizeof(keys) / sizeof
 const wchar_t* phrases = L"\"Meeting tomorrow at 3pm #important\" sets the time and the star, in English and Arabic.";
 }
 void AboutWindow::make() {
-    about_ = parts.picture(L"Perch 2.0, a quiet place for what's next", [this](Canvas& c) {
+    about_ = parts.picture(L"Perch 2.1, a quiet place for what's next", [this](Canvas& c) {
         c.card(); COLORREF surface = ui::blend(c.p.field, c.p.raised, 0);
         ui::brandMark(c.dc, static_cast<float>(px(14)), static_cast<float>(px(11)), static_cast<float>(px(26)), c.accent(), surface, 0);
-        c.text(L"Perch 2.0", 50, 12, c.width - 14, Type::Large, c.text());
+        c.text(L"Perch 2.1", 50, 12, c.width - 14, Type::Large, c.text());
         c.text(L"A quiet place for", 14, 48, c.width - 14, Type::Small, c.muted()); c.text(L"what's next", 14, 66, c.width - 14, Type::Small, c.muted());
     });
     for (const auto& k : keys) keys_.push_back(parts.picture(std::wstring(k.name) + L", " + k.keys, [k](Canvas& c) {

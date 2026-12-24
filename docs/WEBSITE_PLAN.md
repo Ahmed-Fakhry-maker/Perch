@@ -10,7 +10,7 @@
 
 | Plan | Result |
 | --- | --- |
-| Six advantages with real screenshots | Six advantages, and six screenshots from `docs/images` |
+| Six advantages with real screenshots | Six advantages, and eight screenshots from `docs/images` |
 | Download button at the top and bottom | Both point to `PerchSetup.exe` in the latest GitHub release |
 | Desktop icon after installation | Created by the installer, with a Start menu icon |
 | `PerchSetup.exe` in a separate folder | `.\build.ps1 -Installer` writes it to `build\installer`, never to `dist` |
@@ -29,13 +29,13 @@
 
 - Put the website online with `firebase deploy --only hosting --project perch-notch`.
 - Every GitHub release needs a file named exactly `PerchSetup.exe`, because the download button always opens the newest one.
-- The app screenshots on the website still show the previous small bird.
+- Publish the GitHub release before the website, so the download button never opens an older version than the page describes.
 
 **Good to know**
 
 - **The GitHub repository is already public.** Both older Adhan recordings were removed from its history on 14 December 2026. GitHub still serves them to anyone who has the exact address of an old commit, until GitHub Support clears its copies. Versions of Perch before the current recording no longer build from the history.
 - The Adhan now included in Perch, by Aaqib Azeez, is CC0 on Wikimedia Commons: no credit is required and commercial use is allowed. The recording before it (CC BY-NC-ND 3.0, credit required, non-commercial only) is still in the Git history.
-- When the version changes, update it at the bottom of both pages. `tools/verify-website.py` fails until they match.
+- When the version changes, update it at the bottom of both pages. `tools/verify-website.py` fails until they match. The app's own number is in `resources/app.rc`, `resources/app.manifest`, `settings_window.cpp` and `window.cpp`.
 
 ## Goal
 

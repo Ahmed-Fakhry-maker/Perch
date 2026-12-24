@@ -1,5 +1,5 @@
 /* Colors come from DESIGN.md. --sky is the wallpaper in the screenshots, so they blend into the page. */
-:root{--charcoal:#101719;--surface:#1e272a;--text:#ecf1f0;--muted:#a3b1b2;--line:#3a464a;--seafoam:#80e5c5;--sky:#9fc6cc;color-scheme:dark}
+:root{--charcoal:#101719;--surface:#1e272a;--text:#ecf1f0;--muted:#a3b1b2;--line:#3a464a;--seafoam:#80e5c5;--sky:#9fc4cd;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--charcoal);color:var(--text);font:18px/1.6 "Segoe UI",system-ui,"Noto Sans Arabic",sans-serif;overflow-x:clip}
@@ -16,23 +16,22 @@ code{font:.92em Consolas,monospace;overflow-wrap:anywhere}
 .skip{position:absolute;inset-inline-start:20px;top:-80px;z-index:2;background:var(--seafoam);color:var(--charcoal);padding:10px 16px;border-radius:8px}
 .skip:focus{top:12px}
 
-/* Top: the edge of the page is the edge of the screen, and the notch hangs from it. */
-.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:min(100vh,820px)}
-.intro{display:flex;flex-direction:column;padding:24px clamp(24px,4vw,64px) 48px max(20px,calc(50vw - 600px))}
-[dir=rtl] .intro{padding:24px max(20px,calc(50vw - 600px)) 48px clamp(24px,4vw,64px)}
-header{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:600}
+/* Top: the header is the edge of the screen, and the notch hangs from it. */
+header{display:flex;align-items:center;gap:10px;padding:14px max(20px,calc(50vw - 600px));font-size:20px;font-weight:600}
 header img{width:40px}
 header a{margin-inline-start:auto;font-size:17px;font-weight:400;padding:10px 0}
-.pitch{margin-block:auto;padding-block:40px}
-.pitch p{margin-top:22px;max-width:30em}
+.top{display:block;background:var(--sky);color:var(--charcoal)}
+.pan{direction:ltr;overflow:hidden}
+.pan img{margin:-2px auto 0} /* hides the soft top edge of the pictures */
+.intro{display:flex;align-items:center;justify-content:space-between;gap:48px;padding:clamp(40px,5vw,64px) max(20px,calc(50vw - 600px)) clamp(48px,6vw,80px)}
+.pitch p{margin-top:22px;max-width:34em}
 .lead{font-size:21px;line-height:1.5}
-.pitch .small,.small{font-size:16px;color:var(--muted)}
-.button{display:inline-flex;align-items:center;min-height:60px;margin-top:32px;padding:14px 30px;border-radius:16px;background:var(--seafoam);color:var(--charcoal);font-size:20px;font-weight:600;line-height:1.3;text-decoration:none}
-.button:hover{background:#9cedd4}
-.button:active{background:#68cdae}
-.button:focus-visible{outline-color:var(--text);border-radius:16px}
-.screen{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:var(--sky);overflow:hidden}
-.perched{width:min(46%,270px);align-self:flex-end;margin-inline-end:12%;margin-bottom:34px;color:var(--charcoal)}
+.small{font-size:16px}
+.button{display:inline-flex;align-items:center;min-height:60px;margin-top:32px;padding:14px 30px;border-radius:16px;background:var(--charcoal);color:var(--text);font-size:20px;font-weight:600;line-height:1.3;text-decoration:none}
+.button:hover{background:#263134}
+.button:active{background:#33403f}
+.button:focus-visible{outline-color:var(--charcoal);border-radius:16px}
+.perched{width:min(26%,290px);flex:none}
 
 /* Advantages */
 .why{background:var(--seafoam);color:var(--charcoal)}
@@ -40,13 +39,10 @@ header a{margin-inline-start:auto;font-size:17px;font-weight:400;padding:10px 0}
 .why p{margin-top:8px}
 
 /* Screenshots. The frame stands for the edge of a monitor, so the notch hangs from something. */
-.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:48px}
-figure{display:flex;flex-direction:column;background:var(--sky);color:var(--charcoal);border:10px solid #2b363a;border-radius:24px;overflow:hidden}
-figure img{margin-inline:auto}
-figcaption{margin-top:auto;padding:12px 32px 30px}
+.shots{display:grid;gap:24px;margin-top:48px}
+figure{background:var(--sky);color:var(--charcoal);border:10px solid #2b363a;border-radius:24px;overflow:hidden}
+figcaption{width:min(100%,1020px);margin-inline:auto;padding:10px 38px 26px}
 figcaption p{margin-top:4px}
-.wide{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:end;background:#a0c4cc}
-.prayer{background:#a0c4cc}
 
 /* Install and questions */
 .install{background:var(--surface)}
@@ -64,23 +60,23 @@ summary{cursor:pointer;padding:18px 0;font-size:20px;font-weight:600}
 details p{padding-bottom:20px;color:var(--muted)}
 
 .end{background:var(--sky);color:var(--charcoal);text-align:center}
-.end .button{background:var(--charcoal);color:var(--text)}
-.end .button:hover{background:#263134}
-.end .button:focus-visible{outline-color:var(--charcoal)}
-.end .small{margin-top:18px;color:var(--charcoal)}
+.end .small{margin-top:18px}
 footer{display:flex;flex-wrap:wrap;gap:8px 32px;padding:28px max(20px,calc(50vw - 600px));font-size:16px}
 footer span{margin-inline-end:auto;color:var(--muted)}
 footer a{padding:8px 0}
 
 @media(max-width:900px){
-  .top{grid-template-columns:minmax(0,1fr);min-height:0}
-  .intro,[dir=rtl] .intro{padding:16px 20px 24px}
-  .pitch{padding-block:40px 24px}
-  .perched{width:150px;margin-block:8px 24px}
   .why ul,.steps{grid-template-columns:minmax(0,1fr);gap:30px;margin-top:32px}
-  .shots,.wide,.warning,.questions{grid-template-columns:minmax(0,1fr)}
+  .warning,.questions{grid-template-columns:minmax(0,1fr)}
   .shots{margin-top:32px}
-  figcaption{padding:8px 22px 24px}
+}
+/* On a phone the pictures keep a readable size and slide sideways. */
+@media(max-width:700px){
+  .pan{overflow-x:auto;scrollbar-width:thin;scrollbar-color:#2b363a transparent}
+  .pan img{width:720px;max-width:none}
+  .intro{display:block}
+  .perched{width:150px;margin:32px auto 0}
+  figcaption{padding:8px 22px 22px}
 }
 @media(min-width:600px) and (max-width:900px){.why ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
