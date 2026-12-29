@@ -23,7 +23,7 @@ const wchar_t* contentClass=L"Perch.Notch";
 enum class View { Closed, Tasks, Capture, Categories, Search, Tool };
 enum Id { Main=3001, MiniAdd, Close, ShowTasks, Entry=3006, EntryAdd, Undo=3009,
           When, Important, Remind, AssistA, AssistB, AssistC, Keep, Add, Existing, Anyway,
-          AllFeatures=3026, Find=3030, Back, Pin, Details,
+          AllFeatures=3026, Quit, Find=3030, Back, Pin, Details,
           MediaInfo=3035, MediaPrevious, MediaToggle, MediaNext, OpenSearch,
           Check=3050, Title=3060, Star=3070, Activity=3080, Tile=3100, Result=3120, CategoryTab=3130, ListTab=3140, ToolTab=3150, MoreResults=3160,
           ToolButton=3170, ListTrack=3180 };
@@ -267,7 +267,7 @@ struct NotchWindow::Impl {
         for(int i=0;i<resultColumns;++i)parts.action(MoreResults+i,L"",ui::Parts::Look::Quiet);
         parts.headerButton(ShowTasks,ui::Icon::List,L"Tasks");parts.headerButton(OpenSearch,ui::Icon::Search,L"Search");
         parts.headerButton(AllFeatures,ui::Icon::Grid,L"All tools and settings");
-        parts.headerButton(Pin,ui::Icon::Pin,L"Keep open");parts.headerButton(Close,ui::Icon::Collapse,L"Collapse");
+        parts.headerButton(Pin,ui::Icon::Pin,L"Keep open");parts.headerButton(Close,ui::Icon::Collapse,L"Collapse");parts.headerButton(Quit,ui::Icon::Exit,L"Exit Perch");
         entry=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|WS_TABSTOP|ES_AUTOHSCROLL,0,0,0,0,content,reinterpret_cast<HMENU>(Entry),nullptr,nullptr);
         SendMessageW(entry,EM_LIMITTEXT,480,0);
         SetWindowSubclass(entry,entryProcedure,1,reinterpret_cast<DWORD_PTR>(this));
@@ -289,7 +289,7 @@ struct NotchWindow::Impl {
             SendMessageW(tooltip,TTM_ADDTOOLW,0,reinterpret_cast<LPARAM>(&tool));
         }
         // Buttons that show only a symbol say their name on hover.
-        const std::pair<int,const wchar_t*> symbols[]={{AllFeatures,L"All tools and settings"},{OpenSearch,L"Search (Ctrl+K)"},{Close,L"Collapse"},{Undo,L"Undo the last change (Ctrl+Z)"},{ShowTasks,L"Tasks"},
+        const std::pair<int,const wchar_t*> symbols[]={{AllFeatures,L"All tools and settings"},{OpenSearch,L"Search (Ctrl+K)"},{Close,L"Collapse"},{Quit,L"Exit Perch"},{Undo,L"Undo the last change (Ctrl+Z)"},{ShowTasks,L"Tasks"},
             {Main,L"Open tasks. Press Ctrl to reach what's underneath"},{MiniAdd,L"Add a task"},{Back,L"Back (Esc)"},{Pin,L"Keep open while you use other apps"},{EntryAdd,L"Add the task. With nothing typed, or with Ctrl+Enter, set every detail first"},{Activity,L""},{Activity+1,L""},{ToolButton,L""},{ToolButton+1,L""},
             {MediaPrevious,L"Previous"},{MediaToggle,L"Play or pause"},{MediaNext,L"Next"}};
         for(auto& symbol:symbols) {
@@ -683,11 +683,11 @@ struct NotchWindow::Impl {
             setText(Main,name+L", open");
             break;}
         case View::Tasks:case View::Capture: {
-            header(Close,0);setText(Close,L"Collapse");header(AllFeatures,1);header(OpenSearch,2);header(Undo,3);
+            header(Quit,0);header(Close,1);setText(Close,L"Collapse");header(AllFeatures,2);header(OpenSearch,3);header(Undo,4);
             if(GetFocus()==item(Undo)&&!host.notchCanUndo())SetFocus(entry);
             EnableWindow(item(Undo),host.notchCanUndo());
             parts.title(item(ListTab),counts.active?L"All "+number(counts.active):L"All");
-            tabRow(ListTab,listCountTotal,c::categoryStart,4,listOffset);
+            tabRow(ListTab,listCountTotal,c::categoryStart,5,listOffset);
             int left=c::inset,y=shape.contentY,second=y+c::rowStep;
             put(EntryAdd,left+entryWidth-36,y+8,28,28);
             SetWindowPos(entry,nullptr,px(left+14),px(y+11),px(entryWidth-14-44),px(22),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);keep.push_back(Entry);
@@ -738,8 +738,8 @@ struct NotchWindow::Impl {
             }
             break;}
         case View::Categories: {
-            header(Close,0);header(OpenSearch,1);header(ShowTasks,2);setText(Close,L"Collapse");
-            tabRow(CategoryTab,notchCategories,c::categoryStart,3,categoryOffset);
+            header(Quit,0);header(Close,1);header(OpenSearch,2);header(ShowTasks,3);setText(Close,L"Collapse");
+            tabRow(CategoryTab,notchCategories,c::categoryStart,4,categoryOffset);
             auto shown=tiles();int count=static_cast<int>(shown.size());
             for(int i=0;i<count;++i) {
                 auto span=c::column(inner,count,i);
@@ -748,7 +748,7 @@ struct NotchWindow::Impl {
             describeTiles();
             break;}
         case View::Search: {
-            header(Close,0);setText(Close,L"Collapse");put(Back,c::inset,shape.headerY,c::headerButton,c::headerButton);
+            header(Quit,0);header(Close,1);setText(Close,L"Collapse");put(Back,c::inset,shape.headerY,c::headerButton,c::headerButton);
             int x=c::inset+c::toolTitle+40,room=searchRight()-14-x,hint=searchNote().empty()?0:noting()?std::min(room*2/3,textWidth(message,smallFont)+4):textWidth(searchNote(),smallFont);
             SetWindowPos(finder,nullptr,px(x),px(shape.headerY+7),px(std::max(80,room-(hint?hint+12:0))),px(22),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);keep.push_back(Find);
             if(finding)for(int column=0;column<resultColumns;++column) {
@@ -767,8 +767,8 @@ struct NotchWindow::Impl {
             }
             break;}
         case View::Tool: {
-            put(Back,c::inset,shape.headerY,c::headerButton,c::headerButton);header(Pin,1);header(Close,0);setText(Close,L"Collapse");
-            if(headerIsOwn)for(int i=0;i<static_cast<int>(ownHeader.buttons.size())&&i<maxToolButtons;++i)header(ToolButton+i,2+i);
+            put(Back,c::inset,shape.headerY,c::headerButton,c::headerButton);header(Pin,2);header(Close,1);header(Quit,0);setText(Close,L"Collapse");
+            if(headerIsOwn)for(int i=0;i<static_cast<int>(ownHeader.buttons.size())&&i<maxToolButtons;++i)header(ToolButton+i,3+i);
             parts.title(item(Pin),pinned()?L"Keep open: on":L"Keep open: off");parts.state(item(Pin),L"",pinned());
             tabRow(ToolTab,toolTabCount(),c::toolTitle+textWidth(toolTitle(),strong)+c::tabPadding+11,toolButtons(),toolTabOffset);
             SetWindowPos(tool,nullptr,px(c::inset),px(shape.contentY),px(c::inset+inner)-px(c::inset),
@@ -826,7 +826,7 @@ struct NotchWindow::Impl {
             parts.picture(tile,static_cast<ui::Icon>(shown[i].icon));parts.title(tile,shown[i].label);parts.state(tile,shown[i].state,shown[i].active);
         }
     }
-    int searchRight() const {return ui::compact::inset+ui::compact::headerButtonX(frame().inner(),0)-ui::compact::gap;}
+    int searchRight() const {return ui::compact::inset+ui::compact::headerButtonX(frame().inner(),1)-ui::compact::gap;} // left of collapse and exit
     std::wstring searchNote() const {return noting()?message:finding&&bestResult?L"Enter opens the first result":L"";}
     int shownResults(int column) const {return std::max(0,std::min(resultRows,foundCount[column]-foundFirst[column]));}
     void describeResult(int id,int column,int row) {
@@ -955,7 +955,7 @@ struct NotchWindow::Impl {
         show(View::Tool);activate(alongTabs?keyboard:focusOn?focusOn:GetNextDlgTabItem(tool,nullptr,FALSE));
     }
     int toolTabCount() const {return std::min(maxTabs,static_cast<int>(headerIsOwn?ownHeader.tabs.size():toolTabs.size()));}
-    int toolButtons() const {return 2+(headerIsOwn?std::min(maxToolButtons,static_cast<int>(ownHeader.buttons.size())):0);} // at the right, with pin and collapse
+    int toolButtons() const {return 3+(headerIsOwn?std::min(maxToolButtons,static_cast<int>(ownHeader.buttons.size())):0);} // at the right, with pin, collapse and exit
     // The tabs of the tool in view: its category's, or its own.
     void describeHeader() {
         ownHeader={};headerIsOwn=tool&&SendMessageW(tool,ui::toolHeaderMessage,0,reinterpret_cast<LPARAM>(&ownHeader))!=0;
@@ -1245,6 +1245,7 @@ struct NotchWindow::Impl {
         case OpenSearch:openSearch();break;
         case MiniAdd:openTasks(true);break;
         case Close:collapse(true);break;
+        case Quit:host.notchExit();break;
         case ShowTasks:load();loadActivity();show(View::Tasks);SetFocus(entry);break;
         case EntryAdd:if(blank(entryText()))details();else submit(false);break;
         case Add:submit(false);break;
@@ -1319,7 +1320,7 @@ struct NotchWindow::Impl {
         auto end=[&](int buttons){return c::inset+c::headerButtonX(inner,buttons-1)-c::gap;};
         if(view==View::Categories||homeView()) {
             ui::brandMark(dc,static_cast<float>(px(c::inset)),static_cast<float>(px(y+5)),static_cast<float>(px(26)),shell.highContrast?shell.mist:shell.seafoam,shell.charcoal);
-            if(noting())note(dc,c::inset+c::categoryStart+c::tabPadding,end(homeView()?4:3));
+            if(noting())note(dc,c::inset+c::categoryStart+c::tabPadding,end(homeView()?5:4));
         } else if(view==View::Tool) {
             int x=c::inset+c::toolTitle;
             if(noting()){note(dc,x,end(toolButtons()));return;}

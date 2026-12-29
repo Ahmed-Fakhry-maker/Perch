@@ -398,6 +398,11 @@ void app(const std::wstring& directory) {
     expect(question&&IsWindow(window)&&GetFocus()==GetDlgItem(question,1901)&&windowText(GetDlgItem(question,1902)).find(L"Exit and stop")==0,"Exit asks first while focus runs");
     checkFit(notch,"exit");snapshot(notch,L"exit");
     click(question,1901);pump(application,400);expect(IsWindow(window)&&!panel(notch,L"Perch.Exit"),"and staying keeps Perch open");
+    // The header's own Exit button, at the far right beside Collapse, asks the same question.
+    {RECT quit{},collapse{};HWND exit=GetDlgItem(notch,3027);GetWindowRect(exit,&quit);GetWindowRect(GetDlgItem(notch,3003),&collapse);
+     expect(IsWindowVisible(exit)&&windowText(exit)==L"Exit Perch"&&quit.left>collapse.left,"the header has an Exit button right of Collapse");}
+    click(notch,3027);pump(application,400);question=panel(notch,L"Perch.Exit");expect(question&&IsWindow(window),"and it asks first too");snapshot(notch,L"exit-button");
+    click(question,1901);pump(application,400);expect(IsWindow(window)&&!panel(notch,L"Perch.Exit"),"staying again keeps Perch open");
     click(focus,3022);pump(application,320);
     // Nothing to do yet, with long and Arabic titles after it.
     for(auto& kept:repository.page(Query{},0,200))repository.remove(kept.id);

@@ -33,7 +33,7 @@ inline Span column(int total, int count, int index, int span = 1, int space = ga
     return {edge(index), std::max(1, edge(index + span) - space - edge(index))};
 }
 inline int row(int index) { return index * rowStep; }
-// The x of a header button, counted from the right edge: 0 is collapse.
+// The x of a header button, counted from the right edge: 0 is exit, 1 is collapse.
 inline int headerButtonX(int inner, int fromRight) { return inner - headerButton - fromRight * headerButtonStep; }
 
 // Tabs in one row. When they do not fit, the row scrolls to keep the selected tab, and part of a neighbor, in view.
