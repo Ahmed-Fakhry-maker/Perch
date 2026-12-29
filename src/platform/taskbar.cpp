@@ -19,6 +19,19 @@ bool setState(int state) {
     return true;
 }
 bool putBack(int state) { bool done = setState(state); showBars(true); return done; }
+// Explorer shows the taskbar again a moment after auto-hide is turned on (about 0.1 s on Windows 10),
+// undoing the hide. So for a few seconds after hiding, it is hidden again whenever it shows.
+ULONGLONG settleUntil = 0;
+UINT_PTR settleTimer = 0;
+void stopSettling() { if (settleTimer) { KillTimer(nullptr, settleTimer); settleTimer = 0; } }
+void CALLBACK settle(HWND, UINT, UINT_PTR, DWORD) {
+    if (GetTickCount64() >= settleUntil) stopSettling();
+    else showBars(false);
+}
+void keepHidden() {
+    settleUntil = GetTickCount64() + 5000;
+    if (!settleTimer) settleTimer = SetTimer(nullptr, 0, 100, settle);
+}
 
 class RealTaskbar : public TaskbarControl {
     HANDLE guard_ = nullptr, restored_ = nullptr;
@@ -45,7 +58,7 @@ class RealTaskbar : public TaskbarControl {
         if (restored_) { CloseHandle(restored_); restored_ = nullptr; }
     }
 public:
-    ~RealTaskbar() override { stopGuard(false); }
+    ~RealTaskbar() override { stopSettling(); stopGuard(false); }
     int state() override {
         APPBARDATA bar{sizeof(bar)};
         bar.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
@@ -56,10 +69,12 @@ public:
         startGuard(original);
         setState(ABS_AUTOHIDE | (original & ABS_ALWAYSONTOP)); // windows use the whole screen
         showBars(false);
+        keepHidden();
         hidden_ = true;
         return true;
     }
     bool restore(int original) override {
+        stopSettling();
         bool done = putBack(original);
         stopGuard(true);
         hidden_ = false;

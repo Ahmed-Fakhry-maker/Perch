@@ -31,6 +31,7 @@ user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
 user32.FindWindowW.restype = wintypes.HWND
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
 kernel32 = ctypes.WinDLL("kernel32")
 kernel32.WritePrivateProfileStringW.argtypes = [wintypes.LPCWSTR] * 4
 
@@ -57,6 +58,16 @@ def installed_processes():
 def command_lines(processes):
     found = powershell("Get-CimInstance Win32_Process -Filter \"Name='Perch.exe'\" | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }")
     return {int(pid): line for pid, _, line in (row.partition(" ") for row in found.splitlines()) if int(pid) in processes}
+
+
+def taskbar_showing():
+    return bool(user32.IsWindowVisible(user32.FindWindowW("Shell_TrayWnd", None)))
+
+
+def stays_hidden():
+    """Explorer shows the taskbar again shortly after auto-hide is turned on; the dock must undo that."""
+    time.sleep(2)
+    return not any(taskbar_showing() or time.sleep(0.1) for _ in range(20))
 
 
 def main_windows(processes):
@@ -151,6 +162,7 @@ def main():
             taskbar = bool(user32.FindWindowW("Shell_TrayWnd", None))
             if taskbar:
                 old = wait(lambda: len(installed_processes()) == 2 and installed_processes(), "the taskbar helper to start")
+                assert stays_hidden(), "The dock left the taskbar showing"
             (APP / "README.txt").write_text("old version")
             assert run(setup, output / "update.log") == 0, "Update failed"
             assert "old version" not in (APP / "README.txt").read_text(encoding="utf-8"), "Files were not updated"
@@ -159,11 +171,13 @@ def main():
             reopened = list(command_lines(new).values())
             assert any("--background" in line and str(data) in line for line in reopened), f"Reopened differently: {reopened}"
             assert titles(data / "tasks.db") == ["Kept task"], "The update changed the tasks"
-            print("PASS: an update closes Perch" + (" while it hides the taskbar" if taskbar else " (no taskbar here to hide)") +
+            assert not taskbar or stays_hidden(), "The taskbar showed after the update"
+            print("PASS: an update closes Perch" + (" while its dock keeps the taskbar hidden" if taskbar else " (no taskbar here to hide)") +
                   ", replaces it, opens it again with the same data and keeps tasks.")
 
             assert run(uninstall, output / "refused.log") != 0 and (APP / "Perch.exe").is_file(), "Uninstalled while open"
             exit_perch()
+            assert not taskbar or wait(taskbar_showing, "the taskbar to come back"), "Exiting left the taskbar hidden"
             with winreg.CreateKey(winreg.HKEY_CURRENT_USER, TEST_RUN) as key:
                 winreg.SetValueEx(key, "Perch", 0, winreg.REG_SZ, f'"{APP / "Perch.exe"}" --background')
             assert run(uninstall, output / "uninstall.log") == 0, "Uninstall failed"
