@@ -1,0 +1,45 @@
+# Builds Perch.exe and PerchSetup.exe from the public source, runs every test,
+# and keeps both files as a download on the run's page.
+# A code-signing step (for example SignPath) goes after "Keep the files".
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Get the source
+        uses: actions/checkout@v4
+
+      - name: Install Inno Setup 6
+        shell: powershell
+        run: |
+          $found = @("$env:LOCALAPPDATA/Programs", ${env:ProgramFiles(x86)}, $env:ProgramFiles) |
+              ForEach-Object { Join-Path $_ 'Inno Setup 6/ISCC.exe' } | Where-Object { Test-Path $_ }
+          if (-not $found) {
+              choco install innosetup --yes --no-progress
+              if ($LASTEXITCODE -ne 0) { throw 'Inno Setup could not be installed.' }
+          }
+
+      - name: Build, test and create the installer
+        shell: powershell
+        run: ./build.ps1 -Test -Installer
+
+      - name: Keep the files
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: Perch-${{ github.sha }}
+          path: |
+            build/Perch.exe
+            build/installer/PerchSetup.exe
+          if-no-files-found: error

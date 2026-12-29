@@ -168,7 +168,13 @@ For the installer, also install Inno Setup 6 (`winget install --id JRSoftware.In
 
 The website is plain HTML in `website`, in English and Arabic. Run `python tools/verify-website.py` after changing it. `firebase.json` holds its hosting settings.
 
+GitHub Actions runs the same build on every push to `main`, every pull request and every `v*` tag (`.github/workflows/build.yml`). Each run keeps `Perch.exe` and `PerchSetup.exe` as a download on its page.
+
 The app is not code-signed, so Windows SmartScreen may ask before the first launch of a copied build.
 
 More: [user guide](docs/USER_GUIDE.html), [design](DESIGN.md), [architecture](docs/ARCHITECTURE.md), [the notch](docs/NOTCH.md), [verification](docs/VERIFICATION.md), [third-party notices](resources/THIRD_PARTY_NOTICES.txt).
-"# Perch" 
+
+## License
+
+Perch is released under the [MIT License](LICENSE). It includes picojson, whose license is in [third-party notices](resources/THIRD_PARTY_NOTICES.txt).
+
