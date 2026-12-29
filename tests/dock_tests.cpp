@@ -84,11 +84,37 @@ void standIn() {
     expect(dock.items()[1].windows.size() == 1, "Closing");
     expect(list->launch(L"C:\\Stand-in\\notes.exe") && list->windows().size() == 5, "Opening another window");
 }
+void reordering() {
+    DockModel dock;
+    dock.pin(L"C:\\a.exe"); dock.pin(L"C:\\b.exe"); dock.pin(L"C:\\c.exe");
+    std::vector<WindowFacts> open = {window(1, L"W", L"C:\\web.exe"), window(2, L"B", L"C:\\b.exe")};
+    dock.update(open, none);
+    expect(dock.move(0, 2) && dock.saved() == L"C:\\b.exe|C:\\c.exe|C:\\a.exe", "A kept program dragged right lands there, the others closing up");
+    expect(dock.items().size() == 4 && dock.items()[0].name == L"B" && dock.items()[0].running() && dock.items()[2].name == L"A" && dock.items()[3].name == L"Web",
+           "The dock shows the new order at once, open windows and all");
+    expect(dock.move(2, 0) && dock.saved() == L"C:\\a.exe|C:\\b.exe|C:\\c.exe", "and dragged back left");
+    expect(!dock.move(1, 1) && !dock.move(0, 3) && !dock.move(3, 0) && dock.saved() == L"C:\\a.exe|C:\\b.exe|C:\\c.exe",
+           "A drop on its own place, or outside the kept programs, changes nothing");
+    dock.move(1, 2);
+    dock.update(open, none);
+    expect(dock.items()[1].name == L"C" && dock.items()[2].name == L"B" && dock.items()[3].name == L"Web", "Reading the windows again keeps the order");
+    DockModel again; again.load(dock.saved());
+    expect(again.pinned() == dock.pinned(), "The order is saved and read back");
+    DockModel unseen; unseen.pin(L"C:\\x.exe"); unseen.pin(L"C:\\y.exe");
+    expect(unseen.move(1, 0) && unseen.saved() == L"C:\\y.exe|C:\\x.exe" && unseen.items().empty(), "Before the dock first shows, only the kept list moves");
+    std::vector<int> order = {0, 1, 2, 3};
+    moveWithin(order, 3, 1); expect((order == std::vector<int>{0, 3, 1, 2}), "Moving within a list");
+    moveWithin(order, 0, 9); expect((order == std::vector<int>{0, 3, 1, 2}), "but not beyond it");
+    std::vector<long> middles = {30, 80, 130};
+    expect(dropPlace(middles, -50) == 0 && dropPlace(middles, 54) == 0 && dropPlace(middles, 56) == 1 && dropPlace(middles, 129) == 2 && dropPlace(middles, 900) == 2,
+           "A drag lands in the kept place nearest the pointer, never past the last");
+    expect(dropPlace(std::vector<long>{40}, 400) == 0, "With one kept program it stays where it is");
+}
 }
 int main() {
     try {
-        rules(); grouping(); stepping(); guard(); standIn();
-        std::cout << "PASS: " << checks << " dock checks (window rules, kept programs, stepping aside, taskbar guard; stand-in windows and taskbar only).\n";
+        rules(); grouping(); reordering(); stepping(); guard(); standIn();
+        std::cout << "PASS: " << checks << " dock checks (window rules, kept programs and their order, stepping aside, taskbar guard; stand-in windows and taskbar only).\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "FAIL after " << checks << ": " << error.what() << "\n";

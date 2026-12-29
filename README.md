@@ -140,7 +140,7 @@ Each one has a tile in its category. You can also search for its name, such as `
 - **Weather**, *off at first*. Now, today and the next two days for your prayer city.
 - **Lyrics**, *off at first*. The line being sung replaces the song's title in the closed notch.
 - **Perch bird**, *off at first*. Perch's bird sits at the left of the closed notch. It sleeps at night, listens to music and cheers when you finish a task. It only repeats what the notch already says.
-- **Dock**, *off at first*. Your programs at the bottom of the screen, with previews of their windows. It can also hide the Windows taskbar while it shows. Perch puts the taskbar back when the dock goes or Perch closes, even unexpectedly.
+- **Dock**, *off at first*. Your programs at the bottom of the screen, with previews of their windows. Drag a kept program to change its place. It can also hide the Windows taskbar while it shows. Perch puts the taskbar back when the dock goes or Perch closes, even unexpectedly.
 
 ## Closing and exiting
 

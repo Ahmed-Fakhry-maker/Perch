@@ -4,6 +4,7 @@
 #include <dwmapi.h>
 #include <windowsx.h>
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
 
@@ -162,11 +163,15 @@ void DockWindow::draw() {
         StringFormat centered; centered.SetAlignment(StringAlignmentCenter); centered.SetLineAlignment(StringAlignmentCenter);
         centered.SetTrimming(StringTrimmingEllipsisCharacter); centered.SetFormatFlags(StringFormatFlagsNoWrap);
         auto front = list_.foreground();
-        for (int i = 0; i < n && i < static_cast<int>(slots_.size()); ++i) {
-            const auto& item = items[i];
-            bool lifted = i == hover_;
+        // While a kept program is dragged, the others make room where it would land, and it follows the pointer.
+        std::vector<int> order;
+        for (int i = 0; i < n && i < static_cast<int>(slots_.size()); ++i) order.push_back(i);
+        int keptCount = std::min(kept(), static_cast<int>(order.size()));
+        bool dragged = dragging_ && pressed_ >= 0 && pressed_ < keptCount && dropAt_ >= 0 && dropAt_ < keptCount;
+        if (dragged) moveWithin(order, static_cast<std::size_t>(pressed_), static_cast<std::size_t>(dropAt_));
+        auto drawItem = [&](const DockItem& item, float cx, bool lifted) {
             float size = static_cast<float>(px(lifted ? bigIcon : iconSize));
-            float cx = (slots_[i].left + slots_[i].right) / 2.f, cy = px(headroom) + px(barHeight) / 2.f - px(3) - (lifted ? px(3) : 0);
+            float cy = px(headroom) + px(barHeight) / 2.f - px(3) - (lifted ? px(3) : 0);
             RectF box(cx - size / 2, cy - size / 2, size, size);
             if (auto pic = picture(item)) g.DrawImage(pic.get(), box);
             else { // the first letter of its name on a tile
@@ -182,8 +187,16 @@ void DockWindow::draw() {
                 GraphicsPath pill; roundRect(pill, cx - dw / 2, dy, dw, dh, dh / 2);
                 SolidBrush dot(argb(active ? c.accent : c.muted)); g.FillPath(&dot, &pill);
             }
+        };
+        for (int place = 0; place < static_cast<int>(order.size()); ++place) {
+            if (dragged && place == dropAt_) continue; // drawn last, above the others
+            drawItem(items[order[place]], (slots_[place].left + slots_[place].right) / 2.f, !dragging_ && order[place] == hover_);
         }
-        if (hover_ >= 0 && hover_ < n && previewItem_ < 0) { // its name, above it
+        if (dragged) { // at the pointer, kept within the kept programs
+            float first = (slots_[0].left + slots_[0].right) / 2.f, last = (slots_[keptCount - 1].left + slots_[keptCount - 1].right) / 2.f;
+            drawItem(items[pressed_], std::max(first, std::min(last, static_cast<float>(dragAt_.x))), true);
+        }
+        if (!dragging_ && hover_ >= 0 && hover_ < n && previewItem_ < 0) { // its name, above it
             const auto& label = items[hover_].name;
             RectF measured; g.MeasureString(label.c_str(), -1, &name, PointF(0, 0), &measured);
             float lw = std::min(measured.Width + px(18), static_cast<REAL>(w)), lh = static_cast<float>(px(24));
@@ -222,6 +235,44 @@ int DockWindow::hit(POINT p) const {
     for (std::size_t i = 0; i < slots_.size(); ++i) if (PtInRect(&slots_[i], p)) return static_cast<int>(i);
     return -1;
 }
+int DockWindow::kept() const {
+    const auto& items = model_.items();
+    int n = 0;
+    while (n < static_cast<int>(items.size()) && n < static_cast<int>(model_.pinned().size()) && items[n].pinned) ++n;
+    return n;
+}
+int DockWindow::landing(long x) const {
+    std::vector<long> middles;
+    for (int i = 0; i < kept() && i < static_cast<int>(slots_.size()); ++i) middles.push_back((slots_[i].left + slots_[i].right) / 2);
+    return middles.empty() ? -1 : static_cast<int>(dropPlace(middles, x));
+}
+// A press on a kept program becomes a drag once the pointer moves as far as Windows asks before dragging.
+void DockWindow::drag(POINT p) {
+    if (pressed_ < 0 || pressed_ >= kept()) return;
+    if (!dragging_) {
+        if (std::abs(p.x - pressAt_.x) < GetSystemMetrics(SM_CXDRAG) && std::abs(p.y - pressAt_.y) < GetSystemMetrics(SM_CYDRAG)) return;
+        dragging_ = true;
+        KillTimer(window_, Hover);
+        closePreview();
+        hover_ = -1;
+    }
+    dragAt_ = p;
+    dropAt_ = landing(p.x);
+    draw();
+}
+void DockWindow::endDrag(bool drop) {
+    if (!dragging_) return;
+    int from = pressed_, to = dropAt_;
+    dragging_ = false; dropAt_ = -1; pressed_ = -1;
+    if (GetCapture() == window_) ReleaseCapture();
+    if (drop) move(from, to);
+    if (revealed_) draw();
+}
+void DockWindow::move(int from, int to) {
+    if (from < 0 || to < 0 || from == to || from >= kept() || to >= kept()) return;
+    if (actions_.move) actions_.move(static_cast<std::size_t>(from), static_cast<std::size_t>(to));
+    refresh();
+}
 void DockWindow::reveal(bool visible) {
     if (!window_ || (visible == revealed_ && (IsWindowVisible(window_) != FALSE) == visible)) return;
     revealed_ = visible;
@@ -229,6 +280,7 @@ void DockWindow::reveal(bool visible) {
         draw();
         SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     } else {
+        endDrag(false);
         closePreview();
         hover_ = -1;
         ShowWindow(window_, SW_HIDE);
@@ -285,6 +337,9 @@ void DockWindow::menu(int index) {
     if (count) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     if (!item.path.empty()) AppendMenuW(m, MF_STRING, IdNew, item.running() ? L"New window" : L"Open");
     if (!item.path.empty()) AppendMenuW(m, MF_STRING, item.pinned ? IdUnpin : IdPin, item.pinned ? L"Remove from the dock" : L"Keep in the dock");
+    int places = kept(); // without a mouse to drag with, kept programs move one place at a time
+    if (index < places && index > 0) AppendMenuW(m, MF_STRING, IdLeft, L"Move left");
+    if (index < places && index + 1 < places) AppendMenuW(m, MF_STRING, IdRight, L"Move right");
     if (item.running()) AppendMenuW(m, MF_STRING, IdClose, item.windows.size() > 1 ? (L"Close all " + std::to_wstring(item.windows.size()) + L" windows").c_str() : L"Close window");
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING, IdSettings, L"Dock settings");
@@ -298,6 +353,7 @@ void DockWindow::menu(int index) {
     else if (chosen == IdPin || chosen == IdUnpin) { if (actions_.pin) actions_.pin(item.path, chosen == IdPin); }
     else if (chosen == IdClose) { for (auto w : item.windows) list_.close(w); }
     else if (chosen == IdSettings) { if (actions_.settings) actions_.settings(); }
+    else if (chosen == IdLeft || chosen == IdRight) { move(index, chosen == IdLeft ? index - 1 : index + 1); return; }
     if (chosen) refresh();
 }
 void DockWindow::openPreview(int index) {
@@ -405,11 +461,14 @@ LRESULT DockWindow::dockMessage(UINT message, WPARAM w, LPARAM l) {
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
     case WM_TIMER:
         if (w == Poll) poll();
-        else if (w == Hover) { KillTimer(window_, Hover); if (hover_ >= 0 && previewItem_ < 0) openPreview(hover_); }
+        else if (w == Hover) { KillTimer(window_, Hover); if (!dragging_ && hover_ >= 0 && previewItem_ < 0) openPreview(hover_); }
         return 0;
     case WM_MOUSEMOVE: {
         if (!tracking_) { TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, window_, 0}; tracking_ = TrackMouseEvent(&track) != FALSE; }
-        int now = hit(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)});
+        POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+        if (pressed_ >= 0 && (w & MK_LBUTTON)) drag(p);
+        if (dragging_) return 0;
+        int now = hit(p);
         if (now != hover_) {
             hover_ = now;
             if (previewItem_ >= 0 && now >= 0 && now != previewItem_) openPreview(now); // moving along, previews follow at once
@@ -418,9 +477,18 @@ LRESULT DockWindow::dockMessage(UINT message, WPARAM w, LPARAM l) {
         }
         return 0;
     }
-    case WM_MOUSELEAVE: tracking_ = false; KillTimer(window_, Hover); if (hover_ >= 0) { hover_ = -1; draw(); } return 0;
-    case WM_LBUTTONDOWN: pressed_ = hit(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}); return 0;
-    case WM_LBUTTONUP: { int at = hit(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}); if (at >= 0 && at == pressed_) click(at); pressed_ = -1; return 0; }
+    case WM_MOUSELEAVE: tracking_ = false; KillTimer(window_, Hover); if (hover_ >= 0 && !dragging_) { hover_ = -1; draw(); } return 0;
+    case WM_LBUTTONDOWN:
+        pressAt_ = POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+        pressed_ = hit(pressAt_);
+        if (pressed_ >= 0 && pressed_ < kept()) SetCapture(window_); // the drag goes on when the pointer leaves the dock
+        return 0;
+    case WM_LBUTTONUP: {
+        if (dragging_) { endDrag(true); return 0; }
+        if (GetCapture() == window_) ReleaseCapture();
+        int at = hit(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}); if (at >= 0 && at == pressed_) click(at); pressed_ = -1; return 0;
+    }
+    case WM_CAPTURECHANGED: if (reinterpret_cast<HWND>(l) != window_) endDrag(false); return 0; // another window took the pointer: nothing moves
     case WM_MBUTTONUP: { int at = hit(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}); if (at >= 0) { list_.launch(model_.items()[at].path); refresh(); } return 0; }
     case WM_RBUTTONUP: menu(hit(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)})); return 0;
     case WM_DPICHANGED: dpi_ = HIWORD(w); icons_.clear(); position(); if (revealed_) draw(); return 0;

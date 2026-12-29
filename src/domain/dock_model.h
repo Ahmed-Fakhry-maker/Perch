@@ -33,6 +33,21 @@ inline std::wstring programName(const std::wstring& path) {
     if (!name.empty()) name[0] = static_cast<wchar_t>(std::towupper(name[0]));
     return name;
 }
+// Takes the entry at `from` out of the list and puts it back at `to`; the others close up around it.
+template <class T> void moveWithin(std::vector<T>& list, std::size_t from, std::size_t to) {
+    if (from >= list.size() || to >= list.size() || from == to) return;
+    if (from < to) std::rotate(list.begin() + from, list.begin() + from + 1, list.begin() + to + 1);
+    else std::rotate(list.begin() + to, list.begin() + from, list.begin() + from + 1);
+}
+// Where a kept program being dragged lands: the kept place whose middle is nearest the pointer.
+inline std::size_t dropPlace(const std::vector<long>& middles, long x) {
+    std::size_t best = 0;
+    for (std::size_t i = 1; i < middles.size(); ++i) {
+        long now = middles[i] > x ? middles[i] - x : x - middles[i], was = middles[best] > x ? middles[best] - x : x - middles[best];
+        if (now < was) best = i;
+    }
+    return best;
+}
 struct DockItem {
     std::wstring key, path, name;
     bool pinned = false;
@@ -56,6 +71,15 @@ public:
     void unpin(const std::wstring& path) {
         auto key = dockKey(path);
         pinned_.erase(std::remove_if(pinned_.begin(), pinned_.end(), [&](const std::wstring& p) { return dockKey(p) == key; }), pinned_.end());
+    }
+    // Puts the kept program at place `from` at place `to`. The dock shows the new order at once,
+    // before Windows is read again. False when nothing moves.
+    bool move(std::size_t from, std::size_t to) {
+        if (from >= pinned_.size() || to >= pinned_.size() || from == to) return false;
+        moveWithin(pinned_, from, to);
+        bool shown = items_.size() >= pinned_.size() && std::all_of(items_.begin(), items_.begin() + pinned_.size(), [](const DockItem& i) { return i.pinned; });
+        if (shown) moveWithin(items_, from, to);
+        return true;
     }
     // name(path) gives a program's own name, such as "Notepad", or "" to use the file name.
     template <class Namer> void update(const std::vector<WindowFacts>& windows, Namer name) {

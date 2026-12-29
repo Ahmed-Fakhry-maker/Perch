@@ -23,7 +23,7 @@ public:
     explicit DockCompanion(CompanionContext& context)
         : Companion(context), list_(makeWindowList(context.options.controlSystem)), taskbar_(makeTaskbarControl(context.options.controlSystem)),
           panel_(L"Perch.DockSettings", L"Dock", 2, {
-              {SettingItem::Toggle, DockOn, ui::Icon::ShowDock, L"Show the dock", L"The programs you keep and the ones that are open, at the bottom of the screen. Click one to switch to it; right-click to keep it or close it."},
+              {SettingItem::Toggle, DockOn, ui::Icon::ShowDock, L"Show the dock", L"The programs you keep and the ones that are open, at the bottom of the screen. Click one to switch to it; right-click to keep it or close it. Drag a kept one to change its place."},
               {SettingItem::Toggle, TaskbarOff, ui::Icon::HideTaskbar, L"Hide the Windows taskbar", L"While the dock shows. Perch puts it back when the dock goes, when Perch closes, and if Perch stops unexpectedly."},
               {SettingItem::Toggle, Previews, ui::Icon::Window, L"Show previews of windows"},
               {SettingItem::Toggle, MakeRoom, ui::Icon::Dock, L"Step aside for windows", L"The dock hides when a window needs its place"}},
@@ -74,6 +74,9 @@ public:
             actions.pin = [this](const std::wstring& path, bool pin) {
                 if (pin) model_.pin(path); else model_.unpin(path);
                 context_.store.set(L"DockPinned", model_.saved());
+            };
+            actions.move = [this](std::size_t from, std::size_t to) {
+                if (model_.move(from, to)) context_.store.set(L"DockPinned", model_.saved());
             };
             actions.settings = [this] { showPanel(); };
             actions.taskbarCreated = [this] { if (state_.dock && state_.taskbar) hideTaskbar(); }; // Explorer started again

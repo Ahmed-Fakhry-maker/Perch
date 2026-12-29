@@ -14,7 +14,8 @@ public:
     struct Options { bool previews = true, makeRoom = true; };
     struct Actions {
         std::function<void(const std::wstring& path, bool pin)> pin;
-        std::function<void()> settings;       // "Dock settings" in its menu
+        std::function<void(std::size_t from, std::size_t to)> move; // a kept program to a new place
+        std::function<void()> settings;      // "Dock settings" in its menu
         std::function<void()> taskbarCreated; // Explorer started again, with a new taskbar
     };
     DockWindow(WindowList& list, DockModel& model, const Options& options, Actions actions);
@@ -25,7 +26,7 @@ public:
     bool on() const { return on_; }
     void refresh(); // reads the windows again and redraws
 private:
-    enum { Poll = 1, Hover, IdNew = 1, IdPin, IdUnpin, IdClose, IdSettings, IdWindow = 100 };
+    enum { Poll = 1, Hover, IdNew = 1, IdPin, IdUnpin, IdClose, IdSettings, IdLeft, IdRight, IdWindow = 100 };
     struct Thumb { std::uintptr_t window = 0; void* handle = nullptr; RECT cell{}, picture{}, close{}; std::wstring title; bool minimized = false; };
     WindowList& list_;
     DockModel& model_;
@@ -34,6 +35,10 @@ private:
     HWND window_ = nullptr, preview_ = nullptr;
     int dpi_ = 96, hover_ = -1, pressed_ = -1, previewItem_ = -1, thumbHover_ = -1, polls_ = 0;
     bool on_ = false, revealed_ = false, tracking_ = false, previewTracking_ = false;
+    // A kept program being dragged: the one pressed (pressed_), where it would land, and the pointer.
+    bool dragging_ = false;
+    int dropAt_ = -1;
+    POINT pressAt_{}, dragAt_{};
     std::uint64_t touchedAt_ = 0;
     RECT place_{};                          // the dock on the screen, in pixels
     std::vector<RECT> slots_;               // each program, in the dock's own pixels
@@ -51,6 +56,11 @@ private:
     void poll();
     void click(int item);
     void menu(int item);
+    int kept() const;            // how many of the first places are kept programs
+    int landing(long x) const;   // the kept place a drag over x would land in
+    void drag(POINT client);
+    void endDrag(bool drop);
+    void move(int from, int to);
     void openPreview(int item);
     void closePreview();
     std::shared_ptr<Gdiplus::Bitmap> picture(const DockItem& item);
