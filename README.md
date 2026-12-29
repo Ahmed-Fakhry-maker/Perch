@@ -152,7 +152,7 @@ Everything stays in `%LOCALAPPDATA%\Perch`, or in `data` beside a portable copy.
 
 Once a day, Perch saves a copy in the `backups` folder there and keeps the last seven. If the task file is ever damaged, Perch offers to restore the newest good copy and keeps the damaged file beside it.
 
-The network is used for Google time for the clock. Two tools use it only once you turn them on: **Weather** sends the location of your prayer city to Open-Meteo, and **Lyrics** sends the title, singer, album and length of the music that plays to LRCLIB. Neither needs an account. When Google time is available and the Windows clock is off by two seconds or more, Perch corrects it if Windows allows that. Changes over five minutes must be confirmed over HTTPS first.
+The network is used for Google time for the clock. Two tools use it only once you turn them on: **Weather** sends the location of your prayer city to Open-Meteo, and **Lyrics** sends the title, singer, album and length of the music that plays to LRCLIB. Neither needs an account. When Google time is available and the Windows clock is off by two seconds or more, Perch corrects it if Windows allows that. Changes over five minutes must be confirmed over HTTPS first. The [privacy policy](https://perch-notch.web.app/privacy/) has the details, and the installer shows it before installing.
 
 ## Build
 
@@ -173,6 +173,16 @@ GitHub Actions runs the same build on every push to `main`, every pull request a
 The app is not code-signed, so Windows SmartScreen may ask before the first launch of a copied build.
 
 More: [user guide](docs/USER_GUIDE.html), [design](DESIGN.md), [architecture](docs/ARCHITECTURE.md), [the notch](docs/NOTCH.md), [verification](docs/VERIFICATION.md), [third-party notices](resources/THIRD_PARTY_NOTICES.txt).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+This starts once SignPath Foundation accepts Perch. Until then, Perch's files are not signed. Only files that GitHub Actions builds from the source code in this repository are signed, and each release is approved by hand before it is signed.
+
+- Committers and reviewers: [Ahmed Fakhry](https://github.com/Ahmed-Fakhry-maker)
+- Approvers: [Ahmed Fakhry](https://github.com/Ahmed-Fakhry-maker)
+- Privacy: see the [privacy policy](https://perch-notch.web.app/privacy/).
 
 ## License
 

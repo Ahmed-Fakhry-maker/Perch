@@ -53,11 +53,26 @@ figcaption p{margin-top:4px}
 .steps p{margin-top:8px;color:var(--muted)}
 .warning{margin-top:56px;padding-top:32px;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px 48px}
 .warning p+p{margin-top:14px}
-.questions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:32px 48px}
+.questions,.signing{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:32px 48px}
 details{border-bottom:1px solid var(--line)}
 details:first-child{border-top:1px solid var(--line)}
 summary{cursor:pointer;padding:18px 0;font-size:20px;font-weight:600}
 details p{padding-bottom:20px;color:var(--muted)}
+
+/* Code signing policy, on a darker band so it reads as the fine print it is. */
+.signing{background:var(--surface)}
+.signing p+p{margin-top:14px}
+.signing ul{margin:14px 0 0}
+.signing p:first-child{font-weight:600}
+.signing ul{padding-inline-start:1.2em}
+
+/* Privacy policy: one column of reading text. */
+.policy h1{font-size:clamp(36px,4.4vw,56px);margin-top:24px}
+.policy h2{font-size:clamp(24px,2.6vw,30px);margin-top:48px}
+.policy p,.policy ul{max-width:46em;margin:14px 0 0}
+.policy ul{padding-inline-start:1.2em}
+.policy li+li{margin-top:10px}
+.policy .small{color:var(--muted)}
 
 .end{background:var(--sky);color:var(--charcoal);text-align:center}
 .end .small{margin-top:18px}
@@ -67,7 +82,7 @@ footer a{padding:8px 0}
 
 @media(max-width:900px){
   .why ul,.steps{grid-template-columns:minmax(0,1fr);gap:30px;margin-top:32px}
-  .warning,.questions{grid-template-columns:minmax(0,1fr)}
+  .warning,.questions,.signing{grid-template-columns:minmax(0,1fr)}
   .shots{margin-top:32px}
 }
 /* On a phone the pictures keep a readable size and slide sideways. */

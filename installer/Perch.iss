@@ -37,9 +37,10 @@ SolidCompression=yes
 OutputDir={#Root}build\installer
 OutputBaseFilename=PerchSetup
 
+; The privacy policy is shown before installing, as SignPath Foundation asks of signed software.
 [Languages]
-Name: "en"; MessagesFile: "compiler:Default.isl"
-Name: "ar"; MessagesFile: "compiler:Languages\Arabic.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "privacy.en.txt"
+Name: "ar"; MessagesFile: "compiler:Languages\Arabic.isl"; InfoBeforeFile: "privacy.ar.txt"
 
 [CustomMessages]
 en.StillOpen=Perch is still open. Choose Exit Perch from its icon near the clock, then choose Retry.

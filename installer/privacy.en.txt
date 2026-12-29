@@ -1,0 +1,21 @@
+﻿PRIVACY
+
+Perch has no account, no ads, no analytics and no crash reports. Your tasks, settings and backups stay on this computer, in %LOCALAPPDATA%\Perch.
+
+What Perch sends over the internet:
+
+- Always: a standard time request to Google, to check the time. It holds nothing about you or your tasks.
+- Only if you turn on Weather: the location of the prayer city you chose, to Open-Meteo.
+- Only if you turn on Lyrics: the title, singer, album and length of the playing song, to LRCLIB.
+
+What Perch can change on this PC:
+
+- The Windows clock: when it is off by two seconds or more, Perch sets it to Google's time if Windows allows that without asking.
+- Start with Windows: only if you turn it on. Uninstalling Perch removes it.
+- Power, brightness, sound, wireless and keeping the PC awake: only when you use those tools.
+
+Weather and Lyrics are off until you turn them on.
+
+To remove Perch, use Apps in Windows Settings. Your tasks are kept; delete %LOCALAPPDATA%\Perch to remove them too.
+
+Full privacy policy: https://perch-notch.web.app/privacy/

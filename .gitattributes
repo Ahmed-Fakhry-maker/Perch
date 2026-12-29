@@ -3,3 +3,4 @@
 *.png binary
 *.ico binary
 *.mp3 binary
+installer/*.txt text eol=crlf
