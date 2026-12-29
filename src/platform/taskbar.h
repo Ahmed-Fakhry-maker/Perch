@@ -4,8 +4,9 @@
 #include <string>
 
 namespace dayapp {
-// Hides the Windows taskbar while the dock is on, and always puts it back: when asked, when Perch
-// closes, and, through a small guard copy of Perch, when Perch stops unexpectedly.
+// Hides the Windows taskbar while the dock is on, hiding it again whenever Windows shows it, and always
+// puts it back: when asked, when Perch closes, and, through a small guard copy of Perch, when Perch stops
+// unexpectedly.
 class TaskbarControl {
 public:
     virtual ~TaskbarControl() = default;

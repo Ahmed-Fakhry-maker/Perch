@@ -32,6 +32,7 @@ user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, w
 user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
 user32.FindWindowW.restype = wintypes.HWND
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 kernel32 = ctypes.WinDLL("kernel32")
 kernel32.WritePrivateProfileStringW.argtypes = [wintypes.LPCWSTR] * 4
 
@@ -68,6 +69,15 @@ def stays_hidden():
     """Explorer shows the taskbar again shortly after auto-hide is turned on; the dock must undo that."""
     time.sleep(2)
     return not any(taskbar_showing() or time.sleep(0.1) for _ in range(20))
+
+
+def hidden_again():
+    """Shows the taskbar the way Windows sometimes does on its own; the dock must hide it again."""
+    user32.ShowWindow(user32.FindWindowW("Shell_TrayWnd", None), 8)  # SW_SHOWNA
+    try:
+        return wait(lambda: not taskbar_showing(), "the dock to hide the taskbar again")
+    except AssertionError:
+        return False
 
 
 def main_windows(processes):
@@ -163,6 +173,8 @@ def main():
             if taskbar:
                 old = wait(lambda: len(installed_processes()) == 2 and installed_processes(), "the taskbar helper to start")
                 assert stays_hidden(), "The dock left the taskbar showing"
+                time.sleep(6)  # past the first few seconds, when Perch checks most often
+                assert hidden_again(), "The dock left the taskbar showing after Windows showed it"
             (APP / "README.txt").write_text("old version")
             assert run(setup, output / "update.log") == 0, "Update failed"
             assert "old version" not in (APP / "README.txt").read_text(encoding="utf-8"), "Files were not updated"

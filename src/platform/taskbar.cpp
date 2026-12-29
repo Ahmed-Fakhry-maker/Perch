@@ -19,18 +19,48 @@ bool setState(int state) {
     return true;
 }
 bool putBack(int state) { bool done = setState(state); showBars(true); return done; }
-// Explorer shows the taskbar again a moment after auto-hide is turned on (about 0.1 s on Windows 10),
-// undoing the hide. So for a few seconds after hiding, it is hidden again whenever it shows.
-ULONGLONG settleUntil = 0;
-UINT_PTR settleTimer = 0;
-void stopSettling() { if (settleTimer) { KillTimer(nullptr, settleTimer); settleTimer = 0; } }
-void CALLBACK settle(HWND, UINT, UINT_PTR, DWORD) {
-    if (GetTickCount64() >= settleUntil) stopSettling();
-    else showBars(false);
+bool isBar(HWND window) {
+    wchar_t kind[32]{};
+    GetClassNameW(window, kind, 32);
+    return !wcscmp(kind, L"Shell_TrayWnd") || !wcscmp(kind, L"Shell_SecondaryTrayWnd");
 }
+// Explorer shows the taskbar again now and then while it is meant to be hidden: about 0.1 s after
+// auto-hide is turned on, and at other times too. While the dock hides it, Perch hides it again as soon
+// as it shows: at once when Windows reports it, and by a check every 0.1 s for the first 5 s, then every
+// second, for any showing Windows does not report.
+void hideShown() {
+    for (const wchar_t* kind : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"})
+        for (HWND bar = FindWindowExW(nullptr, nullptr, kind, nullptr); bar; bar = FindWindowExW(nullptr, bar, kind, nullptr))
+            if (IsWindowVisible(bar)) ShowWindowAsync(bar, SW_HIDE);
+}
+ULONGLONG fastUntil = 0;
+UINT_PTR checkTimer = 0;
+HWINEVENTHOOK showHook = nullptr;
+void CALLBACK check(HWND, UINT, UINT_PTR, DWORD) {
+    hideShown();
+    if (fastUntil && GetTickCount64() >= fastUntil) {
+        fastUntil = 0;
+        KillTimer(nullptr, checkTimer);
+        checkTimer = SetTimer(nullptr, 0, 1000, check);
+    }
+}
+void CALLBACK shown(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG child, DWORD, DWORD) {
+    if (window && object == OBJID_WINDOW && child == CHILDID_SELF && isBar(window)) ShowWindowAsync(window, SW_HIDE);
+}
+void stopKeeping() {
+    if (checkTimer) { KillTimer(nullptr, checkTimer); checkTimer = 0; }
+    if (showHook) { UnhookWinEvent(showHook); showHook = nullptr; }
+    fastUntil = 0;
+}
+// Called again when Explorer restarts, so the watch follows the new Explorer.
 void keepHidden() {
-    settleUntil = GetTickCount64() + 5000;
-    if (!settleTimer) settleTimer = SetTimer(nullptr, 0, 100, settle);
+    stopKeeping();
+    fastUntil = GetTickCount64() + 5000;
+    checkTimer = SetTimer(nullptr, 0, 100, check);
+    DWORD explorer = 0;
+    HWND bar = FindWindowW(L"Shell_TrayWnd", nullptr);
+    if (bar && GetWindowThreadProcessId(bar, &explorer) && explorer)
+        showHook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, nullptr, shown, explorer, 0, WINEVENT_OUTOFCONTEXT);
 }
 
 class RealTaskbar : public TaskbarControl {
@@ -58,7 +88,7 @@ class RealTaskbar : public TaskbarControl {
         if (restored_) { CloseHandle(restored_); restored_ = nullptr; }
     }
 public:
-    ~RealTaskbar() override { stopSettling(); stopGuard(false); }
+    ~RealTaskbar() override { stopKeeping(); stopGuard(false); }
     int state() override {
         APPBARDATA bar{sizeof(bar)};
         bar.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
@@ -74,7 +104,7 @@ public:
         return true;
     }
     bool restore(int original) override {
-        stopSettling();
+        stopKeeping();
         bool done = putBack(original);
         stopGuard(true);
         hidden_ = false;
