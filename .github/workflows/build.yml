@@ -43,3 +43,14 @@ jobs:
             build/Perch.exe
             build/installer/PerchSetup.exe
           if-no-files-found: error
+
+      # Installs, updates while Perch is open and hides the taskbar, and uninstalls. It refuses to run on a
+      # PC where Perch is installed, so it runs here, on a fresh machine.
+      - name: Python for the installer test
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Test the installer
+        shell: powershell
+        run: python tools/verify-installer.py

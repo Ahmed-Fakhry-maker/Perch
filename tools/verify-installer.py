@@ -29,6 +29,10 @@ user32.EnumWindows.argtypes = [CALLBACK, wintypes.LPARAM]
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+user32.FindWindowW.restype = wintypes.HWND
+kernel32 = ctypes.WinDLL("kernel32")
+kernel32.WritePrivateProfileStringW.argtypes = [wintypes.LPCWSTR] * 4
 
 
 def powershell(script):
@@ -48,6 +52,11 @@ def installed_processes():
     """Only the copy this test installed, never another running Perch."""
     found = powershell(f"Get-Process Perch -ErrorAction SilentlyContinue | Where-Object Path -eq '{APP / 'Perch.exe'}' | ForEach-Object Id; exit 0")
     return {int(line) for line in found.split()}
+
+
+def command_lines(processes):
+    found = powershell("Get-CimInstance Win32_Process -Filter \"Name='Perch.exe'\" | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }")
+    return {int(pid): line for pid, _, line in (row.partition(" ") for row in found.splitlines()) if int(pid) in processes}
 
 
 def main_windows(processes):
@@ -133,16 +142,25 @@ def main():
                 db.execute("INSERT INTO tasks(title,created_at,updated_at) VALUES('Kept task',1,1)")
             print("PASS: the desktop icon's program opens and saves tasks.")
 
-            # Update while Perch is open, over files that differ.
+            # Update while Perch is open and its dock hides the taskbar, over files that differ. Hiding the
+            # taskbar starts a helper copy of Perch with no window, which Windows' Restart Manager cannot close.
+            for key in ("Dock", "DockTaskbar"):
+                assert kernel32.WritePrivateProfileStringW("Extras", key, "1", str(data / "settings.ini"))
             subprocess.Popen([target, "--background", "--data-dir", str(data)])
             old = wait(lambda: main_windows(installed_processes()) and installed_processes(), "Perch to reopen")
+            taskbar = bool(user32.FindWindowW("Shell_TrayWnd", None))
+            if taskbar:
+                old = wait(lambda: len(installed_processes()) == 2 and installed_processes(), "the taskbar helper to start")
             (APP / "README.txt").write_text("old version")
             assert run(setup, output / "update.log") == 0, "Update failed"
             assert "old version" not in (APP / "README.txt").read_text(encoding="utf-8"), "Files were not updated"
             new = wait(lambda: main_windows(installed_processes()) and installed_processes(), "Perch to open again after the update")
             assert not old & new, "The old copy is still running"
+            reopened = list(command_lines(new).values())
+            assert any("--background" in line and str(data) in line for line in reopened), f"Reopened differently: {reopened}"
             assert titles(data / "tasks.db") == ["Kept task"], "The update changed the tasks"
-            print("PASS: an update closes Perch, replaces it, opens it again and keeps tasks.")
+            print("PASS: an update closes Perch" + (" while it hides the taskbar" if taskbar else " (no taskbar here to hide)") +
+                  ", replaces it, opens it again with the same data and keeps tasks.")
 
             assert run(uninstall, output / "refused.log") != 0 and (APP / "Perch.exe").is_file(), "Uninstalled while open"
             exit_perch()
