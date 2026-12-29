@@ -14,12 +14,16 @@ protected:
     virtual Rows rows() const { return {}; }             // how much there is, and how much of it is in view at once
     virtual void compose(int from) = 0;                  // puts what is in view, starting at `from`, on a row 720 wide
     int from() const { return from_; }
-    // As drawn in the design, 720 wide. A narrower row brings the parts closer together; squares stay square.
+    // As drawn in the design, 720 wide. A narrower row brings the parts closer together; squares stay square and
+    // shrink with it. A wider row never makes a square taller than drawn, so it cannot reach the row below.
     void put(HWND control, double x, int y, double width, int height) {
         if (!control) return;
         auto at = [&](double value) { return static_cast<int>(std::lround(value * scale_)); };
         int left = at(x), right = at(x + width);
-        if (width == height) { y += (height - (right - left)) / 2; height = right - left; }
+        if (width == height) {
+            int side = std::min(right - left, height);
+            left += (right - left - side) / 2; right = left + side; y += (height - side) / 2; height = side;
+        }
         shown_.insert(control); place(control, left, y, right - left, height);
     }
     // A round button inside the right end of a field with that right edge, which must have a reserve of `inField`.
