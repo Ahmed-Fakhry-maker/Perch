@@ -18,7 +18,7 @@ jobs:
     runs-on: windows-2022
     steps:
       - name: Get the source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install Inno Setup 6
         shell: powershell
@@ -36,7 +36,7 @@ jobs:
 
       - name: Keep the files
         id: upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: Perch-${{ github.sha }}
           path: |

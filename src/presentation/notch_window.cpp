@@ -641,7 +641,9 @@ struct NotchWindow::Impl {
                 }
                 continue;
             }
-            if(std::find(keep.begin(),keep.end(),id)==keep.end()&&IsWindowVisible(child)) {
+            // The control's own flag: IsWindowVisible is false for every control while the notch itself is hidden,
+            // and a control left showing then reappears over the new layout when the notch comes back.
+            if(std::find(keep.begin(),keep.end(),id)==keep.end()&&(GetWindowLongPtrW(child,GWL_STYLE)&WS_VISIBLE)) {
                 if(GetFocus()==child) {
                     if(noting()&&isTab(id))hiddenFocus=id;
                     SetFocus(content);
