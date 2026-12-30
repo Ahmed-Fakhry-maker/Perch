@@ -15,18 +15,43 @@ constexpr int previewWidth = 220, pictureHeight = 130, titleHeight = 28, preview
 // The notch's colors, so the dock looks like part of it.
 struct Colors {
     COLORREF bar, raised, text, muted, accent, edge;
-    bool contrast = false;
+    bool contrast = false, dark = false;
     Colors() {
         ui::Palette p; p.update();
-        bar = p.canvas; raised = p.field; text = p.text; muted = p.muted; accent = p.accent; edge = p.edge; contrast = p.highContrast;
+        bar = p.canvas; raised = p.field; text = p.text; muted = p.muted; accent = p.accent; edge = p.edge; contrast = p.highContrast; dark = p.dark;
     }
 };
+// Windows' "Transparency effects" setting, on unless it was turned off.
+bool transparencyOn() {
+    DWORD on = 1, size = sizeof(on);
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"EnableTransparency", RRF_RT_REG_DWORD, nullptr, &on, &size);
+    return on != 0;
+}
+// Asks Windows to blur what is behind the window, inside its region. The call is not in the SDK, so it is
+// looked up; where it is missing or refused the glass look stays nearly solid.
+bool blurBehind(HWND window, bool on) {
+    struct Accent { int state, flags; DWORD color; int animation; };
+    struct Data { int attribute; void* data; SIZE_T size; };
+    using Set = BOOL(WINAPI*)(HWND, Data*);
+    static const Set set = reinterpret_cast<Set>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute")));
+    if (!set) return false;
+    Accent accent{on ? 3 : 0, 0, 0, 0}; // ACCENT_ENABLE_BLURBEHIND, or ACCENT_DISABLED
+    Data data{19, &accent, sizeof(accent)}; // WCA_ACCENT_POLICY
+    return set(window, &data) != FALSE;
+}
 Gdiplus::Color argb(COLORREF c, BYTE alpha = 255) { return Gdiplus::Color(alpha, GetRValue(c), GetGValue(c), GetBValue(c)); }
 void roundRect(Gdiplus::GraphicsPath& path, float x, float y, float w, float h, float r) {
     float d = std::min(2 * r, std::min(w, h));
     path.AddArc(x, y, d, d, 180, 90); path.AddArc(x + w - d, y, d, d, 270, 90);
     path.AddArc(x + w - d, y + h - d, d, d, 0, 90); path.AddArc(x, y + h - d, d, d, 90, 90);
     path.CloseFigure();
+}
+// The light along a glass edge: bright at the top, fading toward the bottom.
+void glassRim(Gdiplus::Graphics& g, float x, float y, float w, float h, float r, bool dark, float width) {
+    using namespace Gdiplus;
+    GraphicsPath rim; roundRect(rim, x, y, w, h, r);
+    LinearGradientBrush light(PointF(0, y - 1), PointF(0, y + h + 1), Color(dark ? 150 : 230, 255, 255, 255), Color(dark ? 18 : 70, 255, 255, 255));
+    Pen pen(&light, width); g.DrawPath(&pen, &rim);
 }
 // An icon as a picture that keeps its soft edges. GDI+ alone drops the transparency of icons.
 std::shared_ptr<Gdiplus::Bitmap> iconPicture(HICON icon) {
@@ -145,19 +170,30 @@ void DockWindow::draw() {
     HBITMAP surface = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
     if (!surface) { DeleteDC(memory); ReleaseDC(nullptr, screen); return; }
     HGDIOBJ old = SelectObject(memory, surface);
+    Colors c;
+    DockLook look = dockLook(options_.glass, transparencyOn(), c.contrast, c.dark);
+    if (look.blur != blurred_) blurred_ = blurBehind(window_, look.blur) && look.blur;
+    if (look.blur && !blurred_) look = dockLook(options_.glass, false, c.contrast, c.dark); // Windows would not blur
+    RECT barBox{}, tagBox{};
     {
         using namespace Gdiplus;
         Bitmap canvas(w, h, w * 4, PixelFormat32bppPARGB, static_cast<BYTE*>(bits));
         Graphics g(&canvas);
         g.SetSmoothingMode(SmoothingModeAntiAlias); g.SetPixelOffsetMode(PixelOffsetModeHalf);
         g.SetInterpolationMode(InterpolationModeHighQualityBicubic); g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-        Colors c;
         const auto& items = model_.items();
         int n = static_cast<int>(items.size());
         float barWidth = static_cast<float>(px(pad * 2 + n * iconSize + std::max(0, n - 1) * gap)), left = (w - barWidth) / 2;
-        GraphicsPath bar; roundRect(bar, left + .5f, px(headroom) + .5f, barWidth - 1, px(barHeight) - 1.f, static_cast<float>(px(18)));
-        SolidBrush fill(argb(c.bar, c.contrast ? 255 : 240)); g.FillPath(&fill, &bar);
-        Pen edge(argb(c.edge, c.contrast ? 255 : 120), static_cast<float>(std::max(1, px(1)))); g.DrawPath(&edge, &bar);
+        float top = static_cast<float>(px(headroom)), height = static_cast<float>(px(barHeight)), radius = static_cast<float>(px(18)), line = static_cast<float>(std::max(1, px(1)));
+        barBox = {static_cast<LONG>(left), px(headroom), static_cast<LONG>(left + barWidth + .5f), px(headroom + barHeight)};
+        GraphicsPath bar; roundRect(bar, left + .5f, top + .5f, barWidth - 1, height - 1.f, radius);
+        SolidBrush fill(argb(c.bar, look.fill)); g.FillPath(&fill, &bar);
+        if (look.glass) { // a sheen over the upper half, and light along the rim
+            LinearGradientBrush sheen(PointF(0, top - 1), PointF(0, top + height * .55f + 1), Color(c.dark ? 40 : 110, 255, 255, 255), Color(0, 255, 255, 255));
+            g.SetClip(&bar); g.FillRectangle(&sheen, left, top, barWidth, height * .55f); g.ResetClip();
+            glassRim(g, left + .5f + line, top + .5f + line, barWidth - 1 - 2 * line, height - 1.f - 2 * line, radius - line, c.dark, line);
+        }
+        Pen edge(look.glass ? Color(c.dark ? 110 : 45, 0, 0, 0) : argb(c.edge, c.contrast ? 255 : 120), line); g.DrawPath(&edge, &bar);
         FontFamily family(L"Segoe UI");
         Font letter(&family, static_cast<REAL>(px(18)), FontStyleBold, UnitPixel), name(&family, static_cast<REAL>(px(12)), FontStyleRegular, UnitPixel);
         StringFormat centered; centered.SetAlignment(StringAlignmentCenter); centered.SetLineAlignment(StringAlignmentCenter);
@@ -173,6 +209,10 @@ void DockWindow::draw() {
             float size = static_cast<float>(px(lifted ? bigIcon : iconSize));
             float cy = px(headroom) + px(barHeight) / 2.f - px(3) - (lifted ? px(3) : 0);
             RectF box(cx - size / 2, cy - size / 2, size, size);
+            if (look.glass) { // a soft shadow under it, so it sits on the glass
+                SolidBrush shade(Color(c.dark ? 70 : 40, 0, 0, 0));
+                g.FillEllipse(&shade, cx - size * .38f, box.GetBottom() - px(3), size * .76f, static_cast<REAL>(px(6)));
+            }
             if (auto pic = picture(item)) g.DrawImage(pic.get(), box);
             else { // the first letter of its name on a tile
                 GraphicsPath tile; roundRect(tile, box.X, box.Y, box.Width, box.Height, size / 4);
@@ -202,11 +242,23 @@ void DockWindow::draw() {
             float lw = std::min(measured.Width + px(18), static_cast<REAL>(w)), lh = static_cast<float>(px(24));
             float cx = (slots_[hover_].left + slots_[hover_].right) / 2.f, lx = std::max(0.f, std::min(cx - lw / 2, w - lw)), ly = static_cast<float>(px(headroom - 30));
             GraphicsPath tag; roundRect(tag, lx, ly, lw, lh, static_cast<float>(px(8)));
-            SolidBrush tagFill(argb(c.raised, c.contrast ? 255 : 245)), ink(argb(c.text));
+            tagBox = {static_cast<LONG>(lx), static_cast<LONG>(ly), static_cast<LONG>(lx + lw + .5f), static_cast<LONG>(ly + lh + .5f)};
+            SolidBrush tagFill(argb(c.raised, c.contrast ? 255 : look.blur ? 200 : 245)), ink(argb(c.text));
             g.FillPath(&tagFill, &tag);
+            if (look.glass) glassRim(g, lx + .5f, ly + .5f, lw - 1, lh - 1, static_cast<float>(px(8)), c.dark, line);
             g.DrawString(label.c_str(), -1, &name, RectF(lx + px(6), ly, lw - px(12), lh), &centered, &ink);
         }
     }
+    // Windows blurs everything inside the window's region, so while it blurs the region is the bar and its name tag.
+    if (blurred_) {
+        HRGN shape = CreateRoundRectRgn(barBox.left, barBox.top, barBox.right + 1, barBox.bottom + 1, px(36), px(36));
+        if (tagBox.right > tagBox.left) {
+            HRGN tag = CreateRoundRectRgn(tagBox.left, tagBox.top, tagBox.right + 1, tagBox.bottom + 1, px(16), px(16));
+            CombineRgn(shape, shape, tag, RGN_OR); DeleteObject(tag);
+        }
+        if (!SetWindowRgn(window_, shape, FALSE)) DeleteObject(shape);
+        shaped_ = true;
+    } else if (shaped_) { SetWindowRgn(window_, nullptr, FALSE); shaped_ = false; }
     POINT origin{0, 0}, at{place_.left, place_.top}; SIZE size{w, h};
     BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
     UpdateLayeredWindow(window_, screen, &at, &size, memory, &origin, 0, &blend, ULW_ALPHA);

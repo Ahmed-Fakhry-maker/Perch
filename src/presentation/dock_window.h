@@ -11,7 +11,7 @@ namespace dayapp {
 // their windows. It steps aside for full-screen apps, and for windows that need its place.
 class DockWindow {
 public:
-    struct Options { bool previews = true, makeRoom = true; };
+    struct Options { bool previews = true, makeRoom = true, glass = false; };
     struct Actions {
         std::function<void(const std::wstring& path, bool pin)> pin;
         std::function<void(std::size_t from, std::size_t to)> move; // a kept program to a new place
@@ -35,6 +35,7 @@ private:
     HWND window_ = nullptr, preview_ = nullptr;
     int dpi_ = 96, hover_ = -1, pressed_ = -1, previewItem_ = -1, thumbHover_ = -1, polls_ = 0;
     bool on_ = false, revealed_ = false, tracking_ = false, previewTracking_ = false;
+    bool blurred_ = false, shaped_ = false; // Windows blurs behind the glass bar, and the window is cut to its shape
     // A kept program being dragged: the one pressed (pressed_), where it would land, and the pointer.
     bool dragging_ = false;
     int dropAt_ = -1;

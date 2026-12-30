@@ -495,6 +495,18 @@ void dockTools(Notch& n, const std::wstring& directory) {
     expect(place.bottom <= screen.rcWork.bottom && place.bottom >= screen.rcWork.bottom - 40 && middle >= -2 && middle <= 2, "at the bottom of the screen, in the middle");
     snapshot(dock, L"dock");
     checkFit(settings, "dock");
+    PostMessageW(settings, WM_KEYDOWN, VK_NEXT, 0); pump(n.app, 50);
+    expect(IsWindowVisible(GetDlgItem(settings, 1815)) != FALSE, "the glass look is on the next page");
+    press(settings, 1815);
+    pump(n.app, 100);
+    expect(extra(directory, L"DockGlass") == L"1" && IsWindowVisible(dock), "the glass look is remembered, and the dock stays");
+    snapshot(dock, L"dock-glass");
+    checkFit(settings, "dock, glass");
+    snapshot(n.notch, L"dock-settings-glass");
+    press(settings, 1815);
+    expect(extra(directory, L"DockGlass") == L"0", "and the solid look comes back");
+    PostMessageW(settings, WM_KEYDOWN, VK_PRIOR, 0); pump(n.app, 50);
+    expect(IsWindowVisible(GetDlgItem(settings, 1812)) != FALSE, "back to the first page");
     press(settings, 1812);
     expect(extra(directory, L"DockTaskbar") == L"1" && extra(directory, L"TaskbarRestore") == L"3" && windowText(n.notch).find(L"The taskbar is hidden.") == 0, "the taskbar hides, and what to put back is kept");
     pump(n.app, 100); // so the picture shows the box ticked

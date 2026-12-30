@@ -48,6 +48,23 @@ inline std::size_t dropPlace(const std::vector<long>& middles, long x) {
     }
     return best;
 }
+// How the dock's bar is painted. The glass look lets the screen behind show through, blurred,
+// with a bright rim along the top. Without Windows' transparency effects it stays nearly solid,
+// and high contrast always gets the plain solid bar.
+struct DockLook {
+    bool glass = false;      // the gloss and rim of glass
+    bool blur = false;       // Windows blurs what is behind the bar
+    unsigned char fill = 240; // how much of the bar's own color covers what is behind, of 255
+};
+inline DockLook dockLook(bool glassChosen, bool transparencyOn, bool highContrast, bool dark) {
+    DockLook look;
+    if (highContrast) { look.fill = 255; return look; }
+    if (!glassChosen) return look;
+    look.glass = true;
+    look.blur = transparencyOn;
+    look.fill = transparencyOn ? (dark ? 140 : 120) : 235;
+    return look;
+}
 struct DockItem {
     std::wstring key, path, name;
     bool pinned = false;

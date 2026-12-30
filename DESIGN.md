@@ -1,6 +1,6 @@
 # Perch interface
 
-One surface does everything: a notch at the top of the screen. Tasks, tools, settings and the question before exiting all open in it, at one size: a row of tabs and a row of content. The dock, once turned on, is the one other window: a bar at the bottom of the screen in the notch's colors. Brand line: **A quiet place for what's next.**
+One surface does everything: a notch at the top of the screen. Tasks, tools, settings and the question before exiting all open in it, at one size: a row of tabs and a row of content. The dock, once turned on, is the one other window: a bar at the bottom of the screen in the notch's colors. Its **Glass look** setting lets the screen behind show through, blurred by Windows, with a sheen and a light rim along the top; without Windows' transparency effects it stays nearly solid, and high contrast always gets the solid bar. Brand line: **A quiet place for what's next.**
 
 ## Palette
 

@@ -110,11 +110,21 @@ void reordering() {
            "A drag lands in the kept place nearest the pointer, never past the last");
     expect(dropPlace(std::vector<long>{40}, 400) == 0, "With one kept program it stays where it is");
 }
+void looks() {
+    auto solid = dockLook(false, true, false, true);
+    expect(!solid.glass && !solid.blur && solid.fill == 240, "The usual bar is nearly solid, without glass");
+    auto glass = dockLook(true, true, false, true), light = dockLook(true, true, false, false);
+    expect(glass.glass && glass.blur && glass.fill < 200 && light.glass && light.blur && light.fill < 200, "Glass lets the blurred screen show through, light or dark");
+    auto noEffects = dockLook(true, false, false, true);
+    expect(noEffects.glass && !noEffects.blur && noEffects.fill >= 230, "Without Windows' transparency effects, glass keeps its sheen but stays nearly solid");
+    auto contrast = dockLook(true, true, true, true), contrastSolid = dockLook(false, true, true, false);
+    expect(!contrast.glass && !contrast.blur && contrast.fill == 255 && contrastSolid.fill == 255, "High contrast is always solid");
+}
 }
 int main() {
     try {
-        rules(); grouping(); reordering(); stepping(); guard(); standIn();
-        std::cout << "PASS: " << checks << " dock checks (window rules, kept programs and their order, stepping aside, taskbar guard; stand-in windows and taskbar only).\n";
+        rules(); grouping(); reordering(); looks(); stepping(); guard(); standIn();
+        std::cout << "PASS: " << checks << " dock checks (window rules, kept programs and their order, solid and glass looks, stepping aside, taskbar guard; stand-in windows and taskbar only).\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "FAIL after " << checks << ": " << error.what() << "\n";
