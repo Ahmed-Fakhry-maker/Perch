@@ -58,8 +58,8 @@ jobs:
         shell: powershell
         run: python tools/verify-installer.py
 
-      # A version tag drafts its release with the tested files and their checksums.
-      # Read the draft, write its notes and publish it by hand.
+      # A version tag drafts its release with the tested files and their checksums, or adds them
+      # to the release made on GitHub with that tag. Write its notes and publish it by hand.
       - name: Draft the release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: powershell
@@ -69,5 +69,11 @@ jobs:
           $files = 'build/installer/PerchSetup.exe', 'dist/Perch-Windows.zip', 'dist/Perch-Portable-Windows.zip'
           $sums = $files | ForEach-Object { (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower() + '  ' + (Split-Path $_ -Leaf) + "`n" }
           [IO.File]::WriteAllText("$PWD/build/SHA256SUMS.txt", ($sums -join ''))
-          gh release create $env:GITHUB_REF_NAME @files build/SHA256SUMS.txt --draft --verify-tag --title ('Perch ' + $env:GITHUB_REF_NAME.Substring(1)) --notes 'Draft: write the notes, then publish.'
-          if ($LASTEXITCODE -ne 0) { throw 'The release could not be drafted.' }
+          # A release made on GitHub with this tag gets the files instead of a new draft.
+          $existing = gh release list --limit 100 --json tagName --jq '.[].tagName'
+          if ($existing -contains $env:GITHUB_REF_NAME) {
+              gh release upload $env:GITHUB_REF_NAME @files build/SHA256SUMS.txt --clobber
+          } else {
+              gh release create $env:GITHUB_REF_NAME @files build/SHA256SUMS.txt --draft --verify-tag --title ('Perch ' + $env:GITHUB_REF_NAME.Substring(1)) --notes 'Draft: write the notes, then publish.'
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'The release files could not be added.' }
