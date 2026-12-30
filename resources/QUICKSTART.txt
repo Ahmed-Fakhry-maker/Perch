@@ -73,6 +73,10 @@ your clicks go to the tab or button underneath. You can let go of Ctrl before yo
 click. It turns solid again when the pointer leaves. The notch stays over
 full-screen apps and other always-on-top windows too, except games that take over
 the whole display. With several screens, it moves to the screen you are using.
+To have it step aside instead, turn on Hide behind windows in Settings > Notch.
+While a window covers the closed notch, it hides. Rest the pointer at the top
+edge of the screen to bring it back. A click on that edge goes to the window
+underneath.
 
 STOPWATCH
 Space starts and pauses, L records a lap, R resets, Ctrl+E exports. It keeps running

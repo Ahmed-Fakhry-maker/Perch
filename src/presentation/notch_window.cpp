@@ -6,6 +6,7 @@
 #include "compact_parts.h"
 #include "dissolve.h"
 #include "tool_panel.h"
+#include "../application/notch_tuck.h"
 #include "../domain/quick_capture.h"
 #include "../platform/task_time.h"
 #include <commctrl.h>
@@ -20,6 +21,7 @@ namespace dayapp {
 namespace {
 const wchar_t* backdropClass=L"Perch.NotchBackdrop";
 const wchar_t* contentClass=L"Perch.Notch";
+const wchar_t* edgeClass=L"Perch.NotchEdge";
 enum class View { Closed, Tasks, Capture, Categories, Search, Tool };
 enum Id { Main=3001, MiniAdd, Close, ShowTasks, Entry=3006, EntryAdd, Undo=3009,
           When, Important, Remind, AssistA, AssistB, AssistC, Keep, Add, Existing, Anyway,
@@ -27,7 +29,7 @@ enum Id { Main=3001, MiniAdd, Close, ShowTasks, Entry=3006, EntryAdd, Undo=3009,
           MediaInfo=3035, MediaPrevious, MediaToggle, MediaNext, OpenSearch,
           Check=3050, Title=3060, Star=3070, Activity=3080, Tile=3100, Result=3120, CategoryTab=3130, ListTab=3140, ToolTab=3150, MoreResults=3160,
           ToolButton=3170, ListTrack=3180 };
-enum Timer { Feedback=2, RowDone, Parse, Notice, Pointer };
+enum Timer { Feedback=2, RowDone, Parse, Notice, Pointer, Tuck };
 constexpr double seeThroughOpacity=.15;
 constexpr int closedLimit=388; // the closed notch never gets wider
 // The task view: what you type and two shortcuts on the left, three tasks on the right.
@@ -128,6 +130,13 @@ struct NotchWindow::Impl {
     bool on=false,temporary=false,capsule=false,refreshing=false,activating=false;
     bool watching=false,seeThrough=false;
     SeeThrough peek;
+    // Hide behind windows (NotchTuck): the window that covers the closed notch, and the strip that brings it back.
+    NotchTuck tuck;
+    HWND cover=nullptr,strip=nullptr;
+    RECT stripAt{};
+    bool tuckTimer=false,alerting=false,wasTucked=false; // wasTucked: what the windows last showed
+    UINT stripPress=0; // the button pressed on the strip, until it is released
+    std::vector<HWINEVENTHOOK> coverHooks;
     HMONITOR monitor=nullptr;
     int dpi=96,anchorX=0,anchorY=0;
     // Body sizes in DIPs, without shoulders.
@@ -190,8 +199,9 @@ struct NotchWindow::Impl {
 
     explicit Impl(NotchHost& owner):host(owner){shell.update();}
     ~Impl() {
-        ui::Motion::shared().stop(this);releaseSurface();
-        for(HWND part:{content,backdrop})if(part&&dropTarget)RevokeDragDrop(part);
+        ui::Motion::shared().stop(this);releaseSurface();hookCovers(false);
+        for(HWND part:{content,backdrop,strip})if(part&&dropTarget)RevokeDragDrop(part);
+        if(strip){SetWindowLongPtrW(strip,GWLP_USERDATA,0);DestroyWindow(strip);}
         if(dropTarget)dropTarget->Release();
         if(content){SetWindowLongPtrW(content,GWLP_USERDATA,0);DestroyWindow(content);}
         if(backdrop){SetWindowLongPtrW(backdrop,GWLP_USERDATA,0);DestroyWindow(backdrop);}
@@ -371,6 +381,7 @@ struct NotchWindow::Impl {
             if(dropHover==on)return;
             dropHover=on;
             if(view==View::Closed){loadActivity();tickClosed();}
+            checkTuck();
         } catch(const std::exception& error){try {fail(error);}catch(...){}}
     }
     void dropped(const std::vector<std::wstring>& paths) {
@@ -397,7 +408,8 @@ struct NotchWindow::Impl {
     bool shown() const {return on||temporary;}
     void apply() {
         if(!content)return;
-        if(!shown()){stopWatching();ShowWindow(content,SW_HIDE);ShowWindow(backdrop,SW_HIDE);appliedRegion={};return;}
+        wasTucked=tucked();
+        if(!shown()||wasTucked){stopWatching();ShowWindow(content,SW_HIDE);ShowWindow(backdrop,SW_HIDE);appliedRegion={};return;}
         int fullWidth=px(contentWidth),fullHeight=px(std::max<double>(height,targetHeight));
         RECT now{};GetWindowRect(content,&now);
         RECT next{anchorX-fullWidth/2,anchorY,anchorX-fullWidth/2+fullWidth,anchorY+fullHeight};
@@ -415,6 +427,7 @@ struct NotchWindow::Impl {
         if(!growing)drawBackdrop();
     }
     void drawBackdrop() {
+        if(tucked())return;
         float s=static_cast<float>(px(shoulder()));
         int w=px(width)+2*static_cast<int>(s),h=px(height);
         if(!ensureSurface(w,h))return;
@@ -1038,6 +1051,10 @@ struct NotchWindow::Impl {
         media=snapshot.media;mediaPlaying=snapshot.mediaPlaying;canPrevious=snapshot.mediaCanPrevious;canNext=snapshot.mediaCanNext;
         mediaView=media?describeActivity(mediaActivity(snapshot),snapshot):NotchView();
         if(dropHover&&view==View::Closed)compact=describeActivity(NotchActivity::Drop,snapshot);
+        // A notch that stepped aside comes back for a moment with something worth seeing.
+        bool alert=worthSeeing(snapshot);
+        if(alert&&!alerting)tuck.peek(GetTickCount64(),4000);
+        alerting=alert;
     }
     void show(View next,bool animate=true) {
         // Between two screens of the same size the new one fades in over the old one, and nothing moves.
@@ -1055,8 +1072,8 @@ struct NotchWindow::Impl {
             if(filter!=Filter::All||first){chooseList(Filter::All);load();}
             finding=false;hiddenFocus=0;saveProblem.clear();
         }
-        if(view==View::Closed){arrangeWhenClosed(animate);return;}
-        resizeForView(animate);
+        if(view==View::Closed)arrangeWhenClosed(animate);else resizeForView(animate);
+        checkTuck(); // an open notch stays; a closed one may step aside again
     }
     void arrangeWhenClosed(bool animate) {
         // The open layout stays until the silhouette has shrunk, then the compact one appears.
@@ -1603,6 +1620,7 @@ struct NotchWindow::Impl {
             if(w==RowDone)finishRow();else if(w==Parse)parse();
             else if(w==Feedback){KillTimer(content,Feedback);tick();}
             else if(w==Pointer)followPointer();
+            else if(w==Tuck)checkTuck();
             else if(w==Notice) {
                 KillTimer(content,Notice);
                 if(!message.empty()&&view!=View::Closed){message.clear();messageIsError=false;resizeForView(true);}
@@ -1674,6 +1692,7 @@ struct NotchWindow::Impl {
     void reposition() {
         anchor();
         if(view==View::Closed)resize(compactWidth(),compactHeight(),false);else resizeForView(false);
+        checkCover();
     }
     // Other always-on-top windows, full-screen apps among them, can cover the notch. It goes back above them,
     // so it stays where the eye and the pointer expect it.
@@ -1752,12 +1771,151 @@ struct NotchWindow::Impl {
         applyAlpha();
         if(shown())drawBackdrop();
     }
+    // Hide behind windows -------------------------------------------------------------------
+    // While a window covers the closed notch, it steps aside. A thin strip along the top edge, as wide as the closed
+    // notch, brings it back when the pointer rests there. Window events say when to look again, so nothing polls.
+    bool stepsAside() const {return content&&on&&host.notchStepsAside();}
+    bool tucked() const {return on&&!temporary&&view==View::Closed&&!dropHover&&tuck.away();}
+    RECT closedArea() const { // where the closed notch is, or would be
+        int w=view==View::Closed?targetWidth:compactWidth(),h=view==View::Closed?targetHeight:compactHeight();
+        int half=px(w)/2+px(11);
+        return {anchorX-half,anchorY,anchorX+half,anchorY+px(h)};
+    }
+    CoverCandidate describe(HWND window) const {
+        CoverCandidate c;
+        if(!window||!IsWindow(window)||!IsWindowVisible(window)||IsIconic(window)||transient(window))return c;
+        DWORD process=0;GetWindowThreadProcessId(window,&process);
+        if(process==GetCurrentProcessId())return c;
+        wchar_t name[64]{};GetClassNameW(window,name,64);
+        if(!std::wcscmp(name,L"WorkerW")||!std::wcscmp(name,L"Progman"))return c; // the desktop
+        if(GetWindowLongPtrW(window,GWL_EXSTYLE)&WS_EX_TRANSPARENT)return c;      // clicks go through it anyway
+        DWORD cloaked=0;
+        if(SUCCEEDED(DwmGetWindowAttribute(window,DWMWA_CLOAKED,&cloaked,sizeof(cloaked)))&&cloaked)return c; // on another desktop
+        // The frame that shows, without the invisible edges used for resizing.
+        RECT r{};
+        if(FAILED(DwmGetWindowAttribute(window,DWMWA_EXTENDED_FRAME_BOUNDS,&r,sizeof(r)))&&!GetWindowRect(window,&r))return c;
+        c.usable=true;c.sameScreen=MonitorFromWindow(window,MONITOR_DEFAULTTONULL)==monitor;
+        c.left=r.left;c.top=r.top;c.right=r.right;c.bottom=r.bottom;
+        return c;
+    }
+    static Impl*& hooked() {static Impl* owner=nullptr;return owner;}
+    static void CALLBACK coverEvent(HWINEVENTHOOK,DWORD event,HWND window,LONG object,LONG child,DWORD,DWORD) {
+        Impl* self=hooked();
+        if(!self)return;
+        if(event>=EVENT_OBJECT_DESTROY) { // object events count only for the window that covers, or the one in use as it moves
+            if(object!=OBJID_WINDOW||child!=CHILDID_SELF||!window)return;
+            if(window!=self->cover&&(event!=EVENT_OBJECT_LOCATIONCHANGE||window!=GetForegroundWindow()))return;
+        }
+        try {self->checkCover();}catch(...){}
+    }
+    void hookCovers(bool want) {
+        if(want==!coverHooks.empty())return;
+        if(!want) {
+            for(auto hook:coverHooks)UnhookWinEvent(hook);
+            coverHooks.clear();
+            if(hooked()==this)hooked()=nullptr;
+            return;
+        }
+        hooked()=this;
+        const DWORD ranges[][2]={{EVENT_SYSTEM_FOREGROUND,EVENT_SYSTEM_FOREGROUND},{EVENT_SYSTEM_MOVESIZEEND,EVENT_SYSTEM_MOVESIZEEND},
+            {EVENT_SYSTEM_MINIMIZESTART,EVENT_SYSTEM_MINIMIZEEND},{EVENT_OBJECT_DESTROY,EVENT_OBJECT_HIDE},
+            {EVENT_OBJECT_LOCATIONCHANGE,EVENT_OBJECT_LOCATIONCHANGE},{EVENT_OBJECT_CLOAKED,EVENT_OBJECT_UNCLOAKED}};
+        for(auto& range:ranges)
+            if(auto hook=SetWinEventHook(range[0],range[1],nullptr,coverEvent,0,0,WINEVENT_OUTOFCONTEXT|WINEVENT_SKIPOWNPROCESS))coverHooks.push_back(hook);
+    }
+    void checkCover() {
+        bool want=stepsAside();
+        hookCovers(want);
+        tuck.setEnabled(want);
+        HWND next=nullptr;
+        if(want) {
+            RECT a=closedArea();HWND front=GetForegroundWindow();
+            next=reinterpret_cast<HWND>(chooseCover(reinterpret_cast<std::uintptr_t>(front),describe(front),reinterpret_cast<std::uintptr_t>(cover),describe(cover),
+                a.left,a.top,a.right,a.bottom));
+        }
+        cover=next;
+        tuck.setCovered(next!=nullptr);
+        checkTuck();
+    }
+    void checkTuck() {
+        if(!content)return;
+        auto now=GetTickCount64();
+        POINT p{};GetCursorPos(&p);
+        bool onStrip=!stripPress&&strip&&IsWindowVisible(strip)&&PtInRect(&stripAt,p);
+        bool inUse=view!=View::Closed||dropHover||temporary||(IsWindowVisible(content)&&pointerOver());
+        tuck.update(onStrip,inUse,now);
+        if(tucked()!=wasTucked)apply(); // also after a cover came or went, or the setting changed
+        syncStrip(now);
+    }
+    void syncStrip(std::uint64_t now) {
+        bool want=on&&!temporary&&view==View::Closed&&tuck.stripShown(now);
+        MONITORINFO info{};info.cbSize=sizeof(info);
+        if(want&&(strip||createStrip())&&GetMonitorInfoW(monitor,&info)) {
+            RECT a=closedArea();
+            // On the top edge, where a pointer pushed up stops. Below a taskbar at the top, the strip is under it.
+            RECT at{a.left,info.rcWork.top,a.right,info.rcWork.top+std::max(2,px(2))};
+            if(!EqualRect(&at,&stripAt)||!IsWindowVisible(strip)) {
+                stripAt=at;
+                SetWindowPos(strip,HWND_TOPMOST,at.left,at.top,at.right-at.left,at.bottom-at.top,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+            }
+        } else if(strip&&IsWindowVisible(strip))ShowWindow(strip,SW_HIDE);
+        bool wait=view==View::Closed&&tuck.waiting(now); // an open notch stays; closing it looks again
+        if(wait&&!tuckTimer)tuckTimer=SetTimer(content,Tuck,40,nullptr)!=0;
+        else if(!wait&&tuckTimer){KillTimer(content,Tuck);tuckTimer=false;}
+    }
+    bool createStrip() {
+        auto instance=GetModuleHandleW(nullptr);
+        WNDCLASSEXW wc{};wc.cbSize=sizeof(wc);wc.hInstance=instance;wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
+        wc.hbrBackground=static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));wc.lpfnWndProc=edgeProcedure;wc.lpszClassName=edgeClass;
+        if(!RegisterClassExW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return false;
+        strip=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_LAYERED,edgeClass,L"",WS_POPUP,0,0,1,1,nullptr,nullptr,instance,this);
+        if(!strip)return false;
+        SetLayeredWindowAttributes(strip,0,1,LWA_ALPHA); // unseen, yet it still feels the pointer
+        if(dropTarget)RegisterDragDrop(strip,dropTarget);  // a file dragged to the edge brings the notch back
+        return true;
+    }
+    static LRESULT CALLBACK edgeProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
+        if(message==WM_NCCREATE)SetWindowLongPtrW(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(l)->lpCreateParams));
+        auto self=reinterpret_cast<Impl*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
+        if(self&&self->strip==hwnd) {
+            try {
+                switch(message) {
+                case WM_MOUSEACTIVATE:return MA_NOACTIVATE;
+                case WM_MOUSEMOVE:
+                    if(!(w&(MK_LBUTTON|MK_RBUTTON|MK_MBUTTON)))self->stripPress=0; // a release that went elsewhere
+                    self->checkTuck();return 0;
+                // Windows sends the rest of a press to the window it began on, so the strip keeps the press
+                // and hands the whole click on when the button comes up.
+                case WM_LBUTTONDOWN:case WM_RBUTTONDOWN:case WM_MBUTTONDOWN:self->stripPress=message;return 0;
+                case WM_LBUTTONUP:case WM_RBUTTONUP:case WM_MBUTTONUP:
+                    if(self->stripPress==message-1){self->stripPress=0;self->passClick(message-1);}
+                    return 0;
+                }
+            } catch(...) {}
+        }
+        return DefWindowProcW(hwnd,message,w,l);
+    }
+    // The strip never keeps a click, which was meant for a tab or a title bar: it steps away and Windows
+    // clicks the same button again on what is underneath. A second click soon after goes there by itself.
+    void passClick(UINT down) {
+        bool left=down==WM_LBUTTONDOWN,right=down==WM_RBUTTONDOWN;
+        if(GetSystemMetrics(SM_SWAPBUTTON))std::swap(left,right); // sent input is swapped again, as a real press is
+        DWORD flag=left?MOUSEEVENTF_LEFTDOWN:right?MOUSEEVENTF_RIGHTDOWN:MOUSEEVENTF_MIDDLEDOWN;
+        ShowWindow(strip,SW_HIDE);
+        auto now=GetTickCount64();tuck.passedClick(now);
+        // Where the pointer is now, which is where it was released unless it moved on at once.
+        INPUT input[2]{};
+        for(auto& one:input)one.type=INPUT_MOUSE;
+        input[0].mi.dwFlags=flag;input[1].mi.dwFlags=flag<<1; // each button's release is the flag after its press
+        SendInput(2,input,sizeof(INPUT));
+        syncStrip(now);
+    }
     void tick() {
         if(!content||!(on||temporary))return;
         stayAbove();followScreen();
         auto before=compact;auto shown=shortcuts;bool urgent=powerUrgent;int hadPrivacy=privacy,hadBird=bird;
         bool hadMedia=media,wasPlaying=mediaPlaying,couldGoBack=canPrevious,couldSkip=canNext;auto shownMedia=mediaView;
-        loadActivity();
+        loadActivity();checkCover(); // also catches a change no window event reported
         if(compact.activity==NotchActivity::Done)SetTimer(content,Feedback,300,nullptr);
         if(view==View::Closed) {
             if((animating()&&leaving)||(compact==before&&privacy==hadPrivacy&&bird==hadBird))return;
@@ -1786,7 +1944,7 @@ struct NotchWindow::Impl {
     }
     void refresh() {
         if(!content||!(on||temporary))return;
-        loadActivity();
+        loadActivity();checkCover();
         if(justCompleted)return; // finishRow reloads after its short feedback.
         load();
         if(view==View::Tasks){resizeForView(true);}
@@ -1809,9 +1967,10 @@ void NotchWindow::enable(bool on,HWND reference) {
         self.anchor(reference);self.create();self.anchor(reference);
         self.on=true;self.load();self.loadActivity();
         if(self.view==View::Closed)self.resize(self.compactWidth(),self.compactHeight(),false);
+        self.checkCover();
     } else {
         if(self.view!=View::Closed)self.collapse(false);
-        self.on=false;self.temporary=false;self.apply();
+        self.on=false;self.temporary=false;self.apply();self.checkCover();
     }
 }
 bool NotchWindow::enabled() const {return impl_->on;}

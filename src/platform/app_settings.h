@@ -21,7 +21,7 @@ class AppSettings {
             throw std::runtime_error("Could not save this setting. Check that your data folder is writable.");
     }
 public:
-    bool notch=true,notchPrayer=false,notchMedia=true,notchFollow=true;
+    bool notch=true,notchPrayer=false,notchMedia=true,notchFollow=true,notchAside=false;
     int shortcut=0,appearance=2; // 0 follows Windows, 1 light, 2 dark
     FocusDurations focus;
     bool importOffered=false,startupOffered=false;
@@ -30,6 +30,7 @@ public:
         notchPrayer=read(L"NotchPrayer",0)!=0;
         notchMedia=read(L"NotchMedia",1)!=0;
         notchFollow=read(L"NotchFollow",1)!=0;
+        notchAside=read(L"NotchAside",0)!=0;
         shortcut=read(L"CaptureShortcut",0);
         if(shortcut<0||shortcut>=captureShortcutCount)shortcut=0;
         focus.focus=FocusDurations::clamp(read(L"FocusMinutes",25));
@@ -43,7 +44,7 @@ public:
     }
     void save() const {
         write(L"Theme",appearance);
-        write(L"Notch",notch);write(L"NotchPrayer",notchPrayer);write(L"NotchMedia",notchMedia);write(L"NotchFollow",notchFollow);write(L"CaptureShortcut",shortcut);
+        write(L"Notch",notch);write(L"NotchPrayer",notchPrayer);write(L"NotchMedia",notchMedia);write(L"NotchFollow",notchFollow);write(L"NotchAside",notchAside);write(L"CaptureShortcut",shortcut);
         write(L"FocusMinutes",focus.focus);write(L"BreakMinutes",focus.rest);write(L"LongBreakMinutes",focus.longRest);
         write(L"ImportOffered",importOffered);write(L"StartupOffered",startupOffered);
     }

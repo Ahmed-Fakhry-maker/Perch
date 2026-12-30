@@ -131,7 +131,7 @@ bool highContrast(); // the Windows setting, now
 enum class Icon {
     // One icon for each feature and setting, so the same picture never means two things.
     Today, Task, Clock, Alarm, Break, Drop, Upcoming, Prayer, Adhan, NewTask, Add, Capture, Light, Dark, MatchWindows, Import, Alert,
-    Completed, FollowScreen, Startup, NotchPrayer, NotchMedia, NotchHide, SearchTasks, Collapse, PageUp, PageDown,
+    Completed, FollowScreen, Startup, NotchPrayer, NotchMedia, NotchHide, NotchAside, SearchTasks, Collapse, PageUp, PageDown,
     Check, List, Star, Search, Plus, Trash, Pencil, Chevron, Info, Stopwatch, Calendar, Power, Close, ChevronUp, ArrowOut, Undo, Pause, Settings, Sync, Focus, Theme, Save, Table, Folder, Exit, Keyboard, Window, Back, Pin, Note, Video, Play, Previous, Next, Shelf, Grid,
     // The tools added beside the core.
     Beads, PrayerLog, Ramadan, Hourglass, Water, Awake, Week, Gauge, NotchSystem, Battery, Speaker, MuteSound, SoundOutput, MuteMic,

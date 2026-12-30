@@ -71,7 +71,7 @@ Clicking the left side opens what is shown; **+** opens the task field. A task t
 
 `presentNotch` in `src/application/notch_presenter.h` holds this order. Timers use digits of one width, so the buttons stay still as seconds change.
 
-**Reaching what is underneath.** With the pointer on the closed notch, **Ctrl** makes it see-through and lets clicks through until the pointer leaves. **Hide notch** is on right-click. With several screens, the closed notch follows the one in use.
+**Reaching what is underneath.** With the pointer on the closed notch, **Ctrl** makes it see-through and lets clicks through until the pointer leaves. **Hide behind windows**, off at first, makes the closed notch step aside while the window in use covers it. A strip two pixels high along the top edge, as wide as the closed notch, brings it back after the pointer rests there for 120 ms, and it leaves 500 ms after the pointer does. A click on the strip is sent on to the window underneath, and the strip stays away for 800 ms so the next clicks get there too. An open notch stays, and a due task, an ended timer or the last minute before a shutdown shows it for four seconds. `NotchTuck` in `src/application/notch_tuck.h` holds these rules. **Hide notch** is on right-click. With several screens, the closed notch follows the one in use.
 
 ## Messages
 

@@ -31,7 +31,7 @@ using namespace ui;
 enum Feature { About = 104, OpenStopwatch = 303, OpenPower = 305, OpenLocalCalendar, OpenPrayer, ComposeTask, OpenShelf,
                ToggleNotch = 501, ToggleNotchPrayer, ToggleStartup, BackupCommand, ImportCommand, ExportCommand, OpenDataFolder, QuickCapture,
                OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ToggleAdhan = 517, ToggleNotchMedia, ToggleNotchFollow,
-               AppearanceBase = 540, ListBase = 560, OpenNotchSettings = 580, OpenReminderSettings, OpenDataSettings, ReminderLead, ToggleKahf };
+               AppearanceBase = 540, ListBase = 560, OpenNotchSettings = 580, OpenReminderSettings, OpenDataSettings, ReminderLead, ToggleKahf, ToggleNotchAside };
 constexpr UINT hideNotchCommand = 6503; // posted, because hiding destroys the card that was clicked
 int extra(ExtraSetting setting) { return static_cast<int>(setting); }
 bool isOn(const NotchFeature& feature) { return feature.state == L"On" || feature.state == L"Shown in Ramadan"; }
@@ -104,6 +104,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
           notchSettings(L"Perch.NotchSettings",L"Notch",5,{
               {SettingItem::Toggle,ToggleNotch,Icon::Window,L"Stay on screen",L"When off, the Perch icon near the clock opens the notch"},
               {SettingItem::Toggle,ToggleNotchFollow,Icon::FollowScreen,L"Follow screen",L"Moves the notch to the screen you are using"},
+              {SettingItem::Toggle,ToggleNotchAside,Icon::NotchAside,L"Hide behind windows",L"Steps aside while a window covers it. Rest the pointer at the top edge to bring it back"},
               {SettingItem::Toggle,ToggleNotchMedia,Icon::NotchMedia,L"Now playing",L"The music or video that plays, with its controls"},
               {SettingItem::Toggle,extra(ExtraSetting::LyricsInNotch),Icon::NotchLyrics,L"Lyrics",L"The line being sung"},
               {SettingItem::Toggle,ToggleNotchPrayer,Icon::NotchPrayer,L"Next prayer",L"The next prayer and the time left"},
@@ -369,12 +370,13 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             entry(ToggleNotchPrayer,Icon::NotchPrayer,Place::Settings,L"Next prayer in the notch",L"show times صلاة",onOff(settings.notchPrayer)),
             entry(ToggleNotchMedia,Icon::NotchMedia,Place::Settings,L"What's playing in the notch",L"media video audio music song time now playing فيديو صوت موسيقى",onOff(settings.notchMedia)),
             entry(ToggleNotchFollow,Icon::FollowScreen,Place::Settings,L"Notch follows your screen",L"monitor display multiple screens move second شاشة",onOff(settings.notchFollow)),
+            entry(ToggleNotchAside,Icon::NotchAside,Place::Settings,L"Notch steps aside for windows",L"hide behind maximized full screen cover tabs title bar auto hide تكبير اخفاء تلقائي",onOff(settings.notchAside)),
             entry(ToggleStartup,Icon::Startup,Place::Settings,L"Start with Windows",L"startup sign in boot login تشغيل",options.installed?onOff(startup.enabled(currentExecutable())):L"Not for portable copies"),
             entry(ToggleNotch,settings.notch?Icon::NotchHide:Icon::Window,Place::Settings,settings.notch?L"Hide the notch":L"Keep the notch visible",L"show notch turn off اخفاء"),
             entry(ExitWindow,Icon::Exit,Place::Settings,L"Exit Perch",L"quit close stop خروج")};
         extras.features(list);
         for(auto& f:list) { // how many of the settings on these screens are on
-            if(f.id==OpenNotchSettings)f.state=dayapp::number((settings.notch?1:0)+countOn(list,{ToggleNotchFollow,ToggleNotchMedia,ToggleNotchPrayer,extra(ExtraSetting::LyricsInNotch),extra(ExtraSetting::Ramadan),
+            if(f.id==OpenNotchSettings)f.state=dayapp::number((settings.notch?1:0)+countOn(list,{ToggleNotchFollow,ToggleNotchAside,ToggleNotchMedia,ToggleNotchPrayer,extra(ExtraSetting::LyricsInNotch),extra(ExtraSetting::Ramadan),
                 extra(ExtraSetting::WeatherInNotch),extra(ExtraSetting::SystemInNotch),extra(ExtraSetting::Bird),extra(ExtraSetting::PrivacyDot)}))+L" on";
             else if(f.id==OpenReminderSettings)f.state=dayapp::number(countOn(list,{ToggleAdhan,ToggleKahf,extra(ExtraSetting::Water),extra(ExtraSetting::Downloads),extra(ExtraSetting::BatteryWarnings)}))+L" on";
         }
@@ -597,6 +599,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         shelvedCount=kept;shelvedUntil=GetTickCount64()+2500;notch.tick();
     }
     bool notchFollowsScreen() override {return settings.notchFollow;}
+    bool notchStepsAside() override {return settings.notchAside;}
     FocusTimer& notchFocus() override {return focusTimer;}
     void notchFocusTask(TaskId id,const std::wstring& title) override {openFocus(id,title);}
     FocusDay focusDay() {
@@ -774,6 +777,9 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         case ToggleNotchFollow:
             settings.notchFollow=!settings.notchFollow;settings.save();
             notice(settings.notchFollow?L"The notch moves to the screen you are using.":L"The notch stays on this screen.");break;
+        case ToggleNotchAside:
+            settings.notchAside=!settings.notchAside;settings.save();notch.refresh();
+            notice(settings.notchAside?L"The notch steps aside while a window covers it. Rest the pointer at the top edge to bring it back.":L"The notch stays above every window.");break;
         case AppearanceBase:case AppearanceBase+1:case AppearanceBase+2:
             settings.appearance=choice-AppearanceBase;settings.save();applyAppearance();break;
         case ToggleStartup:{

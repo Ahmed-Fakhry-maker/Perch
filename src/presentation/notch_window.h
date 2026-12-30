@@ -37,6 +37,7 @@ public:
     virtual void notchMedia(MediaCommand command)=0;  // to the app that plays
     virtual void notchShelve(const std::vector<std::wstring>& paths)=0; // files dropped on the notch
     virtual bool notchFollowsScreen()=0;              // moves to the screen in use while closed
+    virtual bool notchStepsAside(){return false;}     // hides while a window covers the closed notch
     virtual void notchHide()=0;
     virtual void notchExit()=0;                       // asks first when something is running or unsaved
 };
