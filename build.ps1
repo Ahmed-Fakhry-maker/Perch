@@ -17,7 +17,9 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "$Name failed." }
     }
     Invoke-Tool 'rc' @('/nologo', '/Iresources', '/fobuild/app.res', 'resources/app.rc')
-    $compile = @('/nologo', '/std:c++14', '/O2', '/Gy', '/MP', '/EHsc', '/W3', '/WX', '/wd4244', '/wd4267', '/wd4312', '/utf-8', '/MT', '/guard:cf',
+    # At most four files compile at once. With one job per core, the WinRT headers failed to compile (C1070) on a busy machine.
+    $jobs = [Math]::Max(1, [Math]::Min(4, [Environment]::ProcessorCount))
+    $compile = @('/nologo', '/std:c++14', '/O2', '/Gy', "/MP$jobs", '/EHsc', '/W3', '/WX', '/wd4244', '/wd4267', '/wd4312', '/utf-8', '/MT', '/guard:cf',
         '/DUNICODE', '/D_UNICODE', '/DNOMINMAX', '/D_WIN32_WINNT=0x0A00', '/D_CRT_SECURE_NO_WARNINGS', '/D_WINSOCK_DEPRECATED_NO_WARNINGS',
         '/I.', '/FIsrc/platform/prelude.h', '/Fobuild/obj/')
     # ASLR, DEP and CFG. DEPENDENTLOADFLAG:0x800 resolves imported DLLs from System32 only,

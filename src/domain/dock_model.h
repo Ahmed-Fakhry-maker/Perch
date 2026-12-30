@@ -51,7 +51,8 @@ inline std::size_t dropPlace(const std::vector<long>& middles, long x) {
 // How the dock's bar is painted. The glass theme lets the screen behind show through, blurred and uncolored:
 // only a neutral gray shade, no hue, deep enough for light text over a white window, and a bright rim along the top. Where Windows
 // cannot blur, the glass theme is the dark theme and the bar is solid. High contrast always gets the solid bar.
-constexpr unsigned char glassShade = 140; // of 255: the neutral shade over the blurred screen, for the notch and the dock
+constexpr unsigned char glassShade = 170; // of 255: the neutral shade over the blurred screen, for the notch and the dock.
+// Over a white window that leaves a gray dark enough for Glass's quieter text to keep 4.5:1.
 struct DockLook {
     bool glass = false;      // the gloss and rim of glass
     bool blur = false;       // Windows blurs what is behind the bar

@@ -95,13 +95,19 @@ void HoverFade::set(HWND window,bool on) {
     if(item==items_.end()){if(!on)return;items_.push_back({window,0,on});}
     else item->on=on;
     if(!motionEnabled()) {
-        if(on)items_.back().value=1;else items_.erase(std::find_if(items_.begin(),items_.end(),[&](const Item& i){return i.window==window;}));
+        auto at=std::find_if(items_.begin(),items_.end(),[&](const Item& i){return i.window==window;});
+        if(on)at->value=1;else items_.erase(at);
         InvalidateRect(window,nullptr,FALSE);return;
     }
     if(!Motion::shared().running(this)){last_=motionTime();Motion::shared().run(this,[this]{return step();});}
 }
+void HoverFade::place(HWND window,bool on) {
+    auto item=std::find_if(items_.begin(),items_.end(),[&](const Item& i){return i.window==window;});
+    if(!on){if(item!=items_.end())items_.erase(item);return;}
+    if(item==items_.end())items_.push_back({window,1,true});else{item->value=1;item->on=true;}
+}
 bool HoverFade::step() {
-    double now=motionTime(),change=std::min(1.,(now-last_)/110);last_=now;bool moving=false;
+    double now=motionTime(),change=std::min(1.,(now-last_)/length_);last_=now;bool moving=false;
     for(auto& item:items_) {
         double next=item.on?std::min(1.,item.value+change):std::max(0.,item.value-change);
         if(next!=item.value){item.value=next;InvalidateRect(item.window,nullptr,FALSE);}
@@ -113,5 +119,34 @@ bool HoverFade::step() {
 double HoverFade::value(HWND window) const {
     for(auto& item:items_)if(item.window==window)return item.value;
     return 0;
+}
+bool pointerStillOver(HWND window) {
+    POINT p{};RECT r{};
+    if(!IsWindowVisible(window)||!GetCursorPos(&p)||!GetWindowRect(window,&r)||!PtInRect(&r,p))return false;
+    HWND top=WindowFromPoint(p);
+    if(top==window)return true;
+    // Only a see-through pixel hands the pointer on, and then it lands on a window of this program that is not a part.
+    return top&&top!=GetAncestor(window,GA_ROOT)&&!(GetWindowLongPtrW(top,GWL_STYLE)&WS_CHILD)&&GetWindowThreadProcessId(top,nullptr)==GetCurrentThreadId();
+}
+namespace {
+// Whether a point on the screen is inside a window's frame, and inside its shape where it has one (a field keeps a hole for its button).
+bool covers(HWND window,POINT screen) {
+    RECT r{};
+    if(!GetWindowRect(window,&r)||!PtInRect(&r,screen))return false;
+    HRGN shape=CreateRectRgn(0,0,0,0);bool inside=true;
+    if(GetWindowRgn(window,shape)!=ERROR)inside=PtInRegion(shape,screen.x-r.left,screen.y-r.top)!=FALSE;
+    DeleteObject(shape);return inside;
+}
+}
+// ChildWindowFromPointEx finds nothing inside the notch's see-through window, so the parts are walked front to back.
+HWND partAt(HWND window,POINT screen) {
+    if(!window||!IsWindowVisible(window)||!covers(window,screen))return nullptr;
+    for(HWND at=window;;) {
+        HWND inner=nullptr;
+        for(HWND c=GetWindow(at,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT))
+            if(IsWindowVisible(c)&&!(GetWindowLongPtrW(c,GWL_EXSTYLE)&WS_EX_TRANSPARENT)&&covers(c,screen)){inner=c;break;}
+        if(!inner)return at;
+        at=inner;
+    }
 }
 } }

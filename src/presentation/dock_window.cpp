@@ -85,7 +85,7 @@ std::wstring menuText(std::wstring text) {
 DockWindow::DockWindow(WindowList& list, DockModel& model, const Options& options, Actions actions)
     : list_(list), model_(model), options_(options), actions_(std::move(actions)) {}
 DockWindow::~DockWindow() {
-    ui::Motion::shared().stop(this);
+    ui::Motion::shared().stop(this); ui::Motion::shared().stop(&lift_);
     closePreview();
     if (preview_) DestroyWindow(preview_);
     if (window_) { KillTimer(window_, Poll); KillTimer(window_, Hover); DestroyWindow(window_); }
@@ -146,6 +146,30 @@ std::shared_ptr<Gdiplus::Bitmap> DockWindow::picture(const DockItem& item) {
     icons_[item.key] = result; // a program without an icon is not asked again
     return result;
 }
+void DockWindow::followHover(int n) {
+    lift_.resize(static_cast<std::size_t>(std::max(0, n)), 0.);
+    if (hover_ >= 0) tagItem_ = hover_;
+    auto goals = [this](double& tag) {
+        int count = static_cast<int>(lift_.size());
+        tag = !dragging_ && hover_ >= 0 && hover_ < count && previewItem_ < 0 ? 1. : 0.;
+        std::vector<double> lift(lift_.size(), 0.);
+        if (!dragging_ && hover_ >= 0 && hover_ < count) lift[static_cast<std::size_t>(hover_)] = 1.;
+        return lift;
+    };
+    double tag = 0; auto lift = goals(tag);
+    if (!ui::motionEnabled() || !revealed_) { lift_ = lift; tag_ = tag; return; }
+    if ((lift == lift_ && tag == tag_) || ui::Motion::shared().running(&lift_)) return;
+    hoverClock_ = ui::motionTime();
+    ui::Motion::shared().run(&lift_, [this, goals] {
+        double now = ui::motionTime(), change = std::min(1., (now - hoverClock_) / 120), tag = 0; hoverClock_ = now;
+        auto lift = goals(tag);
+        auto toward = [change](double& value, double goal) { value = goal > value ? std::min(goal, value + change) : std::max(goal, value - change); };
+        for (std::size_t i = 0; i < lift_.size(); ++i) toward(lift_[i], lift[i]);
+        toward(tag_, tag);
+        if (window_ && revealed_) draw();
+        return !(lift == lift_ && tag == tag_);
+    });
+}
 void DockWindow::draw() {
     int w = place_.right - place_.left, h = place_.bottom - place_.top;
     if (!window_ || w <= 0 || h <= 0) return;
@@ -169,6 +193,7 @@ void DockWindow::draw() {
         g.SetInterpolationMode(InterpolationModeHighQualityBicubic); g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
         const auto& items = model_.items();
         int n = static_cast<int>(items.size());
+        followHover(n);
         float barWidth = static_cast<float>(px(pad * 2 + n * iconSize + std::max(0, n - 1) * gap)), left = (w - barWidth) / 2;
         float top = static_cast<float>(px(headroom)), height = static_cast<float>(px(barHeight)), radius = static_cast<float>(px(18)), line = static_cast<float>(std::max(1, px(1)));
         barBox = {static_cast<LONG>(left), px(headroom), static_cast<LONG>(left + barWidth + .5f), px(headroom + barHeight)};
@@ -197,9 +222,10 @@ void DockWindow::draw() {
         int keptCount = std::min(kept(), static_cast<int>(order.size()));
         bool dragged = dragging_ && pressed_ >= 0 && pressed_ < keptCount && dropAt_ >= 0 && dropAt_ < keptCount;
         if (dragged) moveWithin(order, static_cast<std::size_t>(pressed_), static_cast<std::size_t>(dropAt_));
-        auto drawItem = [&](const DockItem& item, float cx, bool lifted) {
-            float size = static_cast<float>(px(lifted ? bigIcon : iconSize));
-            float cy = px(headroom) + px(barHeight) / 2.f - px(3) - (lifted ? px(3) : 0);
+        auto drawItem = [&](const DockItem& item, float cx, double lift) {
+            float rise = static_cast<float>(ui::easeOut(std::max(0., std::min(1., lift))));
+            float size = px(iconSize) + (px(bigIcon) - px(iconSize)) * rise;
+            float cy = px(headroom) + px(barHeight) / 2.f - px(3) - px(3) * rise;
             RectF box(cx - size / 2, cy - size / 2, size, size);
             if (look.glass) { // a soft shadow under it, so it sits on the glass
                 SolidBrush shade(Color(c.dark ? 70 : 40, 0, 0, 0));
@@ -222,22 +248,24 @@ void DockWindow::draw() {
         };
         for (int place = 0; place < static_cast<int>(order.size()); ++place) {
             if (dragged && place == dropAt_) continue; // drawn last, above the others
-            drawItem(items[order[place]], (slots_[place].left + slots_[place].right) / 2.f, !dragging_ && order[place] == hover_);
+            drawItem(items[order[place]], (slots_[place].left + slots_[place].right) / 2.f, lift_[static_cast<std::size_t>(order[place])]);
         }
         if (dragged) { // at the pointer, kept within the kept programs
             float first = (slots_[0].left + slots_[0].right) / 2.f, last = (slots_[keptCount - 1].left + slots_[keptCount - 1].right) / 2.f;
-            drawItem(items[pressed_], std::max(first, std::min(last, static_cast<float>(dragAt_.x))), true);
+            drawItem(items[pressed_], std::max(first, std::min(last, static_cast<float>(dragAt_.x))), 1.);
         }
-        if (!dragging_ && hover_ >= 0 && hover_ < n && previewItem_ < 0) { // its name, above it
-            const auto& label = items[hover_].name;
+        int named = hover_ >= 0 ? hover_ : tagItem_;
+        if (tag_ > 0 && named >= 0 && named < n && named < static_cast<int>(slots_.size())) { // its name, above it, rising a little as it fades in
+            const auto& label = items[named].name; float shown = static_cast<float>(tag_);
             RectF measured; g.MeasureString(label.c_str(), -1, &name, PointF(0, 0), &measured);
             float lw = std::min(measured.Width + px(18), static_cast<REAL>(w)), lh = static_cast<float>(px(24));
-            float cx = (slots_[hover_].left + slots_[hover_].right) / 2.f, lx = std::max(0.f, std::min(cx - lw / 2, w - lw)), ly = static_cast<float>(px(headroom - 30));
+            float cx = (slots_[named].left + slots_[named].right) / 2.f, lx = std::max(0.f, std::min(cx - lw / 2, w - lw));
+            float ly = static_cast<float>(px(headroom - 30)) + px(4) * (1 - static_cast<float>(ui::easeOut(tag_)));
             GraphicsPath tag; roundRect(tag, lx, ly, lw, lh, static_cast<float>(px(8)));
-            tagBox = {static_cast<LONG>(lx), static_cast<LONG>(ly), static_cast<LONG>(lx + lw + .5f), static_cast<LONG>(ly + lh + .5f)};
-            SolidBrush tagFill(argb(c.raised, c.contrast ? 255 : look.blur ? 200 : 245)), ink(argb(c.text));
+            if (shown >= .5f) tagBox = {static_cast<LONG>(lx), static_cast<LONG>(ly), static_cast<LONG>(lx + lw + .5f), static_cast<LONG>(ly + lh + .5f)}; // blurred behind once mostly there
+            SolidBrush tagFill(argb(c.raised, static_cast<BYTE>((c.contrast ? 255 : look.blur ? 200 : 245) * shown))), ink(argb(c.text, static_cast<BYTE>(255 * shown)));
             g.FillPath(&tagFill, &tag);
-            if (look.glass) glassRim(g, lx + .5f, ly + .5f, lw - 1, lh - 1, static_cast<float>(px(8)), c.dark, line);
+            if (look.glass && shown >= .5f) glassRim(g, lx + .5f, ly + .5f, lw - 1, lh - 1, static_cast<float>(px(8)), c.dark, line);
             g.DrawString(label.c_str(), -1, &name, RectF(lx + px(6), ly, lw - px(12), lh), &centered, &ink);
         }
     }

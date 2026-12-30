@@ -264,7 +264,7 @@ struct NotchWindow::Impl {
         destroyFonts();
         auto make=[&](int size,int weight) {
             return CreateFontW(-px(size),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+                CLIP_DEFAULT_PRECIS,static_cast<DWORD>(ui::textQuality(shell.glass)),DEFAULT_PITCH,L"Segoe UI");
         };
         normal=make(15,FW_NORMAL);smallFont=make(13,FW_NORMAL);smallStrong=make(13,FW_SEMIBOLD);
         strong=make(15,FW_SEMIBOLD);
@@ -1439,7 +1439,7 @@ struct NotchWindow::Impl {
             ui::icon(dc,ui::Icon::Alert,static_cast<float>(px(left+12)),static_cast<float>(px(y+c::rowStep+12)),static_cast<float>(px(20)),shell.salmon);
             text(dc,L"Not saved. Your text is kept.",left+42,y+c::rowStep+4,entryWidth-50,18,smallFont,shell.mist);
             text(dc,L"Press Enter to try again",left+42,y+c::rowStep+21,entryWidth-50,18,smallFont,shell.salmon);
-        } else if(mediaShown())ui::rounded(dc,card,round,shell.slate,shell.highContrast?shell.border:shell.slate);
+        } else if(mediaShown()){ui::rounded(dc,card,round,shell.slate,shell.highContrast?shell.border:shell.slate);if(shell.glass)ui::glassEdge(dc,card,round,scale);}
         if(view==View::Tasks&&!visibleRows()) {
             const auto& list=listName();bool none=!counts.all;int middle=tasks+17,room=width-17;
             ui::icon(dc,ui::Icon::Completed,static_cast<float>(px(middle+room/2.-11)),static_cast<float>(px(y+14)),static_cast<float>(px(22)),shell.seafoam);
@@ -1549,6 +1549,7 @@ struct NotchWindow::Impl {
         } else if(id>=Activity&&id<Activity+maxShortcuts) {
             int index=id-Activity;
             ui::rounded(dc,r,static_cast<float>(px(ui::compact::rowRadius)),ui::blend(shell.slate,shell.p.raised,heat),shell.highContrast?shell.border:ui::blend(shell.slate,shell.p.raised,heat));
+            if(shell.glass)ui::glassEdge(dc,r,static_cast<float>(px(ui::compact::rowRadius)),std::max(1.f,static_cast<float>(dpi)/96));
             if(index<static_cast<int>(shortcuts.size())) {
                 auto value=shortcuts[index].view;if(!value.value.empty())value.label.clear(); // its icon says what it is, and the button's name too
                 drawActivity(dc,value,14,w-20,h,smallFont,strong);
@@ -1612,11 +1613,11 @@ struct NotchWindow::Impl {
     // Windows ------------------------------------------------------------------------------
     static LRESULT CALLBACK buttonProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l,UINT_PTR,DWORD_PTR data) {
         auto self=reinterpret_cast<Impl*>(data);
-        if(message==WM_MOUSEMOVE&&!GetPropW(hwnd,L"Perch.Hover")) {
-            SetPropW(hwnd,L"Perch.Hover",reinterpret_cast<HANDLE>(1));self->fades.set(hwnd,true);
+        if(message==WM_MOUSEMOVE) {
+            if(!GetPropW(hwnd,L"Perch.Hover")){SetPropW(hwnd,L"Perch.Hover",reinterpret_cast<HANDLE>(1));self->fades.set(hwnd,true);}
             TRACKMOUSEEVENT trackEvent{sizeof(trackEvent),TME_LEAVE,hwnd,0};TrackMouseEvent(&trackEvent);
         }
-        if(message==WM_MOUSELEAVE){RemovePropW(hwnd,L"Perch.Hover");self->fades.set(hwnd,false);}
+        if(message==WM_MOUSELEAVE&&!ui::pointerStillOver(hwnd)){RemovePropW(hwnd,L"Perch.Hover");self->fades.set(hwnd,false);}
         if(message==WM_ERASEBKGND)return 1;
         // In the closed notch the media buttons work without taking the keyboard from the app in use.
         int id=GetDlgCtrlID(hwnd);
@@ -1661,11 +1662,34 @@ struct NotchWindow::Impl {
         if(message==WM_NCDESTROY)RemoveWindowSubclass(hwnd,entryProcedure,1);
         return result;
     }
+    // Over glass the notch's background color is see-through, and Windows gives the pointer to the backdrop
+    // behind it. The backdrop passes it on to the part there, so a button answers anywhere inside its frame.
+    HWND passedTo=nullptr;
+    bool passOn(UINT message,WPARAM w,LPARAM l,LRESULT& answer) {
+        bool pointer=(message>=WM_MOUSEFIRST&&message<=WM_MOUSELAST&&message!=WM_MOUSEWHEEL&&message!=WM_MOUSEHWHEEL)||message==WM_SETCURSOR||message==WM_MOUSELEAVE;
+        if(!pointer)return false;
+        auto letGo=[&](HWND part){if(part&&IsWindow(part))SendMessageW(part,WM_MOUSELEAVE,0,0);};
+        if(message==WM_MOUSELEAVE){HWND was=passedTo;passedTo=nullptr;letGo(was);return true;}
+        if(!blurred||view==View::Closed||!IsWindowVisible(content)){if(passedTo){HWND was=passedTo;passedTo=nullptr;letGo(was);}return false;}
+        POINT at{};
+        if(message==WM_SETCURSOR)GetCursorPos(&at);else{at=POINT{GET_X_LPARAM(l),GET_Y_LPARAM(l)};ClientToScreen(backdrop,&at);}
+        HWND part=ui::partAt(content,at);
+        if(!part)return false;
+        if(message==WM_SETCURSOR){answer=SendMessageW(part,WM_SETCURSOR,reinterpret_cast<WPARAM>(part),MAKELPARAM(HTCLIENT,HIWORD(l)));return answer!=0;}
+        if(message==WM_MOUSEMOVE) {
+            if(part!=passedTo){HWND was=passedTo;passedTo=part;letGo(was);}
+            TRACKMOUSEEVENT leave{sizeof(leave),TME_LEAVE,backdrop,0};TrackMouseEvent(&leave);
+        }
+        POINT inside=at;ScreenToClient(part,&inside);
+        answer=SendMessageW(part,message,w,MAKELPARAM(inside.x,inside.y));
+        return true;
+    }
     static LRESULT CALLBACK backdropProcedure(HWND hwnd,UINT message,WPARAM w,LPARAM l) {
         if(message==WM_NCCREATE)SetWindowLongPtrW(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(l)->lpCreateParams));
         auto self=reinterpret_cast<Impl*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
         if(message==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
         if(message==WM_SETCURSOR&&self&&self->backdrop==hwnd&&self->content)self->watchPointer();
+        if(self&&self->backdrop==hwnd&&self->content) {LRESULT answer=0;if(self->passOn(message,w,l,answer))return answer;}
         if(message==WM_LBUTTONUP&&self&&self->view==View::Closed){PostMessageW(self->content,WM_COMMAND,MAKEWPARAM(Main,BN_CLICKED),0);return 0;}
         if(message==WM_RBUTTONUP&&self){POINT p{};GetCursorPos(&p);PostMessageW(self->content,WM_CONTEXTMENU,0,MAKELPARAM(p.x,p.y));return 0;}
         return DefWindowProcW(hwnd,message,w,l);
@@ -1755,7 +1779,8 @@ struct NotchWindow::Impl {
         case WM_DPICHANGED:rescale(HIWORD(w));return 0;
         case WM_DISPLAYCHANGE:reposition();return 0;
         case WM_SETTINGCHANGE:case WM_THEMECHANGED:
-            shell.update();brushes();parts.attach(content,shell.p,dpi);reposition();
+            {bool wasGlass=shell.glass;shell.update();if(shell.glass!=wasGlass)fonts();} // glass text needs other fonts
+            brushes();parts.attach(content,shell.p,dpi);reposition();
             if(event==WM_SETTINGCHANGE)eachTool([&](HWND child){SendMessageW(child,event,w,l);});
             InvalidateRect(content,nullptr,TRUE);return 0;
         case WM_CLOSE:collapse(true);return 0;

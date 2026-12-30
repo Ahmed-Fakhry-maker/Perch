@@ -26,14 +26,16 @@ void LocalCalendarWindow::make() {
     SYSTEMTIME now{}; GetLocalTime(&now); today_ = civil::gregorianDay({now.wYear, now.wMonth, now.wDay});
     for (int i = 0; i < days; ++i) cell_[i] = parts.press(FirstDay + i, L"", [this, i](Canvas& c) {
         int day = start_ + i; bool chosen = day == selected_, today = day == today_; const auto& p = c.p;
-        c.card(false, ui::compact::partRadius);
-        if (chosen) c.box(0, 0, c.width, c.height, ui::compact::partRadius, p.highContrast ? p.selected : ui::blend(p.accent, p.accentHover, c.heat));
-        COLORREF main = chosen ? p.accentText : today ? c.accent() : c.text(), quiet = chosen ? p.accentText : today ? c.accent() : c.muted();
+        if (p.highContrast) { c.card(false, ui::compact::partRadius); if (chosen) c.box(0, 0, c.width, c.height, ui::compact::partRadius, p.selected); }
+        else c.card(chosen, ui::compact::partRadius, ui::blend(p.accent, p.accentHover, c.heat)); // slides from the day chosen before
+        double on = c.chosen(chosen);
+        COLORREF main = ui::blend(today ? c.accent() : c.text(), p.accentText, on), quiet = ui::blend(today ? c.accent() : c.muted(), p.accentText, on);
         auto number = civil::number(civil::gregorianDate(day).day); double middle = c.width / 2.;
         if (!ummalqura::supported(day)) { c.text(number, 0, 8, c.width, chosen ? Type::Strong : Type::Body, main, Canvas::Side::Center); return; }
         c.text(number, 2, 8, middle + 2, chosen ? Type::Strong : Type::Body, main, Canvas::Side::Right);
         c.text(civil::number(ummalqura::fromDay(day).day), middle + 4, 11, c.width, Type::Small, quiet);
     });
+    parts.group(std::vector<HWND>(cell_, cell_ + days));
     earlier_ = parts.headerButton(Earlier, Icon::PageUp, L"Two weeks earlier"); later_ = parts.headerButton(Later, Icon::PageDown, L"Two weeks later");
     month_ = parts.press(Today, L"", [this](Canvas& c) {
         auto middle = civil::gregorianDate(allowed(start_ + 6)); if (c.heat > 0) c.card(false, ui::compact::partRadius);

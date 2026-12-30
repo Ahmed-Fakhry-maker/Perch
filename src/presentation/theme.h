@@ -27,6 +27,9 @@ inline bool transparencyEffects() {
 }
 // Asks Windows to blur what is behind a window, inside its region. The call is not in the SDK, so it is
 // looked up; false where it is missing or refused.
+// Text over clear glass uses plain gray smoothing: ClearType's red and blue edges are tuned for a solid background,
+// and over glass they make letters look blurred next to the same text on a field or a button.
+inline int textQuality(bool glass) { return glass ? ANTIALIASED_QUALITY : CLEARTYPE_QUALITY; }
 inline bool blurBehind(HWND window, bool on) {
     struct Accent { int state, flags; DWORD color; int animation; };
     struct Data { int attribute; void* data; SIZE_T size; };
@@ -61,10 +64,20 @@ struct Palette {
             && (settings.dwFlags & HCF_HIGHCONTRASTON);
         if (highContrast) useSystem(); else if (darkTheme()) useDark();
         glass = !highContrast && glassTheme() && transparencyEffects();
-        if (glass) { // quieter text is brighter on glass, which may sit over a white window
-            canvas = RGB(GetRValue(canvas), GetGValue(canvas), GetBValue(canvas) + 1);
-            muted = RGB(0xD5,0xDE,0xDE);
-        }
+        if (glass) useGlass();
+    }
+    // Glass: neutral panes over the shaded, blurred screen, with Perch's green kept for the logo, the bird and
+    // whatever is chosen or primary. Panes are lighter than the glass, as raised things are on a dark surface, and
+    // a light edge marks them. Every text color keeps at least 4.5:1 on its pane and on the glass over a white window.
+    void useGlass() {
+        useDark();
+        canvas = RGB(0x1E,0x20,0x22);   // let through by the notch; it is also what soft edges of text and icons blend with
+        field = RGB(0x33,0x37,0x3A); raised = RGB(0x41,0x46,0x4A); surface = field; hover = raised;
+        muted = RGB(0xD5,0xDE,0xDE);    // brighter than dark's, since the glass may sit over a white window
+        divider = RGB(0x4C,0x52,0x56); line = divider; edge = RGB(0x5E,0x65,0x69);
+        selected = RGB(0x3F,0x5C,0x56); // a frosted green
+        disabledText = RGB(0x8E,0x98,0x9A); disabledSurface = RGB(0x2A,0x2D,0x30);
+        rail = canvas; railMuted = muted;
     }
     void useDark() {
         dark = true;
@@ -115,6 +128,19 @@ public:
 };
 inline void fill(HDC dc, RECT rect, COLORREF c) {
     HBRUSH brush = CreateSolidBrush(c); FillRect(dc, &rect, brush); DeleteObject(brush);
+}
+// The edge of a pane on glass: a hairline of light, brighter along the top, as light catches the edge of glass.
+inline void glassEdge(HDC dc, const RECT& rect, float radius, float thickness) {
+    float inset = thickness / 2, x = rect.left + inset, y = rect.top + inset;
+    float w = static_cast<float>(rect.right - rect.left) - thickness, h = static_cast<float>(rect.bottom - rect.top) - thickness;
+    if (w <= 1 || h <= 1) return;
+    Gdiplus::Graphics g(dc); g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias); g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+    float d = std::min(std::max(0.f, radius - inset) * 2, std::min(w, h));
+    Gdiplus::GraphicsPath path;
+    path.AddArc(x, y, d, d, 180, 90); path.AddArc(x + w - d, y, d, d, 270, 90);
+    path.AddArc(x + w - d, y + h - d, d, d, 0, 90); path.AddArc(x, y + h - d, d, d, 90, 90); path.CloseFigure();
+    Gdiplus::LinearGradientBrush light(Gdiplus::PointF(0, y - 1), Gdiplus::PointF(0, y + h + 1), Gdiplus::Color(64, 255, 255, 255), Gdiplus::Color(14, 255, 255, 255));
+    Gdiplus::Pen pen(&light, thickness); g.DrawPath(&pen, &path);
 }
 inline void rounded(HDC dc, const RECT& rect, float radius, COLORREF background, COLORREF border, bool outline = true) {
     if (rect.right <= rect.left || rect.bottom <= rect.top) return;

@@ -1,6 +1,7 @@
 // Builds screens of the "Perch compact" design from the shared parts and uses them the way a person would.
 // Run with a folder to save a picture of each screen there. Nothing is shown: the windows stay hidden.
 #include "../src/presentation/panel.h"
+#include "../src/domain/dock_model.h"
 #include <commctrl.h>
 #include <oleacc.h>
 #include <iostream>
@@ -154,16 +155,28 @@ void colors() {
             expect(contrast(fore, back) >= 4.5, "readable: " + hex(fore) + " on " + hex(back) + theme);
         expect(contrast(p->text, p->raised) >= 4.5 && contrast(p->accentText, p->accent) >= 4.5 && contrast(p->accentText, p->accentHover) >= 4.5 && contrast(p->accentText, p->accentPressed) >= 4.5, "readable buttons" + theme);
         expect(contrast(p->danger, p->canvas) >= 4.5 && contrast(p->danger, p->dangerField) >= 4.5 && contrast(p->important, p->importantField) >= 4.5, "readable warnings" + theme);
-    }
+    }    // Glass: neutral panes, lighter than the glass, with the brand's green kept, and text readable on every pane and on
+    // the glass itself, even over a white window, where the shade leaves the most light.
+    ui::Palette glass; glass.useGlass();
+    expect(glass.accent == night.accent && glass.accentText == night.accentText, "glass keeps Perch's green");
+    int over = 255 * (255 - glassShade) / 255; COLORREF white = RGB(over, over, over), black = RGB(0, 0, 0);
+    for (COLORREF back : {glass.field, glass.raised, glass.selected, white, black}) for (COLORREF fore : {glass.text, glass.muted, glass.accent})
+        expect(contrast(fore, back) >= 4.5, "readable on glass: " + hex(fore) + " on " + hex(back));
+    expect(contrast(glass.accentText, glass.accent) >= 4.5 && contrast(glass.disabledText, glass.field) >= 3, "readable buttons and quiet labels on glass");
+    expect(light(glass.field) > light(glass.canvas) && light(glass.raised) > light(glass.field) && light(glass.edge) > light(glass.raised), "panes are lighter than the glass, and their edges lighter still");
+    auto gray = [](COLORREF c) { return std::abs(GetRValue(c) - GetGValue(c)) <= 6 && std::abs(GetGValue(c) - GetBValue(c)) <= 6; };
+    expect(gray(glass.canvas) && gray(glass.field) && gray(glass.raised) && gray(glass.divider), "and they are neutral, so glass adds no color");
+    for (COLORREF other : {glass.field, glass.raised, glass.text, glass.muted, glass.accent, glass.selected, glass.divider, glass.edge, glass.disabledText, glass.disabledSurface, glass.important, glass.danger, glass.dangerField, glass.importantField, glass.accentHover, glass.accentPressed})
+        expect(other != glass.canvas, "the color glass lets through is used by nothing else: " + hex(other));
 }
 // Every screen in light, dark and high contrast colors at three scales: right colors, nothing cut off or overlapping.
 void looks(HWND host, const std::wstring& folder) {
-    ui::Palette dark, bright, system; dark.useDark(); system.useSystem();
+    ui::Palette dark, bright, system, glass; dark.useDark(); system.useSystem(); glass.useGlass(); glass.glass = true;
     struct Theme { const wchar_t* name; const ui::Palette* colors; };
     struct Page { const wchar_t* name; void (*make)(Screen&); };
     int number = 0;
     for (auto& page : {Page{L"settings", settings}, Page{L"notch", notchSettings}, Page{L"day", day}, Page{L"focus", focus}})
-        for (auto& theme : {Theme{L"dark", &dark}, Theme{L"light", &bright}, Theme{L"contrast", &system}}) for (int dpi : {96, 144, 192}) {
+        for (auto& theme : {Theme{L"dark", &dark}, Theme{L"light", &bright}, Theme{L"contrast", &system}, Theme{L"glass", &glass}}) for (int dpi : {96, 144, 192}) {
             auto name = L"Perch.PartsScreen" + std::to_wstring(number++); Screen s(name.c_str());
             open(s, host, page.make, *theme.colors, dpi);
             Picture shot(MulDiv(720, dpi, 96), MulDiv(140, dpi, 96)); draw(s.handle(), shot, theme.colors->canvas);
@@ -273,7 +286,77 @@ void natives(HWND host) {
         RECT outer = bounds(s.cards[0]); POINT from{0, 0}; MapWindowPoints(s.cards[0], s.handle(), &from, 1);
         int left = from.x - outer.left, right = outer.right - from.x - inner.right, asked = MulDiv(14, dpi, 96), kept = MulDiv(54, dpi, 96);
         expect(std::abs(left - asked) <= 1 && std::abs(right - kept) <= 2, "the text leaves room for the button: " + std::to_string(left) + ", " + std::to_string(right) + " of " + std::to_string(kept) + where);
+        // Over glass, text is smoothed in gray: ClearType's colored edges look blurred there. Back on a solid theme, ClearType returns.
+        auto quality = [&] { LOGFONTW f{}; GetObjectW(reinterpret_cast<HFONT>(SendMessageW(s.cards[0], WM_GETFONT, 0, 0)), sizeof(f), &f); return f.lfQuality; };
+        expect(quality() == CLEARTYPE_QUALITY, "a solid theme uses ClearType" + where);
+        ui::Palette glass = dark; glass.glass = true; s.look(glass, dpi);
+        expect(quality() == ANTIALIASED_QUALITY, "glass uses gray smoothing" + where);
+        s.look(dark, dpi);
+        expect(quality() == CLEARTYPE_QUALITY, "and ClearType comes back" + where);
     }
+}
+// Turning a card on fades it to the chosen color rather than jumping; a screen that first shows is drawn as it is.
+void fading(HWND host) {
+    ui::Palette dark; dark.useDark();
+    Screen s(L"Perch.PartsFade"); open(s, host, notchSettings, dark, 96);
+    HWND card = s.cards[3]; Picture shot(720, 140); // Lyrics, off
+    auto inside = [&] { draw(s.handle(), shot, dark.canvas); RECT r = bounds(card); return shot.at(r.left + 5, r.top + 22); };
+    auto pump = [](int ms) { auto until = GetTickCount64() + ms; MSG m{};
+        while (GetTickCount64() < until) { while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } Sleep(5); } };
+    expect(inside() == dark.field && ui::Parts::on(s.cards[0]), "a screen shows as it is at once");
+    s.all().turn(card, true);
+    if (ui::motionEnabled()) expect(inside() != dark.selected, "turned on, a card does not jump");
+    pump(450); expect(inside() == dark.selected, "it settles on the chosen color");
+    s.all().turn(card, false); if (ui::motionEnabled()) expect(inside() != dark.field, "turned off, it does not jump either"); // drawn at once, as a shown card is
+    pump(450); expect(inside() == dark.field, "and goes back when turned off");
+}
+// Choosing another option in a row slides the mark across, over the ones between, rather than jumping. Presses grouped
+// by a screen, such as the days of the calendar, do the same.
+int picked = 0;
+void presses(Screen& s) {
+    s.columns = 3;
+    for (int i = 0; i < 3; ++i) s.cards.push_back(s.all().press(200 + i, L"Day", [i](ui::Canvas& c) { c.card(i == picked, compact::rowRadius); }));
+    s.all().group(s.cards);
+}
+void sliding(HWND host) {
+    if (!ui::motionEnabled()) { std::cout << "Windows animations are off: sliding skipped.\n"; return; }
+    ui::Palette dark; dark.useDark(); Picture shot(720, 140);
+    auto pump = [](int ms) { auto until = GetTickCount64() + ms; MSG m{};
+        while (GetTickCount64() < until) { while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } Sleep(2); } };
+    struct Case { const wchar_t* name; void (*make)(Screen&); std::string what; };
+    for (auto& test : {Case{L"Perch.PartsSlide", settings, "an option"}, Case{L"Perch.PartsSlideGroup", presses, "a grouped press"}}) {
+        picked = 0; Screen s(test.name); open(s, host, test.make, dark, 96);
+        auto inside = [&](int i) { draw(s.handle(), shot, dark.canvas); RECT r = bounds(s.cards[i]); return shot.at(r.left + 5, r.top + 22); };
+        expect(inside(0) == dark.selected && inside(2) == dark.field, test.what + " starts chosen");
+        if (test.make == settings) s.all().choose(s.cards[2]); else { picked = 2; for (HWND c : s.cards) s.all().redraw(c); }
+        expect(inside(0) == dark.selected && inside(2) != dark.selected, test.what + ": the mark leaves from the old one");
+        bool passed = false;
+        for (int t = 0; t < 400 && !passed; t += 4) { pump(4); RECT r = bounds(s.cards[1]); draw(s.handle(), shot, dark.canvas); passed = shot.at((r.left + r.right) / 2, r.top + 4) == dark.selected; }
+        expect(passed, test.what + ": the mark slides over the one between");
+        pump(450);
+        expect(inside(2) == dark.selected && inside(0) == dark.field && inside(1) == dark.field, test.what + ": it settles on the new one");
+    }
+}
+// Over glass the notch passes the pointer on to the part under it: the deepest visible one, and nothing outside.
+void pointing() {
+    WNDCLASSW wc{}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"Perch.PartsPointing"; RegisterClassW(&wc);
+    HWND top = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, L"", WS_POPUP | WS_VISIBLE, -4000, -4000, 300, 120, nullptr, nullptr, wc.hInstance, nullptr);
+    HWND card = CreateWindowExW(0, wc.lpszClassName, L"", WS_CHILD | WS_VISIBLE, 20, 20, 120, 60, top, nullptr, wc.hInstance, nullptr);
+    HWND button = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE, 10, 10, 40, 30, card, nullptr, wc.hInstance, nullptr);
+    HWND hidden = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD, 180, 20, 60, 60, top, nullptr, wc.hInstance, nullptr);
+    expect(ui::partAt(top, POINT{-4000 + 20 + 10 + 5, -4000 + 20 + 10 + 5}) == button, "the pointer reaches a button inside a card");
+    expect(ui::partAt(top, POINT{-4000 + 20 + 100, -4000 + 20 + 50}) == card, "and the card around it");
+    expect(ui::partAt(top, POINT{-4000 + 200, -4000 + 40}) == top, "a hidden part is passed over");
+    expect(ui::partAt(top, POINT{-3000, -3000}) == nullptr, "nothing outside the window");
+    expect(!ui::pointerStillOver(hidden), "a hidden part never keeps the pointer");
+    // A field in front keeps a hole for the button behind it, as the notch's task box does.
+    HWND add = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE, 255, 85, 30, 30, top, nullptr, wc.hInstance, nullptr);
+    HWND field = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE, 150, 80, 140, 40, top, nullptr, wc.hInstance, nullptr);
+    SetWindowPos(field, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    HRGN body = CreateRectRgn(0, 0, 140, 40), hole = CreateRectRgn(100, 0, 140, 40); CombineRgn(body, body, hole, RGN_DIFF); DeleteObject(hole); SetWindowRgn(field, body, FALSE);
+    expect(ui::partAt(top, POINT{-4000 + 270, -4000 + 100}) == add, "through a field's hole to its button");
+    expect(ui::partAt(top, POINT{-4000 + 180, -4000 + 100}) == field, "and the field itself around it");
+    DestroyWindow(top);
 }
 void upkeep(HWND host) {
     ui::Palette dark; dark.useDark(); Picture shot(720, 140);
@@ -288,7 +371,7 @@ void upkeep(HWND host) {
 int wmain(int count, wchar_t** arguments) {
     CoInitialize(nullptr); INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES}; InitCommonControlsEx(&controls);
     Gdiplus::GdiplusStartupInput input; ULONG_PTR token = 0; Gdiplus::GdiplusStartup(&token, &input, nullptr); int result = 0;
-    try { Host host; colors(); looks(host.window, count > 1 ? arguments[1] : L""); behavior(host.window); natives(host.window); upkeep(host.window);
+    try { Host host; colors(); looks(host.window, count > 1 ? arguments[1] : L""); behavior(host.window); natives(host.window); fading(host.window); sliding(host.window); pointing(); upkeep(host.window);
         std::cout << "PASS: " << checks << " compact part checks (colors, tabs, tiles, cards, switches, rings, tracks; light, dark and high contrast at three scales).\n"; }
     catch (const std::exception& error) { std::cerr << "FAIL after " << checks << ": " << error.what() << '\n'; result = 1; }
     Gdiplus::GdiplusShutdown(token); CoUninitialize(); return result;

@@ -59,6 +59,11 @@ private:
     POINT birdAt_{};
     BirdDrag birdDrag_;
     void endBirdDrag(bool drop);
+    // The program under the pointer grows and its name fades in over a few frames, and both settle back after.
+    std::vector<double> lift_;              // for each program, from 0 to 1
+    double tag_ = 0, hoverClock_ = 0;       // how much its name shows
+    int tagItem_ = -1;                      // whose name shows, still while it fades out
+    void followHover(int n);
     std::vector<RECT> slots_;               // each program, in the dock's own pixels
     std::map<std::wstring, std::shared_ptr<Gdiplus::Bitmap>> icons_;
     std::vector<Thumb> thumbs_;

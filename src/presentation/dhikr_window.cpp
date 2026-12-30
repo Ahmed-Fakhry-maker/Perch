@@ -73,10 +73,11 @@ void DhikrWindow::make() {
     });
     for (int i = 0; i < listed; ++i) rows_[i] = parts.press(FirstRow + i, L"", [this, i](Canvas& c) {
         int phrase = listStart() + i; bool now = phrase == tasbih_.phrase(); c.card(now, 9);
-        c.text(phrase < 0 ? L"After prayer" : phrases_[phrase].name, 12, 6, c.width - 44, now ? Type::SmallStrong : Type::Small, now ? c.accent() : c.text());
+        c.text(phrase < 0 ? L"After prayer" : phrases_[phrase].name, 12, 6, c.width - 44, now ? Type::SmallStrong : Type::Small, ui::blend(c.text(), c.accent(), c.chosen(now)));
         int target = phrase < 0 ? 100 : phrases_[phrase].target;
         if (target) c.text(number(target), 0, 6, c.width - 12, Type::Small, c.muted(), Canvas::Side::Right);
     });
+    parts.group(std::vector<HWND>(rows_, rows_ + listed));
     undo_ = parts.press(Undo, L"Undo", [](Canvas& c) {
         const auto& p = c.p;
         if (p.highContrast) c.card(false, 10); else c.box(0, 0, c.width, c.height, 10, ui::blend(p.raised, p.accent, .12 * c.heat));

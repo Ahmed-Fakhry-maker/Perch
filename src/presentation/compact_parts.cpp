@@ -19,6 +19,7 @@ void solid(HDC dc, float x, float y, float w, float h, float radius, COLORREF c)
     path.AddArc(x + w - d, y + h - d, d, d, 0, 90); path.AddArc(x, y + h - d, d, d, 90, 90); path.CloseFigure();
     Gdiplus::SolidBrush brush(color(c)); g.FillPath(&brush, &path);
 }
+
 // Screen readers do not read the window text of a progress bar or a scroll bar, so its name is given to them directly.
 // Null text takes the name back, which Windows asks for before the window goes away.
 void announce(HWND control, const wchar_t* text) {
@@ -33,13 +34,14 @@ bool showsFocus(HWND control) { return !(SendMessageW(control, WM_QUERYUISTATE, 
 }
 
 Parts::~Parts() {
+    for (auto& entry : glides_) Motion::shared().stop(&entry.second);
     for (auto& entry : parts_) if (IsWindow(entry.first)) RemoveWindowSubclass(entry.first, procedure, subclassId);
     if (IsWindow(tips_)) DestroyWindow(tips_);
     for (HFONT f : {normal_, small_, smallStrong_, strong_, large_, huge_}) if (f) DeleteObject(f);
 }
 void Parts::attach(HWND parent, const Palette& palette, int dpi) {
-    if (dpi != dpi_) for (HFONT* f : {&normal_, &small_, &smallStrong_, &strong_, &large_, &huge_}) if (*f) { DeleteObject(*f); *f = nullptr; }
-    parent_ = parent; palette_ = palette; dpi_ = dpi;
+    if (dpi != dpi_ || palette.glass != glassFonts_) for (HFONT* f : {&normal_, &small_, &smallStrong_, &strong_, &large_, &huge_}) if (*f) { DeleteObject(*f); *f = nullptr; }
+    parent_ = parent; palette_ = palette; dpi_ = dpi; glassFonts_ = palette.glass;
     if (!parts_.empty()) makeFonts();
     for (auto& entry : parts_) { if (native(entry.second.kind)) dress(entry.first, entry.second); show(entry.first); }
 }
@@ -47,7 +49,7 @@ void Parts::attach(HWND parent, const Palette& palette, int dpi) {
 void Parts::makeFonts() {
     if (normal_) return;
     auto make = [&](int size, int weight) { return CreateFontW(-MulDiv(size, dpi_, 96), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI"); };
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, static_cast<DWORD>(textQuality(glassFonts_)), DEFAULT_PITCH, L"Segoe UI"); };
     normal_ = make(15, FW_NORMAL); small_ = make(13, FW_NORMAL); smallStrong_ = make(13, FW_SEMIBOLD);
 }
 HWND Parts::add(const wchar_t* kind, DWORD style, int id, Part part) {
@@ -281,6 +283,92 @@ void Parts::write(HDC dc, const std::wstring& text, double x, double y, int righ
     RECT r{at(x), at(y), right, at(y) + metrics.tmHeight};
     if (r.right > r.left) label(dc, text, r, font, c, startsRightToLeft(text) ? DT_RTLREADING : DT_LEFT);
 }
+namespace {
+constexpr double glideLength = 260, glideGrace = 250; // ms; a choice made within the grace of letting go of another slides from it
+RECT placeOf(HWND control) { RECT r{}; GetWindowRect(control, &r); MapWindowPoints(nullptr, GetParent(control), reinterpret_cast<POINT*>(&r), 2); return r; }
+bool noArea(const RECT& r) { return r.right <= r.left || r.bottom <= r.top; }
+}
+void Parts::group(const std::vector<HWND>& presses) {
+    if (presses.empty()) return;
+    for (HWND c : presses) groups_[c] = presses.front();
+}
+HWND Parts::rowOf(HWND control) const {
+    auto grouped = groups_.find(control);
+    if (grouped != groups_.end()) return grouped->second;
+    auto found = parts_.find(control);
+    if (found == parts_.end() || (found->second.kind != Kind::Tab && found->second.kind != Kind::Category && found->second.kind != Kind::Option)) return nullptr;
+    HWND first = control; // as choose() finds the row
+    while (first && !(GetWindowLongPtrW(first, GWL_STYLE) & WS_GROUP)) first = GetWindow(first, GW_HWNDPREV);
+    return first ? first : control;
+}
+std::vector<HWND> Parts::members(HWND first) const {
+    std::vector<HWND> result;
+    for (auto& entry : groups_) if (entry.second == first) result.push_back(entry.first);
+    if (!result.empty()) return result;
+    for (HWND c = first; c && (c == first || !(GetWindowLongPtrW(c, GWL_STYLE) & WS_GROUP)); c = GetWindow(c, GW_HWNDNEXT))
+        if (parts_.count(c)) result.push_back(c);
+    return result;
+}
+RECT Parts::mark(const Glide& glide) const {
+    RECT to = placeOf(glide.to); double t = easeOut((motionTime() - glide.start) / glideLength);
+    auto mix = [t](LONG a, LONG b) { return static_cast<LONG>(std::lround(a + (b - a) * t)); };
+    return {mix(glide.from.left, to.left), mix(glide.from.top, to.top), mix(glide.from.right, to.right), mix(glide.from.bottom, to.bottom)};
+}
+void Parts::slide(HWND first, HWND from, HWND to) const {
+    auto& glide = glides_[first];
+    RECT start = glide.running ? mark(glide) : placeOf(from), end = placeOf(to); // a mark already moving turns from where it is
+    if (noArea(start) || noArea(end) || EqualRect(&start, &end)) return;
+    glide.from = start; glide.to = to; glide.start = motionTime(); glide.running = true; glide.members = members(first);
+    // The fade of each end gives way to the mark.
+    chosenNow_[from] = false; chosen_.place(from, false); chosenNow_[to] = true; chosen_.place(to, true);
+    Motion::shared().run(&glide, [this, first] {
+        auto found = glides_.find(first); if (found == glides_.end()) return false;
+        auto& g = found->second; bool done = !IsWindow(g.to) || motionTime() - g.start >= glideLength;
+        if (done) g.running = false;
+        for (HWND m : g.members) if (IsWindow(m)) show(m);
+        return !done;
+    });
+}
+Parts::Shown Parts::shown(HWND control, bool chosen) const {
+    Shown result{chosen ? 1. : 0., false, {}};
+    if (!control) return result;
+    HWND first = rowOf(control);
+    auto known = chosenNow_.find(control);
+    bool fresh = known == chosenNow_.end() || palette_.highContrast, changed = !fresh && known->second != chosen;
+    chosenNow_[control] = chosen;
+    if (fresh) chosen_.place(control, chosen); // as it first shows
+    else if (changed) chosen_.set(control, chosen);
+    if (first) {
+        auto& glide = glides_[first];
+        double now = preciseNow();
+        if (chosen && changed && glide.last && glide.last != control && IsWindow(glide.last) && (GetWindowLongPtrW(glide.last, GWL_STYLE) & WS_VISIBLE) && motionEnabled() && !palette_.highContrast) {
+            auto other = chosenNow_.find(glide.last);
+            bool stillChosen = other != chosenNow_.end() && other->second;
+            if (stillChosen || now - glide.left < glideGrace) slide(first, glide.last, control);
+        }
+        if (chosen) { glide.last = control; glide.left = 1e18; }
+        else if (changed && glide.last == control) glide.left = now;
+        if (glide.running && !palette_.highContrast) {
+            RECT moving = mark(glide), me = placeOf(control), both{};
+            double area = static_cast<double>(me.right - me.left) * (me.bottom - me.top);
+            result.sliding = true; result.mark = moving; OffsetRect(&result.mark, -me.left, -me.top);
+            result.on = IntersectRect(&both, &moving, &me) && area > 0 ? (static_cast<double>(both.right - both.left) * (both.bottom - both.top)) / area : 0;
+            return result;
+        }
+    }
+    result.on = chosen_.value(control);
+    return result;
+}
+void Parts::forget(HWND control) {
+    chosen_.place(control, false); chosenNow_.erase(control); groups_.erase(control);
+    for (auto it = glides_.begin(); it != glides_.end();) {
+        auto& g = it->second;
+        if (it->first == control || g.to == control) { Motion::shared().stop(&g); it = glides_.erase(it); continue; }
+        if (g.last == control) g.last = nullptr;
+        g.members.erase(std::remove(g.members.begin(), g.members.end(), control), g.members.end());
+        ++it;
+    }
+}
 void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
     RECT r{}; GetClientRect(control, &r);
     const auto& p = palette_; bool contrast = p.highContrast;
@@ -293,6 +381,7 @@ void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
         auto painter = painters_.find(control); if (painter == painters_.end()) return;
         bool enabled = !(itemState & ODS_DISABLED);
         Canvas canvas(*this, dc, p, static_cast<int>(r.right * 96. / dpi_ + .5), static_cast<int>(r.bottom * 96. / dpi_ + .5), !enabled || part.kind == Kind::Picture ? 0 : itemState & ODS_SELECTED ? 1 : hover_.value(control), enabled);
+        canvas.control_ = control;
         painter->second(canvas);
         if ((itemState & ODS_FOCUS) && !(itemState & ODS_NOFOCUSRECT)) outlined(dc, r, px(canvas.radius_), p.accent, std::max(2.f, px(2)));
         return;
@@ -302,21 +391,28 @@ void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
     float w = static_cast<float>(r.right), h = static_cast<float>(r.bottom);
     bool primary = part.kind == Kind::Action && part.look == Look::Primary, star = part.kind == Kind::Header && part.icon == Icon::Star, held = (part.kind == Kind::Header || part.kind == Kind::Row) && part.active && !star;
     bool chosen = checked || held; // drawn on the selected color
+    auto now = shown(control, chosen); // from 0 to 1 as it is chosen, and back as it is let go; in a row the mark slides across
+    double on = now.on, fillOn = now.sliding ? 0 : on; // a sliding mark is drawn on its own, over the part
+    bool strong = now.sliding ? checked : on >= .5;
 
     // The shape.
     int radius = part.kind == Kind::Tile ? compact::cardRadius : part.kind == Kind::Card || part.kind == Kind::Toggle || part.kind == Kind::Option || part.kind == Kind::Value || part.kind == Kind::Choice || part.kind == Kind::Time ? compact::rowRadius : compact::partRadius;
     bool filled = true; COLORREF back = base;
     switch (part.kind) {
-    case Kind::Tab: case Kind::Category: case Kind::Header: back = chosen ? p.selected : part.arrow ? blend(p.raised, p.text, .1 * heat) : blend(base, part.onCard ? p.raised : p.field, heat); filled = chosen || part.arrow || heat > 0; break;
+    case Kind::Tab: case Kind::Category: case Kind::Header:
+        back = blend(part.arrow ? blend(p.raised, p.text, .1 * heat) : blend(base, part.onCard ? p.raised : p.field, heat), p.selected, fillOn); filled = fillOn > 0 || part.arrow || heat > 0; break;
     case Kind::Action:
         back = part.look == Look::Primary ? (pressed ? p.accentPressed : blend(p.accent, p.accentHover, heat)) : part.look == Look::Secondary ? blend(p.raised, p.text, .1 * heat)
              : blend(base, part.look == Look::Danger ? p.dangerField : part.onCard ? p.raised : p.field, heat);
         if (disabled && part.look == Look::Primary) back = p.raised;
         filled = part.look == Look::Primary || part.look == Look::Secondary || heat > 0; break;
-    default: back = chosen ? blend(p.selected, p.accent, .12 * heat) : blend(p.field, p.raised, heat); break;
+    default: back = blend(blend(p.field, p.raised, heat), blend(p.selected, p.accent, .12 * heat), fillOn); break;
     }
     if (contrast) { back = chosen || (primary && !disabled) ? p.selected : p.canvas; filled = true; }
     if (filled) solid(dc, 0, 0, w, h, px(radius), back);
+    if (now.sliding && !contrast && !noArea(now.mark)) // the part of the moving mark that is over this one
+        solid(dc, static_cast<float>(now.mark.left), static_cast<float>(now.mark.top), static_cast<float>(now.mark.right - now.mark.left), static_cast<float>(now.mark.bottom - now.mark.top), px(radius), p.selected);
+    if (filled && p.glass && !(primary && !disabled)) glassEdge(dc, r, px(radius), std::max(1.f, px(1)));
     if (contrast && part.kind != Kind::Tab && part.kind != Kind::Category && part.kind != Kind::Header) outlined(dc, r, px(radius), p.edge, px(1));
 
     // Its colors. On the system's highlight color, everything uses the text color that belongs to it.
@@ -327,20 +423,20 @@ void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
     auto picture = [&](double x, double y, double size, COLORREF c) { icon(dc, part.icon, px(x), px(y), px(size), c); };
     int width = static_cast<int>(r.right * 96. / dpi_ + .5), height = static_cast<int>(r.bottom * 96. / dpi_ + .5);
     switch (part.kind) {
-    case Kind::Tab: write(dc, part.title, compact::tabPadding, 7, r.right, checked ? smallStrong_ : small_, checked ? accent : muted); break;
+    case Kind::Tab: write(dc, part.title, compact::tabPadding, 7, r.right, strong ? smallStrong_ : small_, blend(muted, accent, on)); break;
     case Kind::Category:
-        picture(10, 7, 18, checked ? accent : muted);
-        write(dc, part.title, compact::categoryText, 7, r.right, checked ? smallStrong_ : small_, checked ? accent : muted); break;
+        picture(10, 7, 18, blend(muted, accent, on));
+        write(dc, part.title, compact::categoryText, 7, r.right, strong ? smallStrong_ : small_, blend(muted, accent, on)); break;
     case Kind::Row: {
         int right = r.right - at(12), line = part.state.empty() ? 0 : textWidth(part.state, small_);
         line = std::min(line, std::max(48, width - 38 - 24 - textWidth(part.title, small_))); // the name matters more than its state
         double top = height / 2. - 9; picture(10, top - 1, 20, accent);
-        if (line) write(dc, part.state, std::max(38, width - 12 - line), top, right, small_, held ? accent : muted);
+        if (line) write(dc, part.state, std::max(38, width - 12 - line), top, right, small_, blend(muted, accent, on));
         write(dc, part.title, 38, top, line ? right - at(line + 12) : right, small_, text); break;
     }
     case Kind::Header:
         icon(dc, part.icon, px((width - compact::headerIcon) / 2.), px((height - compact::headerIcon) / 2.), px(compact::headerIcon),
-            held ? accent : part.arrow ? text : star && part.active && !disabled ? p.important : muted, star && part.active); break;
+            blend(part.arrow ? text : star && part.active && !disabled ? p.important : muted, accent, star ? 0 : on), star && part.active); break;
     case Kind::Value: case Kind::Choice: case Kind::Time: {
         auto line = part.kind == Kind::Choice ? windowText(control) : part.state; // a time draws its own value while it is enabled
         int left = part.arrow ? 42 : 38, right = r.right - at(part.arrow ? 34 : 6);
@@ -361,20 +457,21 @@ void Parts::paint(HDC dc, HWND control, const Part& part, UINT itemState) {
         bool toggle = part.kind == Kind::Toggle, option = part.kind == Kind::Option;
         std::wstring line = toggle ? (checked ? L"On" : L"Off") : part.state;
         int right = r.right - at(8);
-        picture(12, 12, 20, part.danger && !contrast && !disabled ? p.danger : toggle || option ? (checked ? accent : muted) : accent);
+        picture(12, 12, 20, part.danger && !contrast && !disabled ? p.danger : toggle || option ? blend(muted, accent, on) : accent);
         if (toggle && width >= switchWidth) {
             double x = width - 46; right = at(x - 8);
             RECT track{at(x), at(12), at(x) + at(34), at(12) + at(20)};
-            if (checked) solid(dc, px(x), px(12), px(34), px(20), px(10), accent); else outlined(dc, track, px(10), muted, px(1.5));
-            solid(dc, px(x + (checked ? 18 : 4)), px(16), px(12), px(12), px(6), checked ? (onHighlight ? p.accent : p.accentText) : muted);
-        } else if (option && checked) { icon(dc, Icon::Check, px(width - 30), px(13), px(18), accent); right = at(width - 38); }
+            if (on > 0) solid(dc, px(x), px(12), px(34), px(20), px(10), blend(back, accent, on));
+            if (on < 1) outlined(dc, track, px(10), blend(muted, accent, on), px(1.5));
+            solid(dc, px(x + 4 + 14 * easeOut(on)), px(16), px(12), px(12), px(6), blend(muted, onHighlight ? p.accent : p.accentText, on)); // the knob slides across
+        } else if (option && on > 0) { icon(dc, Icon::Check, px(width - 30), px(13), px(18), blend(back, accent, on)); right = at(width - 38); }
         else if (part.arrow) {
             arrow(dc, width, muted); right = at(width - 34);
         }
-        if (line.empty()) write(dc, part.title, 42, 13, right, option && checked ? smallStrong_ : small_, option && checked ? accent : text);
+        if (line.empty()) write(dc, part.title, 42, 13, right, option && strong ? smallStrong_ : small_, option ? blend(text, accent, on) : text);
         else {
-            write(dc, part.title, 42, 5, right, option && checked ? smallStrong_ : small_, option && checked ? accent : text);
-            write(dc, line, 42, 22, right, small_, checked ? accent : muted);
+            write(dc, part.title, 42, 5, right, option && strong ? smallStrong_ : small_, option ? blend(text, accent, on) : text);
+            write(dc, line, 42, 22, right, small_, blend(muted, accent, on));
         }
     }
     }
@@ -406,7 +503,7 @@ void Parts::arrow(HDC dc, int width, COLORREF c) const {
 }
 HFONT Parts::font(Type type) const {
     auto make = [&](HFONT& f, int size) {
-        if (!f) f = CreateFontW(-at(size), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+        if (!f) f = CreateFontW(-at(size), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, static_cast<DWORD>(textQuality(glassFonts_)), DEFAULT_PITCH, L"Segoe UI");
         return f;
     };
     switch (type) {
@@ -414,11 +511,17 @@ HFONT Parts::font(Type type) const {
     case Type::Strong: return make(strong_, 15); case Type::Large: return make(large_, 18); default: return make(huge_, 28);
     }
 }
-void Canvas::card(bool chosen, int radius) {
+void Canvas::card(bool chosen, int radius) { card(chosen, radius, blend(p.selected, p.accent, .12 * heat)); }
+void Canvas::card(bool chosen, int radius, COLORREF chosenColor) {
     radius_ = radius; RECT all{0, 0, parts_.at(width), parts_.at(height)};
+    auto now = parts_.shown(control_, chosen);
     if (p.highContrast) { outlined(dc, all, parts_.px(radius), chosen ? p.accent : p.edge, parts_.px(chosen ? 2 : 1)); return; }
-    box(0, 0, width, height, radius, chosen ? blend(p.selected, p.accent, .12 * heat) : blend(p.field, p.raised, heat));
+    box(0, 0, width, height, radius, blend(blend(p.field, p.raised, heat), chosenColor, now.sliding ? 0 : now.on));
+    if (now.sliding && !noArea(now.mark))
+        solid(dc, static_cast<float>(now.mark.left), static_cast<float>(now.mark.top), static_cast<float>(now.mark.right - now.mark.left), static_cast<float>(now.mark.bottom - now.mark.top), parts_.px(radius), chosenColor);
+    if (p.glass) glassEdge(dc, all, parts_.px(radius), std::max(1.f, parts_.px(1)));
 }
+double Canvas::chosen(bool mine) const { return parts_.shown(control_, mine).on; }
 void Canvas::box(double x, double y, double w, double h, double r, COLORREF c) const { solid(dc, parts_.px(x), parts_.px(y), parts_.px(w), parts_.px(h), parts_.px(r), c); }
 void Canvas::text(const std::wstring& text, double x, double y, double right, Type type, COLORREF c, Side side) const {
     if (side != Side::Left) {
@@ -612,7 +715,7 @@ LRESULT CALLBACK Parts::procedure(HWND control, UINT message, WPARAM w, LPARAM l
             TRACKMOUSEEVENT leave{sizeof(leave), static_cast<DWORD>(TME_LEAVE | (message == WM_NCMOUSEMOVE ? TME_NONCLIENT : 0)), control, 0}; TrackMouseEvent(&leave);
             self->hover_.set(control, true); break;
         }
-        case WM_MOUSELEAVE: case WM_NCMOUSELEAVE: self->hover_.set(control, false); break;
+        case WM_MOUSELEAVE: case WM_NCMOUSELEAVE: if (!pointerStillOver(control)) self->hover_.set(control, false); break;
         case WM_PAINT: case WM_PRINTCLIENT: if (self->paintInside(control, part, w, message)) return 0; break;
         // The card around a text field or a time is that window's own frame.
         case WM_NCCALCSIZE: if (part.kind != Kind::Choice) {
@@ -658,13 +761,14 @@ LRESULT CALLBACK Parts::procedure(HWND control, UINT message, WPARAM w, LPARAM l
     bool track = part.kind == Kind::Track, slider = part.kind == Kind::Slider;
     if (message == WM_DESTROY && (part.kind == Kind::Ring || track || slider)) announce(control, nullptr);
     if (message == WM_NCDESTROY) {
-        self->hover_.set(control, false); self->parts_.erase(found); self->painters_.erase(control); RemovePropW(control, L"Perch.Part");
+        self->hover_.set(control, false); self->forget(control);
+        self->parts_.erase(found); self->painters_.erase(control); RemovePropW(control, L"Perch.Part");
         RemoveWindowSubclass(control, procedure, subclassId); return DefSubclassProc(control, message, w, l);
     }
     if (message == WM_ERASEBKGND) return 1;
     if (message == WM_MOUSEMOVE && part.kind != Kind::Ring) {
         TRACKMOUSEEVENT leave{sizeof(leave), TME_LEAVE, control, 0}; TrackMouseEvent(&leave); self->hover_.set(control, true);
-    } else if (message == WM_MOUSELEAVE) self->hover_.set(control, false);
+    } else if (message == WM_MOUSELEAVE && !pointerStillOver(control)) self->hover_.set(control, false);
     if (track && self->trackMouse(control, part, message, l)) return 0;
     if (slider && self->slide(control, part, message, l)) return 0;
     if (!selfDrawn && (message == WM_PAINT || message == WM_PRINTCLIENT)) {

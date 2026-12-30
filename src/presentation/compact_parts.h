@@ -17,6 +17,7 @@ enum class Type { Small, SmallStrong, Body, Strong, Large, Huge }; // 13, 13 sem
 // What a screen draws on one of its own cards. Everything is in DIPs from the card's corner, as in the design.
 class Canvas {
     const Parts& parts_; int radius_ = compact::cardRadius;
+    HWND control_ = nullptr;
     friend class Parts;
 public:
     enum class Side { Left, Center, Right };
@@ -24,6 +25,9 @@ public:
     double heat; bool enabled; // heat: how much the pointer lights it, from 0 to 1
     Canvas(const Parts& parts, HDC target, const Palette& palette, int w, int h, double hot, bool on) : parts_(parts), dc(target), p(palette), width(w), height(h), heat(hot), enabled(on) {}
     void card(bool chosen = false, int radius = compact::cardRadius); // the whole control
+    // The same in another color when chosen, such as the accent. Being chosen fades in, or slides across a group (Parts::group).
+    void card(bool chosen, int radius, COLORREF chosenColor);
+    double chosen(bool mine) const; // how chosen it looks just now, from 0 to 1, for blending its text colors
     void box(double x, double y, double w, double h, double r, COLORREF c) const;
     void text(const std::wstring& text, double x, double y, double right, Type type, COLORREF c, Side side = Side::Left) const; // one line; ends with "..." when it does not fit
     // Broken between words over at most `lines` lines, `step` apart. Returns how many it took.
@@ -73,6 +77,9 @@ public:
     // A card that a screen paints itself. name is what screen readers say; a picture cannot be clicked and lies under the other parts.
     HWND picture(const std::wstring& name, Painter painter);
     HWND press(int id, const std::wstring& name, Painter painter, bool onCard = false);
+    // Presses of which one at a time is drawn chosen, as their painters say with Canvas::card, mark or chosen.
+    // When the choice moves within the group, its mark slides across from the old one to the new, as in a row of tabs.
+    void group(const std::vector<HWND>& presses);
     // A rounded text field. reserve leaves room for a button inside its right end.
     HWND field(int id, const std::wstring& name, const std::wstring& hint, int limit, int reserve = 0);
     HWND ring(int id, Icon icon, const std::wstring& name, bool onCard = false);
@@ -116,12 +123,36 @@ private:
     HWND parent_ = nullptr, tips_ = nullptr;
     Palette palette_;
     int dpi_ = 96;
+    bool glassFonts_ = false; // whether the fonts were made for glass (see ui::textQuality)
     HFONT normal_ = nullptr, small_ = nullptr, smallStrong_ = nullptr;
     mutable HFONT strong_ = nullptr, large_ = nullptr, huge_ = nullptr; // made when first used
     HFONT font(Type type) const;
     void paintSlider(HDC dc, HWND control, const RECT& r) const;
     bool slide(HWND control, Part& part, UINT message, LPARAM l);
     HoverFade hover_;
+    // Turning on or off, being chosen or let go, fades rather than jumps; a switch's knob slides.
+    mutable HoverFade chosen_{160};
+    mutable std::map<HWND, bool> chosenNow_;
+    // Choosing another part of a row moves the mark of the chosen one across, from where it was to the new part, and
+    // what it passes over lights up as it goes. A row is the tabs, categories or options up to the next group, or a group of presses.
+    struct Glide {
+        HWND last = nullptr;  // the one chosen last
+        double left = -1e9;   // when it was let go, by preciseNow; a choice made right after slides from it
+        bool running = false;
+        RECT from{};          // where the mark started, in the parent's pixels
+        HWND to = nullptr; double start = 0;
+        std::vector<HWND> members;
+    };
+    mutable std::map<HWND, Glide> glides_; // by the first part of each row
+    std::map<HWND, HWND> groups_;          // each press in a group, to the first of its group
+    HWND rowOf(HWND control) const;
+    std::vector<HWND> members(HWND first) const;
+    RECT mark(const Glide& glide) const; // where the moving mark is now, in the parent's pixels
+    void slide(HWND first, HWND from, HWND to) const;
+    struct Shown { double on; bool sliding; RECT mark; }; // mark: the moving mark, in the part's own pixels
+    // How chosen a part looks just now: fading in or out, or under the mark sliding along its row.
+    Shown shown(HWND control, bool chosen) const;
+    void forget(HWND control);
 
     float px(double value) const { return static_cast<float>(value * dpi_ / 96); }
     int at(double value) const { return static_cast<int>(std::lround(value * dpi_ / 96)); }

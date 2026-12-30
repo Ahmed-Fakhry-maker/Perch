@@ -130,7 +130,7 @@ void looks() {
     auto solid = dockLook(false, false);
     expect(!solid.glass && !solid.blur && solid.fill == 240, "The usual bar is nearly solid, without glass");
     auto glass = dockLook(true, false);
-    expect(glass.glass && glass.blur && glass.fill == glassShade && glassShade < 160, "Glass lets the blurred screen show through, under a neutral shade");
+    expect(glass.glass && glass.blur && glass.fill == glassShade && glassShade >= 160 && glassShade <= 200, "Glass lets the blurred screen show through, under a neutral shade dark enough for text");
     auto contrast = dockLook(true, true), contrastSolid = dockLook(false, true);
     expect(!contrast.glass && !contrast.blur && contrast.fill == 255 && contrastSolid.fill == 255, "High contrast is always solid");
 }
