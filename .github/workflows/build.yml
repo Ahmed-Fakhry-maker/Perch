@@ -16,6 +16,9 @@ permissions:
 jobs:
   build:
     runs-on: windows-2022
+    # Write access lets a version tag draft its release.
+    permissions:
+      contents: write
     steps:
       - name: Get the source
         uses: actions/checkout@v5
@@ -30,9 +33,9 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw 'Inno Setup could not be installed.' }
           }
 
-      - name: Build, test and create the installer
+      - name: Build, test, package and create the installer
         shell: powershell
-        run: ./build.ps1 -Test -Installer
+        run: ./build.ps1 -Test -Package -Installer
 
       - name: Keep the files
         id: upload
@@ -54,3 +57,17 @@ jobs:
       - name: Test the installer
         shell: powershell
         run: python tools/verify-installer.py
+
+      # A version tag drafts its release with the tested files and their checksums.
+      # Read the draft, write its notes and publish it by hand.
+      - name: Draft the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = 'build/installer/PerchSetup.exe', 'dist/Perch-Windows.zip', 'dist/Perch-Portable-Windows.zip'
+          $sums = $files | ForEach-Object { (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower() + '  ' + (Split-Path $_ -Leaf) + "`n" }
+          [IO.File]::WriteAllText("$PWD/build/SHA256SUMS.txt", ($sums -join ''))
+          gh release create $env:GITHUB_REF_NAME @files build/SHA256SUMS.txt --draft --verify-tag --title ('Perch ' + $env:GITHUB_REF_NAME.Substring(1)) --notes 'Draft: write the notes, then publish.'
+          if ($LASTEXITCODE -ne 0) { throw 'The release could not be drafted.' }
