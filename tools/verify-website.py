@@ -49,6 +49,6 @@ assert pages[0].tags == pages[1].tags, "The English and Arabic pages have differ
 policies = [check(name) for name in ("privacy/index.html", "ar/privacy/index.html")]
 assert policies[0].tags == policies[1].tags, "The English and Arabic privacy policies have different structures."
 
-version = re.search(r'"ProductVersion", "(\d+\.\d+)', (ROOT / "resources/app.rc").read_text()).group(1)
+version = re.search(r'"ProductVersion", "(\d+\.\d+\.\d+)', (ROOT / "resources/app.rc").read_text()).group(1)
 assert f"Version {version}." in pages[0].text and f"الإصدار {version}." in pages[1].text, f"The pages do not show version {version}."
 print("PASS: website files, links, download buttons, version, code signing and privacy policies, and matching English and Arabic pages.")
