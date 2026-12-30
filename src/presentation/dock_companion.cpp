@@ -7,7 +7,7 @@
 namespace dayapp {
 namespace {
 enum Feature { OpenDock = 1800, ToggleDock, ToggleTaskbar };
-enum Control { DockOn = 1811, TaskbarOff, Previews, MakeRoom, Glass };
+enum Control { DockOn = 1811, TaskbarOff, Previews, MakeRoom };
 struct DockState { bool dock = false, taskbar = false; DockWindow::Options options; };
 
 class DockCompanion : public Companion {
@@ -26,14 +26,13 @@ public:
               {SettingItem::Toggle, DockOn, ui::Icon::ShowDock, L"Show the dock", L"The programs you keep and the ones that are open, at the bottom of the screen. Click one to switch to it; right-click to keep it or close it. Drag a kept one to change its place."},
               {SettingItem::Toggle, TaskbarOff, ui::Icon::HideTaskbar, L"Hide the Windows taskbar", L"While the dock shows. Perch puts it back when the dock goes, when Perch closes, and if Perch stops unexpectedly."},
               {SettingItem::Toggle, Previews, ui::Icon::Window, L"Show previews of windows"},
-              {SettingItem::Toggle, MakeRoom, ui::Icon::Dock, L"Step aside for windows", L"The dock hides when a window needs its place"},
-              {SettingItem::Toggle, Glass, ui::Icon::Glass, L"Glass look", L"See the screen behind the dock, softly blurred. Needs Windows' transparency effects; high contrast keeps it solid."}},
+              {SettingItem::Toggle, MakeRoom, ui::Icon::Dock, L"Step aside for windows", L"The dock hides when a window needs its place. Rest the pointer at the bottom edge to bring it back."}},
               [this] { return states(); }, [this](int id, int) { change(id); }) {}
     SettingsWindow::States states() const {
-        return {{DockOn, {state_.dock}}, {TaskbarOff, {state_.taskbar, state_.dock}}, {Previews, {state_.options.previews}}, {MakeRoom, {state_.options.makeRoom}}, {Glass, {state_.options.glass}}};
+        return {{DockOn, {state_.dock}}, {TaskbarOff, {state_.taskbar, state_.dock}}, {Previews, {state_.options.previews}}, {MakeRoom, {state_.options.makeRoom}}};
     }
     void change(int id) {
-        bool& on = id == DockOn ? state_.dock : id == TaskbarOff ? state_.taskbar : id == Previews ? state_.options.previews : id == Glass ? state_.options.glass : state_.options.makeRoom;
+        bool& on = id == DockOn ? state_.dock : id == TaskbarOff ? state_.taskbar : id == Previews ? state_.options.previews : state_.options.makeRoom;
         on = !on; changed(id);
         if (id == DockOn || id == TaskbarOff) panel_.report(note(), !problem_.empty());
     }
@@ -44,7 +43,6 @@ public:
         state_.taskbar = store.flag(L"DockTaskbar", false);
         state_.options.previews = store.flag(L"DockPreviews", true);
         state_.options.makeRoom = store.flag(L"DockMakeRoom", true);
-        state_.options.glass = store.flag(L"DockGlass", false);
         model_.load(store.text(L"DockPinned"));
         if (state_.dock) showDock(true);
         if (state_.dock && state_.taskbar) hideTaskbar();
@@ -95,7 +93,6 @@ public:
         auto& store = context_.store;
         store.set(L"Dock", state_.dock ? 1 : 0); store.set(L"DockTaskbar", state_.taskbar ? 1 : 0);
         store.set(L"DockPreviews", state_.options.previews ? 1 : 0); store.set(L"DockMakeRoom", state_.options.makeRoom ? 1 : 0);
-        store.set(L"DockGlass", state_.options.glass ? 1 : 0);
         if (id == DockOn || id == TaskbarOff) {
             showDock(state_.dock);
             if (state_.dock && state_.taskbar) hideTaskbar(); else { restoreTaskbar(); problem_.clear(); }

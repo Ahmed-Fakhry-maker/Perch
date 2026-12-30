@@ -99,7 +99,7 @@ Click **Focus** in the notch, or right-click a task and choose **Start focus**. 
 - Reminders appear as small cards with **Done**, **Snooze 10 min** and **Dismiss**. They never take over your keyboard or block each other.
 - **Ctrl+Z** undoes the last change.
 
-Perch is dark by default. Choose **Light** or **Match Windows** in **Settings > General**.
+Perch is dark by default. Choose **Light**, **Glass** or **Match Windows** in **Settings > General**. **Glass** is clear: the notch and the dock let the screen behind show through, blurred, without coloring it.
 
 ![The same task in the light theme](docs/images/editor-light.png)
 
@@ -142,7 +142,7 @@ Each one has a tile in its category. You can also search for its name, such as `
 - **Weather**, *off at first*. Now, today and the next two days for your prayer city.
 - **Lyrics**, *off at first*. The line being sung replaces the song's title in the closed notch.
 - **Perch bird**, *off at first*. Perch's bird sits at the left of the closed notch. It sleeps at night, listens to music and cheers when you finish a task. It only repeats what the notch already says.
-- **Dock**, *off at first*. Your programs at the bottom of the screen, with previews of their windows. Drag a kept program to change its place. **Glass look** makes the bar see-through, with the screen behind it softly blurred. It can also hide the Windows taskbar while it shows. Perch puts the taskbar back when the dock goes or Perch closes, even unexpectedly.
+- **Dock**, *off at first*. Your programs at the bottom of the screen, with previews of their windows. Drag a kept program to change its place. When it steps aside, rest the pointer on the bottom edge of the screen to bring it back. It can also hide the Windows taskbar while it shows. Perch puts the taskbar back when the dock goes or Perch closes, even unexpectedly.
 
 ## Closing and exiting
 

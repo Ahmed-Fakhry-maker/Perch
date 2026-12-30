@@ -1,6 +1,7 @@
 #include "dock_window.h"
 #include "responsive_layout.h"
 #include "theme.h"
+#include "motion.h"
 #include <dwmapi.h>
 #include <windowsx.h>
 #include <algorithm>
@@ -15,30 +16,12 @@ constexpr int previewWidth = 220, pictureHeight = 130, titleHeight = 28, preview
 // The notch's colors, so the dock looks like part of it.
 struct Colors {
     COLORREF bar, raised, text, muted, accent, edge;
-    bool contrast = false, dark = false;
+    bool contrast = false, dark = false, glass = false;
     Colors() {
         ui::Palette p; p.update();
-        bar = p.canvas; raised = p.field; text = p.text; muted = p.muted; accent = p.accent; edge = p.edge; contrast = p.highContrast; dark = p.dark;
+        bar = p.canvas; raised = p.field; text = p.text; muted = p.muted; accent = p.accent; edge = p.edge; contrast = p.highContrast; dark = p.dark; glass = p.glass;
     }
 };
-// Windows' "Transparency effects" setting, on unless it was turned off.
-bool transparencyOn() {
-    DWORD on = 1, size = sizeof(on);
-    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"EnableTransparency", RRF_RT_REG_DWORD, nullptr, &on, &size);
-    return on != 0;
-}
-// Asks Windows to blur what is behind the window, inside its region. The call is not in the SDK, so it is
-// looked up; where it is missing or refused the glass look stays nearly solid.
-bool blurBehind(HWND window, bool on) {
-    struct Accent { int state, flags; DWORD color; int animation; };
-    struct Data { int attribute; void* data; SIZE_T size; };
-    using Set = BOOL(WINAPI*)(HWND, Data*);
-    static const Set set = reinterpret_cast<Set>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute")));
-    if (!set) return false;
-    Accent accent{on ? 3 : 0, 0, 0, 0}; // ACCENT_ENABLE_BLURBEHIND, or ACCENT_DISABLED
-    Data data{19, &accent, sizeof(accent)}; // WCA_ACCENT_POLICY
-    return set(window, &data) != FALSE;
-}
 Gdiplus::Color argb(COLORREF c, BYTE alpha = 255) { return Gdiplus::Color(alpha, GetRValue(c), GetGValue(c), GetBValue(c)); }
 void roundRect(Gdiplus::GraphicsPath& path, float x, float y, float w, float h, float r) {
     float d = std::min(2 * r, std::min(w, h));
@@ -101,6 +84,7 @@ std::wstring menuText(std::wstring text) {
 DockWindow::DockWindow(WindowList& list, DockModel& model, const Options& options, Actions actions)
     : list_(list), model_(model), options_(options), actions_(std::move(actions)) {}
 DockWindow::~DockWindow() {
+    ui::Motion::shared().stop(this);
     closePreview();
     if (preview_) DestroyWindow(preview_);
     if (window_) { KillTimer(window_, Poll); KillTimer(window_, Hover); DestroyWindow(window_); }
@@ -127,8 +111,9 @@ void DockWindow::show(bool on) {
     on_ = on;
     if (!on) {
         closePreview();
+        stopSlide();
         if (window_) { KillTimer(window_, Poll); ShowWindow(window_, SW_HIDE); }
-        revealed_ = false;
+        revealed_ = false; shown_ = 0;
         return;
     }
     if (!window_) create();
@@ -171,9 +156,9 @@ void DockWindow::draw() {
     if (!surface) { DeleteDC(memory); ReleaseDC(nullptr, screen); return; }
     HGDIOBJ old = SelectObject(memory, surface);
     Colors c;
-    DockLook look = dockLook(options_.glass, transparencyOn(), c.contrast, c.dark);
-    if (look.blur != blurred_) blurred_ = blurBehind(window_, look.blur) && look.blur;
-    if (look.blur && !blurred_) look = dockLook(options_.glass, false, c.contrast, c.dark); // Windows would not blur
+    DockLook look = dockLook(c.glass, c.contrast);
+    if (look.blur != blurred_) blurred_ = ui::blurBehind(window_, look.blur) && look.blur;
+    if (look.blur && !blurred_) look = dockLook(false, c.contrast); // Windows would not blur
     RECT barBox{}, tagBox{};
     {
         using namespace Gdiplus;
@@ -187,7 +172,7 @@ void DockWindow::draw() {
         float top = static_cast<float>(px(headroom)), height = static_cast<float>(px(barHeight)), radius = static_cast<float>(px(18)), line = static_cast<float>(std::max(1, px(1)));
         barBox = {static_cast<LONG>(left), px(headroom), static_cast<LONG>(left + barWidth + .5f), px(headroom + barHeight)};
         GraphicsPath bar; roundRect(bar, left + .5f, top + .5f, barWidth - 1, height - 1.f, radius);
-        SolidBrush fill(argb(c.bar, look.fill)); g.FillPath(&fill, &bar);
+        SolidBrush fill(look.glass ? Color(look.fill, 0, 0, 0) : argb(c.bar, look.fill)); g.FillPath(&fill, &bar);
         if (look.glass) { // a sheen over the upper half, and light along the rim
             LinearGradientBrush sheen(PointF(0, top - 1), PointF(0, top + height * .55f + 1), Color(c.dark ? 40 : 110, 255, 255, 255), Color(0, 255, 255, 255));
             g.SetClip(&bar); g.FillRectangle(&sheen, left, top, barWidth, height * .55f); g.ResetClip();
@@ -259,7 +244,7 @@ void DockWindow::draw() {
         if (!SetWindowRgn(window_, shape, FALSE)) DeleteObject(shape);
         shaped_ = true;
     } else if (shaped_) { SetWindowRgn(window_, nullptr, FALSE); shaped_ = false; }
-    POINT origin{0, 0}, at{place_.left, place_.top}; SIZE size{w, h};
+    POINT origin{0, 0}, at{place_.left, place_.top + shift_}; SIZE size{w, h};
     BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
     UpdateLayeredWindow(window_, screen, &at, &size, memory, &origin, 0, &blend, ULW_ALPHA);
     SelectObject(memory, old); DeleteObject(surface); DeleteDC(memory); ReleaseDC(nullptr, screen);
@@ -326,17 +311,39 @@ void DockWindow::move(int from, int to) {
     refresh();
 }
 void DockWindow::reveal(bool visible) {
-    if (!window_ || (visible == revealed_ && (IsWindowVisible(window_) != FALSE) == visible)) return;
+    if (!window_ || (visible == revealed_ && (sliding_ || (IsWindowVisible(window_) != FALSE) == visible))) return;
     revealed_ = visible;
-    if (visible) {
+    if (!visible) { endDrag(false); closePreview(); hover_ = -1; }
+    if (!ui::motionEnabled()) { // in place at once, or gone
+        stopSlide(); shown_ = visible ? 1 : 0;
+        if (visible) { draw(); SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW); }
+        else ShowWindow(window_, SW_HIDE);
+        return;
+    }
+    // The bar slides all the way below the bottom edge of the screen.
+    slideWay_ = std::max(1, static_cast<int>(primary().rcMonitor.bottom - place_.top - px(headroom)));
+    if (visible && !IsWindowVisible(window_)) {
+        shown_ = 0; shift_ = static_cast<int>(Slide::offset(0, slideWay_));
         draw();
         SetWindowPos(window_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    } else {
-        endDrag(false);
-        closePreview();
-        hover_ = -1;
-        ShowWindow(window_, SW_HIDE);
     }
+    slide_ = Slide{shown_, visible ? 1.0 : 0.0};
+    slideStart_ = ui::motionTime(); sliding_ = true;
+    ui::Motion::shared().run(this, [this] { return slideStep(); });
+}
+bool DockWindow::slideStep() {
+    double elapsed = ui::motionTime() - slideStart_;
+    shown_ = slide_.shown(elapsed);
+    shift_ = static_cast<int>(Slide::offset(shown_, slideWay_));
+    SetWindowPos(window_, nullptr, place_.left, place_.top + shift_, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    if (!slide_.done(elapsed)) return true;
+    sliding_ = false;
+    if (!revealed_) { ShowWindow(window_, SW_HIDE); shift_ = 0; }
+    return false;
+}
+void DockWindow::stopSlide() {
+    ui::Motion::shared().stop(this);
+    sliding_ = false; shift_ = 0;
 }
 void DockWindow::poll() {
     if (!on_) return;
@@ -346,17 +353,20 @@ void DockWindow::poll() {
     POINT cursor{}; GetCursorPos(&cursor);
     RECT bar = place_; bar.top += px(headroom);
     RECT shown{}; bool previewing = preview_ && IsWindowVisible(preview_) && GetWindowRect(preview_, &shown);
-    bool nearby = (cursor.y >= monitor.rcMonitor.bottom - 2 && cursor.x >= bar.left - px(60) && cursor.x <= bar.right + px(60)) ||
-                (revealed_ && PtInRect(&bar, cursor)) || (previewing && PtInRect(&shown, cursor));
     auto now = GetTickCount64();
+    Box screen{monitor.rcMonitor.left, monitor.rcMonitor.top, monitor.rcMonitor.right, monitor.rcMonitor.bottom};
+    bool atEdge = onBottomEdge(cursor.x, cursor.y, screen);
+    if (!atEdge) edgeSince_ = 0; else if (!edgeSince_) edgeSince_ = now;
+    bool nearby = calledBack(atEdge, cursor.x, bar.left, bar.right, px(60), atEdge ? static_cast<unsigned long>(now - edgeSince_) : 0) ||
+                (revealed_ && PtInRect(&bar, cursor)) || (previewing && PtInRect(&shown, cursor));
     if (nearby) touchedAt_ = now;
     bool blocked = false, fullscreen = false;
     HWND front = reinterpret_cast<HWND>(list_.foreground());
     RECT r{};
     if (list_.real() && front && front != window_ && front != preview_ && IsWindow(front) && !IsIconic(front) && !desktop(front) &&
         MonitorFromWindow(front, MONITOR_DEFAULTTONULL) == MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY) && bounds(front, r)) {
-        fullscreen = r.left <= monitor.rcMonitor.left && r.top <= monitor.rcMonitor.top && r.right >= monitor.rcMonitor.right && r.bottom >= monitor.rcMonitor.bottom;
         Box window{r.left, r.top, r.right, r.bottom}, dock{bar.left, bar.top, bar.right, bar.bottom};
+        fullscreen = fullScreen(window, screen, IsZoomed(front) != FALSE);
         blocked = fullscreen || (options_.makeRoom && (IsZoomed(front) || overlaps(window, dock)));
     }
     if (fullscreen) { reveal(false); return; } // games and videos are never covered

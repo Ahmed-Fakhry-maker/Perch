@@ -48,21 +48,21 @@ inline std::size_t dropPlace(const std::vector<long>& middles, long x) {
     }
     return best;
 }
-// How the dock's bar is painted. The glass look lets the screen behind show through, blurred,
-// with a bright rim along the top. Without Windows' transparency effects it stays nearly solid,
-// and high contrast always gets the plain solid bar.
+// How the dock's bar is painted. The glass theme lets the screen behind show through, blurred and uncolored:
+// only a neutral gray shade, no hue, deep enough for light text over a white window, and a bright rim along the top. Where Windows
+// cannot blur, the glass theme is the dark theme and the bar is solid. High contrast always gets the solid bar.
+constexpr unsigned char glassShade = 140; // of 255: the neutral shade over the blurred screen, for the notch and the dock
 struct DockLook {
     bool glass = false;      // the gloss and rim of glass
     bool blur = false;       // Windows blurs what is behind the bar
-    unsigned char fill = 240; // how much of the bar's own color covers what is behind, of 255
+    unsigned char fill = 240; // how much of the bar's color covers what is behind, of 255; neutral black when glass
 };
-inline DockLook dockLook(bool glassChosen, bool transparencyOn, bool highContrast, bool dark) {
+inline DockLook dockLook(bool glassShows, bool highContrast) {
     DockLook look;
     if (highContrast) { look.fill = 255; return look; }
-    if (!glassChosen) return look;
-    look.glass = true;
-    look.blur = transparencyOn;
-    look.fill = transparencyOn ? (dark ? 140 : 120) : 235;
+    if (!glassShows) return look;
+    look.glass = look.blur = true;
+    look.fill = glassShade;
     return look;
 }
 struct DockItem {
@@ -148,4 +148,14 @@ public:
 struct Box { long left = 0, top = 0, right = 0, bottom = 0; };
 inline bool overlaps(const Box& a, const Box& b) { return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }
 inline bool covers(const Box& window, const Box& screen) { return window.left <= screen.left && window.top <= screen.top && window.right >= screen.right && window.bottom >= screen.bottom; }
+// A game or a video fills the screen without being maximized, and the dock never covers it. Once the taskbar
+// is hidden a maximized window fills the screen too; that one is not full screen, and the dock comes back over it.
+inline bool fullScreen(const Box& window, const Box& screen, bool maximized) { return !maximized && covers(window, screen); }
+// The pointer calls the dock back from the bottom edge of the screen: at once below the dock (within `reach` of it),
+// or anywhere along the edge once it has rested there for edgeRest milliseconds.
+constexpr unsigned long edgeRest = 250;
+inline bool onBottomEdge(long x, long y, const Box& screen) { return y >= screen.bottom - 2 && y < screen.bottom && x >= screen.left && x < screen.right; }
+inline bool calledBack(bool onEdge, long x, long dockLeft, long dockRight, long reach, unsigned long restedMs) {
+    return onEdge && ((x >= dockLeft - reach && x <= dockRight + reach) || restedMs >= edgeRest);
+}
 }

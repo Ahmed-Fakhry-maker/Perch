@@ -495,18 +495,21 @@ void dockTools(Notch& n, const std::wstring& directory) {
     expect(place.bottom <= screen.rcWork.bottom && place.bottom >= screen.rcWork.bottom - 40 && middle >= -2 && middle <= 2, "at the bottom of the screen, in the middle");
     snapshot(dock, L"dock");
     checkFit(settings, "dock");
-    PostMessageW(settings, WM_KEYDOWN, VK_NEXT, 0); pump(n.app, 50);
-    expect(IsWindowVisible(GetDlgItem(settings, 1815)) != FALSE, "the glass look is on the next page");
-    press(settings, 1815);
-    pump(n.app, 100);
-    expect(extra(directory, L"DockGlass") == L"1" && IsWindowVisible(dock), "the glass look is remembered, and the dock stays");
+    // The glass theme, from General settings, reaches the notch and the dock together.
+    auto general = [&](const wchar_t* key) { wchar_t v[16]{}; GetPrivateProfileStringW(L"Perch", key, L"", v, 16, (directory + L"\\settings.ini").c_str()); return std::wstring(v); };
+    auto clearGlass = [&] { COLORREF key = 0; BYTE alpha = 0; DWORD flags = 0; GetLayeredWindowAttributes(n.notch, &key, &alpha, &flags); return (flags & LWA_COLORKEY) != 0; };
+    std::wstring before = general(L"Theme");
+    expect(!clearGlass(), "a solid notch lets nothing through");
+    n.open(L"Glass theme", nullptr); pump(n.app, 300);
+    ui::Palette look; look.update();
+    expect(general(L"Theme") == L"3" && IsWindowVisible(dock), "the glass theme is remembered, and the dock stays");
+    expect(look.glass == clearGlass() && (!look.glass || look.dark), "the notch is clear glass where Windows can blur, with light text, and dark where it cannot");
     snapshot(dock, L"dock-glass");
+    settings = n.open(L"Dock", L"Perch.DockSettings");
     checkFit(settings, "dock, glass");
-    snapshot(n.notch, L"dock-settings-glass");
-    press(settings, 1815);
-    expect(extra(directory, L"DockGlass") == L"0", "and the solid look comes back");
-    PostMessageW(settings, WM_KEYDOWN, VK_PRIOR, 0); pump(n.app, 50);
-    expect(IsWindowVisible(GetDlgItem(settings, 1812)) != FALSE, "back to the first page");
+    n.open(before == L"1" ? L"Light theme" : before == L"0" ? L"Match Windows theme" : L"Dark theme", nullptr); pump(n.app, 300);
+    expect(general(L"Theme") == (before.empty() ? L"2" : before) && !clearGlass(), "and the solid theme comes back");
+    settings = n.open(L"Dock", L"Perch.DockSettings");
     press(settings, 1812);
     expect(extra(directory, L"DockTaskbar") == L"1" && extra(directory, L"TaskbarRestore") == L"3" && windowText(n.notch).find(L"The taskbar is hidden.") == 0, "the taskbar hides, and what to put back is kept");
     pump(n.app, 100); // so the picture shows the box ticked

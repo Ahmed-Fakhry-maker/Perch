@@ -22,7 +22,7 @@ class AppSettings {
     }
 public:
     bool notch=true,notchPrayer=false,notchMedia=true,notchFollow=true,notchAside=false;
-    int shortcut=0,appearance=2; // 0 follows Windows, 1 light, 2 dark
+    int shortcut=0,appearance=2; // 0 follows Windows, 1 light, 2 dark, 3 glass
     FocusDurations focus;
     bool importOffered=false,startupOffered=false;
     explicit AppSettings(const std::wstring& directory):file_(directory+L"\\settings.ini") {
@@ -38,12 +38,17 @@ public:
         focus.longRest=FocusDurations::clamp(read(L"LongBreakMinutes",15));
         // Until 1.2 "Appearance" colored the window and the notch was always dark. Only a chosen light theme carries over.
         appearance=read(L"Theme",read(L"Appearance",2)==1?1:2);
-        if(appearance<0||appearance>2)appearance=2;
+        if(appearance<0||appearance>3)appearance=2;
+        // Glass began as a switch of its own, Glass here or DockGlass in [Extras]. Turned on, it is now the glass theme.
+        bool glassSwitch=read(L"Glass",static_cast<int>(GetPrivateProfileIntW(L"Extras",L"DockGlass",0,file_.c_str())))!=0;
+        if(glassSwitch&&appearance!=1)appearance=3;
         importOffered=read(L"ImportOffered",0)!=0;
         startupOffered=read(L"StartupOffered",0)!=0;
     }
     void save() const {
         write(L"Theme",appearance);
+        // The theme now holds the old glass switch, so the switch goes.
+        WritePrivateProfileStringW(L"Perch",L"Glass",nullptr,file_.c_str());WritePrivateProfileStringW(L"Extras",L"DockGlass",nullptr,file_.c_str());
         write(L"Notch",notch);write(L"NotchPrayer",notchPrayer);write(L"NotchMedia",notchMedia);write(L"NotchFollow",notchFollow);write(L"NotchAside",notchAside);write(L"CaptureShortcut",shortcut);
         write(L"FocusMinutes",focus.focus);write(L"BreakMinutes",focus.rest);write(L"LongBreakMinutes",focus.longRest);
         write(L"ImportOffered",importOffered);write(L"StartupOffered",startupOffered);

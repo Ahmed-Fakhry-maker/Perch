@@ -126,6 +126,16 @@ void settingsScreens(MainWindow& application,HWND notch,const std::wstring& dire
     int look=AppSettings(directory).appearance;
     click(screen,541);pump(application,60);expect(AppSettings(directory).appearance==1&&chosen(screen,541)&&!chosen(screen,542),"the theme changes at once");
     snapshot(notch,L"settings-light");click(screen,540+look);pump(application,60);expect(AppSettings(directory).appearance==look,"and back");
+    { // the old glass switch becomes the glass theme, once
+        std::wstring old=directory+L"\\old-glass",ini=old+L"\\settings.ini";CreateDirectoryW(old.c_str(),nullptr);
+        WritePrivateProfileStringW(L"Perch",L"Theme",L"2",ini.c_str());WritePrivateProfileStringW(L"Extras",L"DockGlass",L"1",ini.c_str());
+        AppSettings carried(old);expect(carried.appearance==3,"a dark notch with the old glass switch on becomes the glass theme");
+        carried.appearance=2;carried.save();
+        expect(AppSettings(old).appearance==2&&GetPrivateProfileIntW(L"Extras",L"DockGlass",-1,ini.c_str())==-1,"and the old switch goes once a theme is saved");
+        WritePrivateProfileStringW(L"Perch",L"Theme",L"1",ini.c_str());WritePrivateProfileStringW(L"Extras",L"DockGlass",L"1",ini.c_str());
+        expect(AppSettings(old).appearance==1,"the light theme stays light");
+        DeleteFileW(ini.c_str());RemoveDirectoryW(old.c_str());
+    }
     expect(!IsWindowEnabled(GetDlgItem(screen,503)),"a portable copy cannot start with Windows");
     click(notch,3151);pump(application,320);screen=panel(notch,L"Perch.NotchSettings");
     bool follow=AppSettings(directory).notchFollow;expect(chosen(screen,519)==follow,"a card shows its setting");

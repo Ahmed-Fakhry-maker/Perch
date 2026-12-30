@@ -1,6 +1,6 @@
 # Perch interface
 
-One surface does everything: a notch at the top of the screen. Tasks, tools, settings and the question before exiting all open in it, at one size: a row of tabs and a row of content. The dock, once turned on, is the one other window: a bar at the bottom of the screen in the notch's colors. Its **Glass look** setting lets the screen behind show through, blurred by Windows, with a sheen and a light rim along the top; without Windows' transparency effects it stays nearly solid, and high contrast always gets the solid bar. Brand line: **A quiet place for what's next.**
+One surface does everything: a notch at the top of the screen. Tasks, tools, settings and the question before exiting all open in it, at one size: a row of tabs and a row of content. The dock, once turned on, is the one other window: a bar at the bottom of the screen in the notch's colors. The **Glass** theme, beside Dark and Light, makes the notch and the dock clear: the screen behind shows through, blurred by Windows, under a neutral gray shade with no hue, deep enough for light text over a white window, with a sheen and a light rim along the top. Text, fields and buttons keep the dark theme's colors and stay sharp over the glass. Without Windows' transparency effects Glass is the dark theme, and high contrast always gets the solid look. Brand line: **A quiet place for what's next.**
 
 ## Palette
 
@@ -37,7 +37,7 @@ What the notch shows, its sizes and its motion are in [the notch](docs/NOTCH.md)
 - Show focus on every control. Never rely on color alone.
 - Nothing may overlap or be cut off at any width; `tests/app_tests.cpp`, `tests/companion_app_tests.cpp` and `tests/window_layout_tests.cpp` check this. To look at every screen in both themes and at four scales, run the first two with `PERCH_SNAPSHOTS` set to a folder and `PERCH_LOOKS` set to 1.
 - Passive updates never take focus. Cards stack at the lower right, four at most.
-- Motion explains a change and never delays it: the notch opens and closes, cards slide in, and a new screen fades in over the old one. Nothing lasts longer than 260 ms, except the logo's own short flight (see [branding](docs/BRANDING.md)). `motion.h` draws one frame per display refresh, rests when nothing moves and is skipped when Windows animations are off.
+- Motion explains a change and never delays it: the notch opens and closes, cards slide in, and a new screen fades in over the old one. Stepping aside and coming back, the notch slides through the top edge of the screen and the dock through the bottom edge, in 200 ms. Nothing lasts longer than 260 ms, except the logo's own short flight (see [branding](docs/BRANDING.md)). `motion.h` draws one frame per display refresh, rests when nothing moves and is skipped when Windows animations are off.
 - Draw off screen, then show the finished picture. Nothing may flicker.
 - Show actions where they apply. Time, reminder and repeat are dimmed until a task has a date, and a file's actions wait for a chosen file.
 - Say what happened and what to do next. Keep drafts when a save fails.

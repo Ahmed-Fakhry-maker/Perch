@@ -1,5 +1,6 @@
 #pragma once
 #include "../domain/dock_model.h"
+#include "../domain/slide.h"
 #include "../platform/window_list.h"
 #include <functional>
 #include <map>
@@ -11,7 +12,7 @@ namespace dayapp {
 // their windows. It steps aside for full-screen apps, and for windows that need its place.
 class DockWindow {
 public:
-    struct Options { bool previews = true, makeRoom = true, glass = false; };
+    struct Options { bool previews = true, makeRoom = true; };
     struct Actions {
         std::function<void(const std::wstring& path, bool pin)> pin;
         std::function<void(std::size_t from, std::size_t to)> move; // a kept program to a new place
@@ -40,8 +41,13 @@ private:
     bool dragging_ = false;
     int dropAt_ = -1;
     POINT pressAt_{}, dragAt_{};
-    std::uint64_t touchedAt_ = 0;
+    std::uint64_t touchedAt_ = 0, edgeSince_ = 0; // edgeSince_: when the pointer reached the bottom edge
     RECT place_{};                          // the dock on the screen, in pixels
+    // Coming and going, the dock slides through the bottom edge: how much of it shows, and how far below its place it is.
+    Slide slide_;
+    double slideStart_ = 0, shown_ = 0;
+    bool sliding_ = false;
+    int shift_ = 0, slideWay_ = 0;
     std::vector<RECT> slots_;               // each program, in the dock's own pixels
     std::map<std::wstring, std::shared_ptr<Gdiplus::Bitmap>> icons_;
     std::vector<Thumb> thumbs_;
@@ -54,6 +60,8 @@ private:
     void drawPreview(HDC dc);
     int hit(POINT client) const;
     void reveal(bool visible);
+    bool slideStep();
+    void stopSlide();
     void poll();
     void click(int item);
     void menu(int item);

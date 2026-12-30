@@ -7,6 +7,8 @@
 #include "dissolve.h"
 #include "tool_panel.h"
 #include "../application/notch_tuck.h"
+#include "../domain/slide.h"
+#include "../domain/dock_model.h" // glassShade, shared with the dock
 #include "../domain/quick_capture.h"
 #include "../platform/task_time.h"
 #include <commctrl.h>
@@ -55,12 +57,12 @@ int listCount(const Counts& counts,Filter filter) {
 // The notch's own names for the shared colors.
 struct Shell {
     COLORREF charcoal=0,slate=0,mist=0,silver=0,seafoam=0,amber=0,salmon=0,border=0,divider=0,ink=0,greenChip=0,amberChip=0,disabled=0;
-    bool highContrast=false,light=false;
+    bool highContrast=false,light=false,glass=false;
     ui::Palette p; // for the shared parts
     Shell(){update();}
     void update() {
         p=ui::Palette();p.update();
-        highContrast=p.highContrast;light=!p.highContrast&&!p.dark;
+        highContrast=p.highContrast;light=!p.highContrast&&!p.dark;glass=p.glass;
         charcoal=p.canvas;slate=p.field;mist=p.text;silver=p.muted;seafoam=p.accent;ink=p.accentText;
         amber=p.important;salmon=p.danger;border=p.edge;divider=p.divider;disabled=p.disabledText;
         // In high contrast a chip is an outline, so its text stays readable.
@@ -135,6 +137,12 @@ struct NotchWindow::Impl {
     HWND cover=nullptr,strip=nullptr;
     RECT stripAt{};
     bool tuckTimer=false,alerting=false,wasTucked=false; // wasTucked: what the windows last showed
+    // Stepping aside and coming back, the closed notch slides through the top edge: how much of it shows, how far
+    // above its place it is, and whether it went out of sight to step aside.
+    Slide slide;
+    double slideStart=0,slideShown=1;
+    bool sliding=false,slidAway=false;
+    int slideShift=0;
     UINT stripPress=0; // the button pressed on the strip, until it is released
     std::vector<HWINEVENTHOOK> coverHooks;
     HMONITOR monitor=nullptr;
@@ -199,7 +207,7 @@ struct NotchWindow::Impl {
 
     explicit Impl(NotchHost& owner):host(owner){shell.update();}
     ~Impl() {
-        ui::Motion::shared().stop(this);releaseSurface();hookCovers(false);
+        ui::Motion::shared().stop(this);ui::Motion::shared().stop(&slide);releaseSurface();hookCovers(false);
         for(HWND part:{content,backdrop,strip})if(part&&dropTarget)RevokeDragDrop(part);
         if(strip){SetWindowLongPtrW(strip,GWLP_USERDATA,0);DestroyWindow(strip);}
         if(dropTarget)dropTarget->Release();
@@ -230,7 +238,11 @@ struct NotchWindow::Impl {
         alpha=value;applyAlpha();
     }
     double opacity() const {return seeThrough?seeThroughOpacity:1;}
-    void applyAlpha() {SetLayeredWindowAttributes(content,0,static_cast<BYTE>(std::lround(alpha*opacity()*255)),LWA_ALPHA);}
+    // The glass theme: Windows blurs the screen behind the backdrop, the backdrop shades it lightly with neutral gray,
+    // and the interior lets the canvas color through, so only text, fields and buttons cover the glass.
+    bool blurred=false,shaped=false; // Windows blurs behind the backdrop, and the backdrop is cut to the notch's shape
+    SIZE blurSize{0,0}; // the backdrop's size when the blur last began
+    void applyAlpha() {SetLayeredWindowAttributes(content,blurred?shell.charcoal:0,static_cast<BYTE>(std::lround(alpha*opacity()*255)),blurred?LWA_ALPHA|LWA_COLORKEY:LWA_ALPHA);}
     int px(double value) const {return static_cast<int>(std::lround(value*dpi/96));}
     int shoulder() const {return capsule?0:view==View::Closed&&targetHeight<60?11:14;}
     int radius() const {return view==View::Closed?19:ui::compact::bottomRadius;}
@@ -409,10 +421,22 @@ struct NotchWindow::Impl {
     void apply() {
         if(!content)return;
         wasTucked=tucked();
-        if(!shown()||wasTucked){stopWatching();ShowWindow(content,SW_HIDE);ShowWindow(backdrop,SW_HIDE);appliedRegion={};return;}
+        if(!shown()){stopSlide();slidAway=false;hideParts();return;}
+        if(wasTucked) {
+            if(sliding&&slide.to==0)return; // already on its way
+            if(IsWindowVisible(backdrop)&&ui::motionEnabled()){startSlide(false);return;}
+            stopSlide();hideParts();slidAway=true;return;
+        }
+        if(slidAway||(sliding&&slide.to==0)) { // back from stepping aside
+            bool fromOutOfSight=slidAway;slidAway=false;
+            if(ui::motionEnabled()&&view==View::Closed) {
+                if(fromOutOfSight){slideShown=0;slideShift=-static_cast<int>(Slide::offset(0,slideWay()));}
+                startSlide(true);
+            } else stopSlide();
+        }
         int fullWidth=px(contentWidth),fullHeight=px(std::max<double>(height,targetHeight));
         RECT now{};GetWindowRect(content,&now);
-        RECT next{anchorX-fullWidth/2,anchorY,anchorX-fullWidth/2+fullWidth,anchorY+fullHeight};
+        RECT next{anchorX-fullWidth/2,anchorY+slideShift,anchorX-fullWidth/2+fullWidth,anchorY+slideShift+fullHeight};
         // The interior clips slightly inside the smooth edge that the backdrop draws.
         int inset=px(4),w=px(width),h=px(height),left=(fullWidth-w)/2+inset,corner=std::max(2,2*(px(radius())-inset));
         RECT shape{left,capsule?inset:-corner,left+w-2*inset+1,h-inset+1};
@@ -426,11 +450,30 @@ struct NotchWindow::Impl {
         }
         if(!growing)drawBackdrop();
     }
+    void hideParts() {stopWatching();ShowWindow(content,SW_HIDE);ShowWindow(backdrop,SW_HIDE);appliedRegion={};}
+    // The closed notch slides all the way above the top edge of the screen.
+    int slideWay() const {return std::max(1,anchorY+px(height)+px(2));}
+    void startSlide(bool in) {
+        slide=Slide{slideShown,in?1.0:0.0};slideStart=ui::motionTime();sliding=true;
+        ui::Motion::shared().run(&slide,[this]{return slideStep();});
+    }
+    bool slideStep() {
+        double elapsed=ui::motionTime()-slideStart;
+        slideShown=slide.shown(elapsed);slideShift=-static_cast<int>(Slide::offset(slideShown,slideWay()));
+        for(HWND part:{backdrop,content}){RECT r{};GetWindowRect(part,&r);SetWindowPos(part,nullptr,r.left,anchorY+slideShift,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);}
+        if(!slide.done(elapsed))return true;
+        sliding=false;
+        if(slide.to==0){slideShown=1;slideShift=0;hideParts();slidAway=true;}
+        return false;
+    }
+    void stopSlide() {ui::Motion::shared().stop(&slide);sliding=false;slideShown=1;slideShift=0;}
     void drawBackdrop() {
         if(tucked())return;
+        if(shell.glass!=blurred){blurred=ui::blurBehind(backdrop,shell.glass)&&shell.glass;applyAlpha();}
         float s=static_cast<float>(px(shoulder()));
         int w=px(width)+2*static_cast<int>(s),h=px(height);
         if(!ensureSurface(w,h))return;
+        HRGN cut=nullptr; // the notch's shape, while Windows blurs behind it
         {
             using namespace Gdiplus;
             GdiFlush();
@@ -439,7 +482,13 @@ struct NotchWindow::Impl {
             Graphics graphics(&picture);graphics.SetSmoothingMode(SmoothingModeAntiAlias);graphics.SetPixelOffsetMode(PixelOffsetModeHalf);
             float r=static_cast<float>(px(radius()));
             GraphicsPath path;outline(path,static_cast<float>(w),static_cast<float>(h),s,r,capsule);
-            SolidBrush fill(ui::color(shell.charcoal));graphics.FillPath(&fill,&path);
+            SolidBrush fill(blurred?Color(glassShade,0,0,0):ui::color(shell.charcoal));graphics.FillPath(&fill,&path);
+            if(blurred) { // a sheen over the upper part, and light along the rim, brighter at the top
+                LinearGradientBrush sheen(PointF(0,-1),PointF(0,h*.45f+1),Color(shell.light?70:28,255,255,255),Color(0,255,255,255));
+                graphics.SetClip(&path);graphics.FillRectangle(&sheen,0.f,0.f,static_cast<REAL>(w),h*.45f);graphics.ResetClip();
+                LinearGradientBrush light(PointF(0,-1),PointF(0,static_cast<REAL>(h+1)),Color(shell.light?170:110,255,255,255),Color(shell.light?50:18,255,255,255));
+                Pen rim(&light,static_cast<float>(std::max(1,px(1))));rim.SetAlignment(PenAlignmentInset);graphics.DrawPath(&rim,&path);
+            }
             if(shell.highContrast||shell.light){Pen edge(ui::color(shell.border),static_cast<float>(px(shell.light?1:2)));edge.SetAlignment(PenAlignmentInset);graphics.DrawPath(&edge,&path);}
             double progress=currentProgress();
             if(progress>=0&&!animating()) {
@@ -451,9 +500,16 @@ struct NotchWindow::Impl {
                 auto done=portion(points,progress);
                 if(done.size()>1)graphics.DrawLines(&bright,done.data(),static_cast<INT>(done.size()));
             }
+            if(blurred){Region shape(&path);cut=shape.GetHRGN(&graphics);}
         }
-        POINT at{anchorX-w/2,anchorY},origin{0,0};SIZE size{w,h};BLENDFUNCTION blend{AC_SRC_OVER,0,static_cast<BYTE>(std::lround(opacity()*255)),AC_SRC_ALPHA};
+        POINT at{anchorX-w/2,anchorY+slideShift},origin{0,0};SIZE size{w,h};BLENDFUNCTION blend{AC_SRC_OVER,0,static_cast<BYTE>(std::lround(opacity()*255)),AC_SRC_ALPHA};
         UpdateLayeredWindow(backdrop,nullptr,&at,&size,surface,&origin,0,&blend,ULW_ALPHA);
+        // Windows blurs everything inside the window's region, so while it blurs the region is the notch's shape.
+        // The blur keeps the size the window had when it began, so it begins again whenever the notch changes size.
+        if(cut){
+            if(blurSize.cx!=w||blurSize.cy!=h){ui::blurBehind(backdrop,false);ui::blurBehind(backdrop,true);blurSize=size;}
+            if(SetWindowRgn(backdrop,cut,FALSE))shaped=true;else DeleteObject(cut);
+        } else if(shaped){SetWindowRgn(backdrop,nullptr,FALSE);shaped=false;blurSize=SIZE{0,0};}
         if(!IsWindowVisible(backdrop))ShowWindow(backdrop,SW_SHOWNOACTIVATE);
     }
     double currentProgress() const {

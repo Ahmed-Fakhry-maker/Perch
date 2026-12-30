@@ -7,14 +7,35 @@
 #include <uxtheme.h>
 
 namespace dayapp { namespace ui {
-// 0 follows Windows, 1 is light, 2 is dark. Set once from the saved settings.
+// 0 follows Windows, 1 is light, 2 is dark, 3 is glass. Set once from the saved settings.
 inline int& appearance() { static int choice = 0; return choice; }
+// Glass is clear: the notch and the dock let the blurred screen through without coloring it, with dark
+// theme's light text on top. Where Windows cannot blur, glass is the dark theme.
+inline bool glassTheme() { return appearance() == 3; }
 inline bool darkTheme() {
-    if (appearance()) return appearance() == 2;
+    if (appearance()) return appearance() != 1;
     DWORD light = 1, size = sizeof(light);
     RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
         L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
     return light == 0;
+}
+// Windows' "Transparency effects" setting, on unless it was turned off.
+inline bool transparencyEffects() {
+    DWORD on = 1, size = sizeof(on);
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"EnableTransparency", RRF_RT_REG_DWORD, nullptr, &on, &size);
+    return on != 0;
+}
+// Asks Windows to blur what is behind a window, inside its region. The call is not in the SDK, so it is
+// looked up; false where it is missing or refused.
+inline bool blurBehind(HWND window, bool on) {
+    struct Accent { int state, flags; DWORD color; int animation; };
+    struct Data { int attribute; void* data; SIZE_T size; };
+    using Set = BOOL(WINAPI*)(HWND, Data*);
+    static const Set set = reinterpret_cast<Set>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute")));
+    if (!set) return false;
+    Accent accent{on ? 3 : 0, 0, 0, 0}; // ACCENT_ENABLE_BLURBEHIND, or ACCENT_DISABLED
+    Data data{19, &accent, sizeof(accent)}; // WCA_ACCENT_POLICY
+    return set(window, &data) != FALSE;
 }
 // Every color in Perch: the notch, its tools, the cards and the dock all read this one table.
 // The values are those of the "Perch compact" design. High contrast replaces them with system colors.
@@ -30,13 +51,20 @@ struct Palette {
     // The cards at the lower right, the dock and the message sheets.
     COLORREF surface = RGB(0xFF,0xFF,0xFF), line = RGB(0xD6,0xDF,0xDD), hover = RGB(0xE6,0xEC,0xEA);
     COLORREF rail = RGB(0x10,0x17,0x19), railText = RGB(0xF4,0xF7,0xF6), railMuted = RGB(0xAA,0xB8,0xB8);
-    bool highContrast = false, dark = false;
+    // glass: the glass theme shows, because it was chosen, Windows' transparency effects are on and high contrast is off.
+    // The canvas then moves one step to a color nothing else uses, and the notch lets exactly that color through.
+    bool highContrast = false, dark = false, glass = false;
     void update() {
         *this = Palette{};
         HIGHCONTRASTW settings{}; settings.cbSize = sizeof(settings);
         highContrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(settings), &settings, 0)
             && (settings.dwFlags & HCF_HIGHCONTRASTON);
         if (highContrast) useSystem(); else if (darkTheme()) useDark();
+        glass = !highContrast && glassTheme() && transparencyEffects();
+        if (glass) { // quieter text is brighter on glass, which may sit over a white window
+            canvas = RGB(GetRValue(canvas), GetGValue(canvas), GetBValue(canvas) + 1);
+            muted = RGB(0xD5,0xDE,0xDE);
+        }
     }
     void useDark() {
         dark = true;

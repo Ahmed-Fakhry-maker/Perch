@@ -97,7 +97,8 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
           dataDirectory(std::move(directory)),
           extras(*this,dataDirectory,prayers,ExtrasOptions{appOptions.controlSystem,appOptions.network}),
           general(L"Perch.GeneralSettings",L"General",3,{
-              {SettingItem::Option,AppearanceBase+2,Icon::Dark,L"Dark"},{SettingItem::Option,AppearanceBase+1,Icon::Light,L"Light"},{SettingItem::Option,AppearanceBase,Icon::MatchWindows,L"Match Windows"},
+              {SettingItem::Option,AppearanceBase+2,Icon::Dark,L"Dark"},{SettingItem::Option,AppearanceBase+1,Icon::Light,L"Light"},
+              {SettingItem::Option,AppearanceBase+3,Icon::Glass,L"Glass"},{SettingItem::Option,AppearanceBase,Icon::MatchWindows,L"Match Windows"},
               {SettingItem::Toggle,ToggleStartup,Icon::Startup,L"Start with Windows",appOptions.installed?L"":L"Not for portable copies"},
               {SettingItem::Choice,FeatureShortcut,Icon::Keyboard,L"Quick capture shortcut",L"Captures a task from any app",shortcutNames()},
               {SettingItem::Danger,ExitWindow,Icon::Exit,L"Exit Perch"}},[this]{return settingStates();},[this](int id,int choice){changeSetting(general,id,choice);}),
@@ -331,7 +332,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             NotchFeature f;f.id=id;f.icon=static_cast<int>(icon);f.category=place;f.name=name;f.words=words;f.state=std::move(state);return f;
         };
         auto onOff=[](bool on){return std::wstring(on?L"On":L"Off");};
-        static const wchar_t* looks[]={L"Matches Windows",L"Light theme",L"Dark theme"};
+        static const wchar_t* looks[]={L"Matches Windows",L"Light theme",L"Dark theme",L"Glass theme"};
         const std::wstring current=L"Current";
         auto now=GetTickCount64();
         bool focusing=focusTimer.active(),timing=stopwatch.running();
@@ -363,6 +364,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             entry(OpenDataFolder,Icon::Folder,Place::Settings,L"Open data folder",L"files backups location مجلد"),
             entry(AppearanceBase+2,Icon::Dark,Place::Settings,L"Dark theme",L"night mode appearance داكن",settings.appearance==2?current:L""),
             entry(AppearanceBase+1,Icon::Light,Place::Settings,L"Light theme",L"day mode appearance فاتح",settings.appearance==1?current:L""),
+            entry(AppearanceBase+3,Icon::Glass,Place::Settings,L"Glass theme",L"clear transparent blur frosted see-through acrylic mode appearance زجاج شفاف",settings.appearance==3?current:L""),
             entry(AppearanceBase,Icon::MatchWindows,Place::Settings,L"Match Windows theme",L"system automatic mode appearance",settings.appearance==0?current:L""),
             entry(FeatureShortcut,Icon::Keyboard,Place::Settings,L"Quick capture shortcut",L"hotkey global keyboard اختصار",captureShortcuts()[settings.shortcut].name),
             entry(ToggleAdhan,Icon::Adhan,Place::Settings,L"Prayer time reminders",L"adhan azan turn off on disable mute silence deactivate تذكير الصلاة اذان ايقاف",onOff(prayers.adhanOn())),
@@ -409,7 +411,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     SettingsWindow::States settingStates() {
         SettingsWindow::States all;
         for(auto& f:notchFeatures()){auto& s=all[f.id];s.on=isOn(f);s.enabled=f.state!=L"No battery";}
-        for(int i=0;i<3;++i)all[AppearanceBase+i].on=settings.appearance==i;
+        for(int i=0;i<4;++i)all[AppearanceBase+i].on=settings.appearance==i;
         all[ToggleNotch].on=settings.notch;all[ToggleStartup].enabled=options.installed;
         all[FeatureShortcut].choice=settings.shortcut;
         all[ReminderLead].choice=prayers.reminderLead();all[ReminderLead].enabled=prayers.adhanOn();
@@ -780,8 +782,11 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         case ToggleNotchAside:
             settings.notchAside=!settings.notchAside;settings.save();notch.refresh();
             notice(settings.notchAside?L"The notch steps aside while a window covers it. Rest the pointer at the top edge to bring it back.":L"The notch stays above every window.");break;
-        case AppearanceBase:case AppearanceBase+1:case AppearanceBase+2:
-            settings.appearance=choice-AppearanceBase;settings.save();applyAppearance();break;
+        case AppearanceBase:case AppearanceBase+1:case AppearanceBase+2:case AppearanceBase+3:
+            settings.appearance=choice-AppearanceBase;settings.save();applyAppearance();
+            if(settings.appearance==3&&!(transparencyEffects()&&!highContrast()))
+                notice(L"Glass shows once Windows' transparency effects are on and high contrast is off. Until then it looks like the dark theme.");
+            break;
         case ToggleStartup:{
             auto executable=currentExecutable();bool on=!startup.enabled(executable);startup.set(on,executable);
             notice(on?L"Perch will start with Windows.":L"Perch will no longer start with Windows.");break;}
