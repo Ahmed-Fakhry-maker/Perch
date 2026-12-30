@@ -34,7 +34,7 @@
 **Good to know**
 
 - **The GitHub repository is already public.** Both older Adhan recordings were removed from its history on 14 December 2026. GitHub still serves them to anyone who has the exact address of an old commit, until GitHub Support clears its copies. Versions of Perch before the current recording no longer build from the history.
-- The Adhan now included in Perch, by Aaqib Azeez, is CC0 on Wikimedia Commons: no credit is required and commercial use is allowed. The recording before it (CC BY-NC-ND 3.0, credit required, non-commercial only) is still in the Git history.
+- The Adhan now included in Perch is Sheikh Ali Ahmed Mulla's, from the Grand Mosque in Makkah. No licence was found for it, and it is included without one by the owner's decision (30 December 2026). The rights holder could ask for it to be removed. The CC0 recording by Aaqib Azeez that it replaced is in the Git history.
 - When the version changes, update it at the bottom of both pages. `tools/verify-website.py` fails until they match. The app's own number is in `resources/app.rc`, `resources/app.manifest`, `settings_window.cpp` and `window.cpp`.
 
 ## Goal
@@ -178,7 +178,7 @@ These are estimates.
 **Before publishing:**
 
 - [x] A GitHub repository for Perch. It must be public for public downloads.
-- [x] The Adhan recording replaced with a CC0 one, so no permission or credit is needed.
+- [x] The Adhan recording replaced with Sheikh Ali Ahmed Mulla's, without a licence (owner's decision).
 - [x] The old recordings removed from the public Git history.
 - [ ] GitHub Support asked to clear its stored copies of the old commits.
 - [x] Your Google sign-in, for Firebase.
