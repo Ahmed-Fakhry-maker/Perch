@@ -88,6 +88,7 @@ void locations() {
     expect(findCities(L"Medina").at(0).country=="SA","Alternate city spelling");
     auto cairo=findCities(L"  cAiRo  ").at(0);
     expect(cairo.name==L"Cairo, Egypt"&&cairo.zone==L"Egypt Standard Time","Cairo search");
+    expect(findCities(L"Grytviken").at(0).zone==L"UTC-02","The last time zone in the city list");
     expect(Preference{cairo}.settings().method==Egyptian,"Egyptian default");
     auto london=findCities(L"London");
     expect(london.size()>=2&&london[0].country=="GB"&&london[1].country=="CA","Disambiguate cities");

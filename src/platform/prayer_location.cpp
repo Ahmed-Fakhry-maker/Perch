@@ -4,13 +4,37 @@
 namespace dayapp { namespace prayer {
 namespace {
 // Only materialize the displayed results. The full city index stays in the
-// executable's read-only resource mapping, ordered by population.
+// executable's read-only resource mapping, ordered by population. Its first line
+// names each Windows time zone once; a city row ends with its zone's number.
+struct CityList { const char* zones; const char* rows; const char* end; };
+const CityList& cityList() {
+    static const CityList list=[] {
+        auto resource=FindResourceW(nullptr,MAKEINTRESOURCEW(2),RT_RCDATA);
+        auto begin=static_cast<const char*>(LockResource(LoadResource(nullptr,resource)));
+        if(!begin)throw std::runtime_error("The offline city list could not be loaded.");
+        auto end=begin+SizeofResource(nullptr,resource);
+        auto zones=static_cast<const char*>(std::memchr(begin,'\n',end-begin));
+        if(!zones)throw std::runtime_error("Invalid city data.");
+        return CityList{begin,zones+1,end};
+    }();
+    return list;
+}
+std::string zoneName(int number) {
+    auto& list=cityList();
+    auto zone=list.zones,stop=list.rows-1;
+    for(int i=0;i<number;++i) {
+        zone=std::find(zone,stop,'\t');
+        if(zone==stop)throw std::runtime_error("Invalid city data.");
+        ++zone;
+    }
+    auto next=std::find(zone,stop,'\t');
+    if(number<0||zone==next)throw std::runtime_error("Invalid city data.");
+    return std::string(zone,next);
+}
 template<class Match>
 void scan(Match match) {
-    auto resource=FindResourceW(nullptr,MAKEINTRESOURCEW(2),RT_RCDATA);
-    auto row=static_cast<const char*>(LockResource(LoadResource(nullptr,resource)));
-    if(!row)throw std::runtime_error("The offline city list could not be loaded.");
-    auto end=row+SizeofResource(nullptr,resource);
+    auto& list=cityList();
+    auto row=list.rows,end=list.end;
     while(row<end) {
         auto line=static_cast<const char*>(std::memchr(row,'\n',end-row));
         if(!line)break;
@@ -22,16 +46,15 @@ void scan(Match match) {
 City parse(const char* row,const char* end) {
     std::istringstream fields(std::string(row,end));
     City city;
-    std::string name,zone;
+    std::string name;
+    int zone=-1;
     fields>>city.id;
     fields.get();
     std::getline(fields,name,'\t');
-    fields>>city.country>>city.latitude>>city.longitude;
-    fields.get();
-    std::getline(fields,zone,'\r');
-    if(!fields||name.empty()||zone.empty())throw std::runtime_error("Invalid city data.");
+    fields>>city.country>>city.latitude>>city.longitude>>zone;
+    if(!fields||name.empty())throw std::runtime_error("Invalid city data.");
     city.name=fromUtf8(name);
-    city.zone=fromUtf8(zone);
+    city.zone=fromUtf8(zoneName(zone));
     return city;
 }
 }

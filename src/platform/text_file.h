@@ -1,7 +1,6 @@
 #pragma once
 #include "windows_util.h"
 #include <cstdio>
-#include <vector>
 
 namespace dayapp {
 // Small UTF-8 files in the data folder. A missing file reads as empty. Writing goes through a
@@ -28,15 +27,5 @@ inline void writeTextFile(const std::wstring& path, const std::wstring& text) {
         DeleteFileW(temporary.c_str());
         throw std::runtime_error("Could not save. Check free space and try again.");
     }
-}
-// Splits text into lines without their line breaks. Empty lines are kept.
-inline std::vector<std::wstring> textLines(const std::wstring& text) {
-    std::vector<std::wstring> lines; std::wstring line;
-    for (wchar_t c : text) {
-        if (c == L'\n') { if (!line.empty() && line.back() == L'\r') line.pop_back(); lines.push_back(line); line.clear(); }
-        else line += c;
-    }
-    if (!line.empty()) { if (line.back() == L'\r') line.pop_back(); lines.push_back(line); }
-    return lines;
 }
 }

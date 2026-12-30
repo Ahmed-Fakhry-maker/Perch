@@ -44,17 +44,21 @@ names = {"12451089": "Obour (El Obour)", "104515": "Makkah (Mecca)",
          "109223": "Madinah (Medina)", "1277333": "Bengaluru (Bangalore)"}
 counts = Counter((row[2], row[8]) for row in cities)
 regional_counts = Counter((row[2], row[8], row[10]) for row in cities)
+# The first line names each Windows time zone once; a city row ends with its zone's number on that line.
+rows, zone_numbers = [], {}
+for row in sorted(cities, key=lambda r: (-int(r[14]), int(r[0]))):
+    code = row[8]
+    label = names.get(row[0], row[2])
+    if counts[row[2], code] > 1 or code in ("US", "CA", "AU"):
+        region = regions.get(code + "." + row[10])
+        if region and region != label:
+            label += ", " + region
+    label += ", " + countries[code]
+    if regional_counts[row[2], code, row[10]] > 1:
+        label += f" ({float(row[4]):.3f}, {float(row[5]):.3f})"
+    zone = zone_numbers.setdefault(zones[aliases.get(row[17], row[17])], len(zone_numbers))
+    rows.append("\t".join([row[0], label, code, row[4], row[5], str(zone)]) + "\n")
 with (root / "resources" / "prayer-cities.tsv").open("w", encoding="utf-8", newline="\n") as output:
-    for row in sorted(cities, key=lambda r: (-int(r[14]), int(r[0]))):
-        code = row[8]
-        label = names.get(row[0], row[2])
-        if counts[row[2], code] > 1 or code in ("US", "CA", "AU"):
-            region = regions.get(code + "." + row[10])
-            if region and region != label:
-                label += ", " + region
-        label += ", " + countries[code]
-        if regional_counts[row[2], code, row[10]] > 1:
-            label += f" ({float(row[4]):.3f}, {float(row[5]):.3f})"
-        zone = zones[aliases.get(row[17], row[17])]
-        output.write("\t".join([row[0], label, code, row[4], row[5], zone]) + "\n")
+    output.write("\t".join(zone_numbers) + "\n")
+    output.writelines(rows)
 print(f"Generated {len(cities)} cities")

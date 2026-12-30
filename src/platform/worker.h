@@ -38,11 +38,6 @@ public:
         { std::lock_guard<std::mutex> lock(mutex_); if (closed_) return; jobs_.push_back(std::move(job)); }
         wake_.notify_one();
     }
-    // Replaces jobs not yet started, so a slider sends only its latest position.
-    void replace(std::function<void()> job) {
-        { std::lock_guard<std::mutex> lock(mutex_); if (closed_) return; jobs_.clear(); jobs_.push_back(std::move(job)); }
-        wake_.notify_one();
-    }
     // Drops waiting jobs, runs last on the thread (to release what was made there), then ends it.
     void shutdown(std::function<void()> last) {
         {

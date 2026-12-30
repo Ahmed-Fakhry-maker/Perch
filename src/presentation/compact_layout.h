@@ -13,7 +13,7 @@ constexpr int rowHeight = 44, rowStep = rowHeight + gap;           // setting ca
 constexpr int headerButton = 36, headerButtonStep = 40, headerIcon = 20;
 constexpr int tabTop = 2, tabHeight = 32, tabPadding = 12, tabGap = 2;
 constexpr int categoryText = 34, categoryGap = 4, categoryStart = 38; // a tab with an 18 px icon at x 10
-constexpr int toolTitle = 44, trackWidth = 4, trackHeight = 92, trackX = 714;
+constexpr int toolTitle = 44, trackWidth = 4, trackHeight = 92;
 constexpr int cardRadius = 14, rowRadius = 12, partRadius = 10;
 
 // Where the notch's rows sit. Everything inside is `inset` from the sides.
@@ -55,7 +55,6 @@ inline Tabs tabs(const std::vector<int>& textWidths, int x, int available, int s
 
 // Content that does not fit goes on further pages of the same height.
 inline int pages(int count, int perPage) { return count <= 0 ? 1 : (count + std::max(1, perPage) - 1) / std::max(1, perPage); }
-inline int clampPage(int page, int count, int perPage) { return std::max(0, std::min(page, pages(count, perPage) - 1)); }
 // The thumb inside a track of `length`: its size shows the share in view, and never gets too small to see.
 inline Span thumb(int length, int total, int page, int position) {
     if (total <= page || page <= 0) return {0, length};

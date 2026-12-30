@@ -24,16 +24,6 @@ void worker() {
     }
     expect(order == std::vector<int>({0, 1, 2, 3, 4}), "in the order they were posted");
     {
-        Worker w; Signal gate, done; std::atomic<int> ran{0};
-        w.post([&] { gate.wait(); });
-        w.post([&] { ran += 1; });
-        w.post([&] { ran += 10; });
-        w.replace([&] { ran += 100; });
-        w.post([&] { done.set(); });
-        gate.set();
-        expect(done.wait() && ran == 100, "A replacement drops the jobs not yet started");
-    }
-    {
         Worker w; Signal gate, started; std::atomic<int> dropped{0}; std::atomic<DWORD> jobThread{0}, lastThread{0};
         HRESULT apartment = E_FAIL;
         w.post([&] {

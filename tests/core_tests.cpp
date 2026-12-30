@@ -61,7 +61,6 @@ int main() {
             expect(watch.elapsed(12500)==2000,"Resume excludes paused duration");
             watch.lap(12500);
             expect(watch.lapTime(1)==766 && watch.splits()[1]==2000,"Laps exclude pauses and splits remain cumulative");
-            expect(watch.currentLap(12600)==100,"Current lap starts after last split");
             expect(watch.elapsed(12000+3ULL*86400000)==1500+3ULL*86400000,"Timing survives multiple days without daily wrapping");
             expect(stopwatchTime(3723456)==L"01:02:03.45","Stopwatch displays hours, minutes, seconds and centiseconds");
             expect(stopwatchTime(360000000)==L"100:00:00.00","Stopwatch hours do not wrap at 24 or 100");

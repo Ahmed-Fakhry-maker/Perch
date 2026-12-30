@@ -63,7 +63,6 @@ void tabRows() {
 }
 void paging() {
     expect(compact::pages(0, 3) == 1 && compact::pages(3, 3) == 1 && compact::pages(4, 3) == 2 && compact::pages(5, 0) == 5, "page counts");
-    expect(compact::clampPage(5, 4, 3) == 1 && compact::clampPage(-1, 4, 3) == 0, "pages stay in range");
     auto all = compact::thumb(92, 3, 3, 0);
     expect(all.x == 0 && all.width == 92, "a full thumb when everything shows");
     for (int total : {4, 9, 40, 5000}) {

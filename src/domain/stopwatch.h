@@ -32,9 +32,6 @@ public:
     std::uint64_t lapTime(std::size_t index) const {
         return splits_.at(index) - (index ? splits_[index-1] : 0);
     }
-    std::uint64_t currentLap(std::uint64_t now) const {
-        return elapsed(now) - (splits_.empty() ? 0 : splits_.back());
-    }
 };
 inline std::wstring stopwatchTime(std::uint64_t milliseconds) {
     std::wostringstream text;
