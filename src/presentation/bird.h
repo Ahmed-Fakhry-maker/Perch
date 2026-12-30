@@ -5,12 +5,20 @@ namespace dayapp {
 // Perch's bird, drawn from its first logo, as a small companion on the closed notch. Each mood echoes
 // something the notch already shows, so the bird is never the only sign of anything.
 enum class BirdMood { Off, Perched, Asleep, Listening, Alert, Cheering };
+// The bird sits on the closed notch, or on the dock. Dragged from one to the other, it asks for these features.
+enum BirdMove { birdToDock = 1702, birdToNotch = 1703 };
+// Where a dragged bird lands, by the height the pointer let go at: the dock in the lowest third of the screen,
+// the notch in the highest, and nowhere new in between.
+inline int birdLanding(long y, long top, long bottom) {
+    long third = (bottom - top) / 3;
+    return y >= bottom - third ? birdToDock : y < top + third ? birdToNotch : 0;
+}
 
 // Draws the bird facing right in a size x size box at (x, y), in pixels, on its perch.
-inline void drawBird(HDC dc, float x, float y, float size, BirdMood mood, COLORREF body, COLORREF ink, COLORREF perch) {
+inline void drawBird(Gdiplus::Graphics& g, float x, float y, float size, BirdMood mood, COLORREF body, COLORREF ink, COLORREF perch) {
     using namespace Gdiplus;
     if (mood == BirdMood::Off) return;
-    Graphics g(dc);
+    GraphicsState saved = g.Save();
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetPixelOffsetMode(PixelOffsetModeHalf);
     Pen rail(ui::color(perch), size * .06f); rail.SetStartCap(LineCapRound); rail.SetEndCap(LineCapRound);
@@ -57,5 +65,11 @@ inline void drawBird(HDC dc, float x, float y, float size, BirdMood mood, COLORR
         g.DrawLine(&stem, .225f * size, .14f * size, .225f * size, -.04f * size);
         g.DrawLine(&stem, .225f * size, -.04f * size, .31f * size, .01f * size);
     }
+    g.Restore(saved);
+}
+inline void drawBird(HDC dc, float x, float y, float size, BirdMood mood, COLORREF body, COLORREF ink, COLORREF perch) {
+    if (mood == BirdMood::Off) return;
+    Gdiplus::Graphics g(dc);
+    drawBird(g, x, y, size, mood, body, ink, perch);
 }
 }

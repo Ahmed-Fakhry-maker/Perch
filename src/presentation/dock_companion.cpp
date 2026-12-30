@@ -67,6 +67,7 @@ public:
         if (taskbar_->restore(before)) context_.store.set(L"TaskbarRestore", 0);
         else restorePending_ = true; // kept, so the next start puts it back too
     }
+    void seen(const NotchSnapshot& s) override { if (dock_) dock_->bird(s.dockBird); }
     void tick() override { if (restorePending_ && !(state_.dock && state_.taskbar)) restoreTaskbar(); }
     void showDock(bool on) {
         if (on && !dock_) {
@@ -79,6 +80,8 @@ public:
                 if (model_.move(from, to)) context_.store.set(L"DockPinned", model_.saved());
             };
             actions.settings = [this] { showPanel(); };
+            actions.exit = [this] { context_.host.extrasExit(); };
+            actions.bird = [this](int move) { context_.host.extrasRun(move); };
             actions.taskbarCreated = [this] { if (state_.dock && state_.taskbar) hideTaskbar(); }; // Explorer started again
             dock_.reset(new DockWindow(*list_, model_, state_.options, actions));
         }

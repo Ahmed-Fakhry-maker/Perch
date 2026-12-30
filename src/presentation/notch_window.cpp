@@ -1,5 +1,6 @@
 #include "notch_window.h"
 #include "bird.h"
+#include "bird_drag.h"
 #include "theme.h"
 #include "logo.h"
 #include "motion.h"
@@ -31,7 +32,7 @@ enum Id { Main=3001, MiniAdd, Close, ShowTasks, Entry=3006, EntryAdd, Undo=3009,
           MediaInfo=3035, MediaPrevious, MediaToggle, MediaNext, OpenSearch,
           Check=3050, Title=3060, Star=3070, Activity=3080, Tile=3100, Result=3120, CategoryTab=3130, ListTab=3140, ToolTab=3150, MoreResults=3160,
           ToolButton=3170, ListTrack=3180 };
-enum Timer { Feedback=2, RowDone, Parse, Notice, Pointer, Tuck };
+enum Timer { Feedback=2, RowDone, Parse, Notice, Pointer, Tuck, HoverLeave };
 constexpr double seeThroughOpacity=.15;
 constexpr int closedLimit=388; // the closed notch never gets wider
 // The task view: what you type and two shortcuts on the left, three tasks on the right.
@@ -123,6 +124,10 @@ struct NotchWindow::Impl {
     HWND lastFocus=nullptr; // the control that had the keyboard when the notch was last left
     int privacy=0;          // NotchSnapshot::Privacy: who is using the microphone or camera
     int bird=0; // BirdMood, at the left of the closed notch
+    // The bird dragged down to the dock: pressed on it, moved far enough to be a drag, and where the press began.
+    bool birdPress=false,birdDragging=false;
+    POINT birdAt{};
+    BirdDrag birdDrag;
     bool markless=false; // drawing the closed notch with the bird in place of Perch's mark
     bool lyrics=false; // the closed notch shows the lyric being sung
     HFONT normal=nullptr,smallFont=nullptr,smallStrong=nullptr,strong=nullptr;
@@ -137,6 +142,10 @@ struct NotchWindow::Impl {
     HWND cover=nullptr,strip=nullptr;
     RECT stripAt{};
     bool tuckTimer=false,alerting=false,wasTucked=false; // wasTucked: what the windows last showed
+    // Open on hover: when the pointer came to rest on the closed notch, whether hovering opened it, and when the pointer left.
+    static constexpr std::uint64_t hoverDelay=350,hoverLeaveDelay=450;
+    std::uint64_t hoverSince=0,hoverAway=0;
+    bool hoverOpened=false;
     // Stepping aside and coming back, the closed notch slides through the top edge: how much of it shows, how far
     // above its place it is, and whether it went out of sight to step aside.
     Slide slide;
@@ -1556,7 +1565,7 @@ struct NotchWindow::Impl {
             glyph(kind,id==MediaToggle?18:15,c);break;}
         case Main: {
             int left=12;
-            if(bird&&view==View::Closed) {
+            if(bird&&view==View::Closed&&!birdDragging) {
                 drawBird(dc,static_cast<float>(px(10)),static_cast<float>(px((targetHeight-24)/2.)),static_cast<float>(px(24)),static_cast<BirdMood>(bird),shell.seafoam,shell.ink,shell.seafoam);
                 left+=birdWidth();
             }
@@ -1611,6 +1620,22 @@ struct NotchWindow::Impl {
         if(message==WM_ERASEBKGND)return 1;
         // In the closed notch the media buttons work without taking the keyboard from the app in use.
         int id=GetDlgCtrlID(hwnd);
+        // The bird on the closed notch can be dragged down to the dock. A press that does not move is a click as before.
+        if(id==Main&&(self->birdPress||(self->view==View::Closed&&self->bird))) {
+            POINT p{GET_X_LPARAM(l),GET_Y_LPARAM(l)};
+            if(message==WM_LBUTTONDOWN&&!self->birdPress&&p.x<self->px(38)){self->birdPress=true;self->birdDragging=false;self->birdAt=p;SetCapture(hwnd);return 0;}
+            if(self->birdPress) {
+                if(message==WM_MOUSEMOVE) {
+                    if(!self->birdDragging&&(std::abs(p.x-self->birdAt.x)>GetSystemMetrics(SM_CXDRAG)||std::abs(p.y-self->birdAt.y)>GetSystemMetrics(SM_CYDRAG))) {
+                        self->birdDragging=true;self->birdDrag.begin(static_cast<BirdMood>(self->bird),self->dpi);InvalidateRect(hwnd,nullptr,FALSE);
+                    }
+                    if(self->birdDragging){POINT at{};GetCursorPos(&at);self->birdDrag.follow(at);}
+                    return 0;
+                }
+                if(message==WM_LBUTTONUP){self->endBirdDrag(hwnd,true);return 0;}
+                if(message==WM_CAPTURECHANGED){self->endBirdDrag(hwnd,false);return 0;}
+            }
+        }
         if(self->view==View::Closed&&id>=MediaPrevious&&id<=MediaNext) {
             if(message==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
             if(message==WM_LBUTTONDOWN||message==WM_LBUTTONDBLCLK){SetCapture(hwnd);SendMessageW(hwnd,BM_SETSTATE,TRUE,0);return 0;}
@@ -1677,6 +1702,7 @@ struct NotchWindow::Impl {
             else if(w==Feedback){KillTimer(content,Feedback);tick();}
             else if(w==Pointer)followPointer();
             else if(w==Tuck)checkTuck();
+            else if(w==HoverLeave)checkHoverLeave();
             else if(w==Notice) {
                 KillTimer(content,Notice);
                 if(!message.empty()&&view!=View::Closed){message.clear();messageIsError=false;resizeForView(true);}
@@ -1810,7 +1836,46 @@ struct NotchWindow::Impl {
         // The low bit catches a tap that ended between two checks.
         bool pressed=(GetAsyncKeyState(VK_CONTROL)&0x8001)!=0;
         setSeeThrough(peek.update(over,pressed));
-        if(!over)stopWatching();
+        if(!over){hoverSince=0;stopWatching();return;}
+        // "Open on hover": a pointer that rests on the closed notch opens it. Ctrl, a held button or a drop does not.
+        if(!host.notchOpensOnHover()||pressed||dropHover||(GetAsyncKeyState(VK_LBUTTON)&0x8000)){hoverSince=0;return;}
+        auto now=GetTickCount64();
+        if(!hoverSince)hoverSince=now;
+        else if(now-hoverSince>=hoverDelay) {
+            hoverSince=0;stopWatching();
+            openCompact();
+            if(view!=View::Closed){hoverOpened=true;hoverAway=0;SetTimer(content,HoverLeave,80,nullptr);}
+        }
+    }
+    // A notch opened by hovering closes a moment after the pointer leaves, unless it was used: clicked, or typed in.
+    void checkHoverLeave() {
+        if(!hoverOpened||view==View::Closed){endHover();return;}
+        POINT p{};GetCursorPos(&p);
+        RECT r{};GetWindowRect(content,&r);InflateRect(&r,px(12),px(12));
+        bool inside=PtInRect(&r,p)!=FALSE;
+        if((inside&&(GetAsyncKeyState(VK_LBUTTON)&0x8001))||GetWindowTextLengthW(entry)>0){endHover();return;} // in use: it stays, as after a click
+        if(inside){hoverAway=0;return;}
+        auto now=GetTickCount64();
+        if(!hoverAway)hoverAway=now;
+        else if(now-hoverAway>=hoverLeaveDelay){endHover();collapse(true);}
+    }
+    void endBirdDrag(HWND button,bool drop) {
+        if(!birdPress)return;
+        bool dragged=birdDragging;
+        birdPress=birdDragging=false; // before letting go of the pointer, which reports a change of capture
+        birdDrag.end();
+        if(GetCapture()==button)ReleaseCapture();
+        InvalidateRect(button,nullptr,FALSE);
+        if(!drop)return;
+        if(!dragged){PostMessageW(content,WM_COMMAND,MAKEWPARAM(Main,BN_CLICKED),reinterpret_cast<LPARAM>(button));return;}
+        POINT at{};GetCursorPos(&at);
+        MONITORINFO info{};info.cbSize=sizeof(info);
+        if(GetMonitorInfoW(MonitorFromPoint(at,MONITOR_DEFAULTTONEAREST),&info)&&birdLanding(at.y,info.rcMonitor.top,info.rcMonitor.bottom)==birdToDock)
+            host.notchRun(birdToDock,POINT{});
+    }
+    void endHover() {
+        if(hoverOpened)KillTimer(content,HoverLeave);
+        hoverOpened=false;hoverAway=0;
     }
     void stopWatching() {
         if(watching){KillTimer(content,Pointer);watching=false;}

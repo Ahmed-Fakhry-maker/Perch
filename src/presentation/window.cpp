@@ -31,7 +31,7 @@ using namespace ui;
 enum Feature { About = 104, OpenStopwatch = 303, OpenPower = 305, OpenLocalCalendar, OpenPrayer, ComposeTask, OpenShelf,
                ToggleNotch = 501, ToggleNotchPrayer, ToggleStartup, BackupCommand, ImportCommand, ExportCommand, OpenDataFolder, QuickCapture,
                OpenNotch, ExitWindow, FeatureFocus, FeatureAppearance, FeatureSettings, FeatureUndo, FeatureShortcut, ToggleAdhan = 517, ToggleNotchMedia, ToggleNotchFollow,
-               AppearanceBase = 540, ListBase = 560, OpenNotchSettings = 580, OpenReminderSettings, OpenDataSettings, ReminderLead, ToggleKahf, ToggleNotchAside };
+               AppearanceBase = 540, ListBase = 560, OpenNotchSettings = 580, OpenReminderSettings, OpenDataSettings, ReminderLead, ToggleKahf, ToggleNotchAside, ToggleNotchHover };
 constexpr UINT hideNotchCommand = 6503; // posted, because hiding destroys the card that was clicked
 int extra(ExtraSetting setting) { return static_cast<int>(setting); }
 bool isOn(const NotchFeature& feature) { return feature.state == L"On" || feature.state == L"Shown in Ramadan"; }
@@ -106,6 +106,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
               {SettingItem::Toggle,ToggleNotch,Icon::Window,L"Stay on screen",L"When off, the Perch icon near the clock opens the notch"},
               {SettingItem::Toggle,ToggleNotchFollow,Icon::FollowScreen,L"Follow screen",L"Moves the notch to the screen you are using"},
               {SettingItem::Toggle,ToggleNotchAside,Icon::NotchAside,L"Hide behind windows",L"Steps aside while a window covers it. Rest the pointer at the top edge to bring it back"},
+              {SettingItem::Toggle,ToggleNotchHover,Icon::NotchHover,L"Open on hover",L"Rest the pointer on the closed notch to open it. It closes when the pointer leaves"},
               {SettingItem::Toggle,ToggleNotchMedia,Icon::NotchMedia,L"Now playing",L"The music or video that plays, with its controls"},
               {SettingItem::Toggle,extra(ExtraSetting::LyricsInNotch),Icon::NotchLyrics,L"Lyrics",L"The line being sung"},
               {SettingItem::Toggle,ToggleNotchPrayer,Icon::NotchPrayer,L"Next prayer",L"The next prayer and the time left"},
@@ -123,7 +124,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
               {SettingItem::Toggle,extra(ExtraSetting::Downloads),Icon::Download,L"Finished downloads",L"A card with ways to open the file, find it or keep it on the shelf"},
               {SettingItem::Toggle,extra(ExtraSetting::BatteryWarnings),Icon::Battery,L"Low battery",L"At 20% and at 10%"}},[this]{return settingStates();},[this](int id,int choice){changeSetting(reminderSettings,id,choice);}),
           dataSettings(L"Perch.DataSettings",L"Your data",2,{
-              {SettingItem::Card,BackupCommand,Icon::Save,L"Back up tasks",L"Saves a copy where you choose. Perch also keeps a daily copy by itself."},
+              {SettingItem::Card,BackupCommand,Icon::Save,L"Back up tasks",L"Saves your tasks and settings where you choose. Perch also keeps a daily copy of your tasks."},
               {SettingItem::Card,OpenDataFolder,Icon::Folder,L"Open data folder"},{SettingItem::Card,ImportCommand,Icon::Import,L"Import tasks",L"From a Perch or Tandone file. Nothing here is replaced."},
               {SettingItem::Card,ExportCommand,Icon::Table,L"Export to a spreadsheet"}},[this]{return settingStates();},[this](int id,int choice){changeSetting(dataSettings,id,choice);}),
           about(dataDirectory) { appearance()=settings.appearance; themeMenusNow(); shelf.load(dataDirectory); }
@@ -373,12 +374,13 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
             entry(ToggleNotchMedia,Icon::NotchMedia,Place::Settings,L"What's playing in the notch",L"media video audio music song time now playing فيديو صوت موسيقى",onOff(settings.notchMedia)),
             entry(ToggleNotchFollow,Icon::FollowScreen,Place::Settings,L"Notch follows your screen",L"monitor display multiple screens move second شاشة",onOff(settings.notchFollow)),
             entry(ToggleNotchAside,Icon::NotchAside,Place::Settings,L"Notch steps aside for windows",L"hide behind maximized full screen cover tabs title bar auto hide تكبير اخفاء تلقائي",onOff(settings.notchAside)),
+            entry(ToggleNotchHover,Icon::NotchHover,Place::Settings,L"Open the notch on hover",L"hover pointer mouse rest open automatically hot corner تمرير فتح",onOff(settings.notchHover)),
             entry(ToggleStartup,Icon::Startup,Place::Settings,L"Start with Windows",L"startup sign in boot login تشغيل",options.installed?onOff(startup.enabled(currentExecutable())):L"Not for portable copies"),
             entry(ToggleNotch,settings.notch?Icon::NotchHide:Icon::Window,Place::Settings,settings.notch?L"Hide the notch":L"Keep the notch visible",L"show notch turn off اخفاء"),
             entry(ExitWindow,Icon::Exit,Place::Settings,L"Exit Perch",L"quit close stop خروج")};
         extras.features(list);
         for(auto& f:list) { // how many of the settings on these screens are on
-            if(f.id==OpenNotchSettings)f.state=dayapp::number((settings.notch?1:0)+countOn(list,{ToggleNotchFollow,ToggleNotchAside,ToggleNotchMedia,ToggleNotchPrayer,extra(ExtraSetting::LyricsInNotch),extra(ExtraSetting::Ramadan),
+            if(f.id==OpenNotchSettings)f.state=dayapp::number((settings.notch?1:0)+countOn(list,{ToggleNotchFollow,ToggleNotchAside,ToggleNotchHover,ToggleNotchMedia,ToggleNotchPrayer,extra(ExtraSetting::LyricsInNotch),extra(ExtraSetting::Ramadan),
                 extra(ExtraSetting::WeatherInNotch),extra(ExtraSetting::SystemInNotch),extra(ExtraSetting::Bird),extra(ExtraSetting::PrivacyDot)}))+L" on";
             else if(f.id==OpenReminderSettings)f.state=dayapp::number(countOn(list,{ToggleAdhan,ToggleKahf,extra(ExtraSetting::Water),extra(ExtraSetting::Downloads),extra(ExtraSetting::BatteryWarnings)}))+L" on";
         }
@@ -589,6 +591,8 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     CardStack& extrasCards() override {return cards;}
     void extrasChanged() override {notch.refresh();}
     void extrasShelve(const std::vector<std::wstring>& paths) override {notchShelve(paths);}
+    void extrasExit() override {notchExit();}
+    void extrasRun(int id) override {extras.run(id,POINT{});}
     void notchMedia(MediaCommand command) override {
         if(!options.readMedia)return;
         media.send(command);mediaClock.keep(GetTickCount64());
@@ -602,6 +606,7 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     }
     bool notchFollowsScreen() override {return settings.notchFollow;}
     bool notchStepsAside() override {return settings.notchAside;}
+    bool notchOpensOnHover() override {return settings.notchHover;}
     FocusTimer& notchFocus() override {return focusTimer;}
     void notchFocusTask(TaskId id,const std::wstring& title) override {openFocus(id,title);}
     FocusDay focusDay() {
@@ -716,6 +721,12 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     void importFrom(const std::wstring& source) {
         int added=repository.importTasks(source);refresh();
         notice(added?L"Copied "+dayapp::number(added)+(added==1?L" task.":L" tasks."):L"Every task in that file is already here.");
+        std::wstring saved=settingsBesideBackup(source);
+        if(GetFileAttributesW(saved.c_str())==INVALID_FILE_ATTRIBUTES)return;
+        if(!ui::confirmMessage(window,L"Perch",L"Bring back its settings too?",
+            L"Its theme, notch choices and dock programs replace the ones you have now, the next time Perch starts. A copy of your settings today is kept.",L"Bring them back"))return;
+        if(CopyFileW(saved.c_str(),waitingSettings(dataDirectory).c_str(),FALSE))notice(L"Your saved settings come back the next time Perch starts.");
+        else notice(L"Those settings could not be copied. Check that your data folder is writable.",true);
     }
     bool chooseFile(bool save,const wchar_t* title,const wchar_t* filter,const wchar_t* extension,std::wstring& path) {
         std::vector<wchar_t> buffer(32768);
@@ -730,7 +741,10 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
     void backupData() {
         std::wstring path=L"Perch backup "+localDate()+L".db";
         if(!chooseFile(true,L"Back up tasks",L"Task database (*.db)\0*.db\0",L"db",path))return;
-        repository.backup(path);backedUp=civil::gregorianDay(civilDate(localTaskTime(currentTime())));notice(L"Backup saved to "+path);
+        repository.backup(path);backedUp=civil::gregorianDay(civilDate(localTaskTime(currentTime())));
+        // The settings go beside it: the theme, the notch's choices, the dock's programs and their order.
+        bool withSettings=CopyFileW((dataDirectory+L"\\settings.ini").c_str(),settingsBesideBackup(path).c_str(),FALSE)!=FALSE;
+        notice(L"Backup saved to "+path+(withSettings?L", with your settings beside it.":L""));
     }
     void importData() {
         std::wstring path;
@@ -779,6 +793,9 @@ struct MainWindow::Impl : NotchHost, ExtrasHost {
         case ToggleNotchFollow:
             settings.notchFollow=!settings.notchFollow;settings.save();
             notice(settings.notchFollow?L"The notch moves to the screen you are using.":L"The notch stays on this screen.");break;
+        case ToggleNotchHover:
+            settings.notchHover=!settings.notchHover;settings.save();
+            notice(settings.notchHover?L"Rest the pointer on the closed notch to open it. It closes when the pointer leaves.":L"The notch opens when you click it.");break;
         case ToggleNotchAside:
             settings.notchAside=!settings.notchAside;settings.save();notch.refresh();
             notice(settings.notchAside?L"The notch steps aside while a window covers it. Rest the pointer at the top edge to bring it back.":L"The notch stays above every window.");break;

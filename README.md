@@ -46,6 +46,8 @@ Collapsed, it never shows a task title. It shows one thing at a time, in this or
 
 **Hide behind windows.** To have the notch step aside instead, turn on **Hide behind windows** in **Settings > Notch**. While a window covers the closed notch, such as a maximized browser, the notch hides. Rest the pointer at the top edge of the screen, where the notch was, to bring it back; it hides again a moment after the pointer leaves. A click on that edge goes to the tab or title bar underneath. The notch also comes back by itself for a few seconds when a task is due, a timer ends or a shutdown is a minute away, and opening it with a shortcut works as usual.
 
+**Open on hover.** Turn on **Open on hover** in **Settings > Notch** to open the closed notch by resting the pointer on it for a moment. It closes again when the pointer leaves, unless you clicked or typed in it.
+
 The notch also stays above other always-on-top windows, such as a picture-in-picture video, but never above menus, tooltips or the taskbar. With several screens, the closed notch moves to the top of the screen you are working on. Turn that off with **Follow screen** in **Settings > Notch**.
 
 **File shelf.** Drag files or folders from Explorer, a browser's downloads or another app onto the notch. It confirms **Added to the shelf**; click it to see them. Choose **Files > Shelf** any time. From there, drag files out into any app, or open them, show them in their folder or remove them. The shelf only remembers where each file is: it never copies or moves it, and forgets files that are deleted. It holds 40 files and is saved in `shelf.txt` in the data folder.
@@ -141,8 +143,8 @@ Each one has a tile in its category. You can also search for its name, such as `
 - **Share** files from the shelf through Windows.
 - **Weather**, *off at first*. Now, today and the next two days for your prayer city.
 - **Lyrics**, *off at first*. The line being sung replaces the song's title in the closed notch.
-- **Perch bird**, *off at first*. Perch's bird sits at the left of the closed notch. It sleeps at night, listens to music and cheers when you finish a task. It only repeats what the notch already says.
-- **Dock**, *off at first*. Your programs at the bottom of the screen, with previews of their windows. Drag a kept program to change its place. When it steps aside, rest the pointer on the bottom edge of the screen to bring it back. It can also hide the Windows taskbar while it shows. Perch puts the taskbar back when the dock goes or Perch closes, even unexpectedly.
+- **Perch bird**, *off at first*. Perch's bird sits at the left of the closed notch. It sleeps at night, listens to music and cheers when you finish a task. It only repeats what the notch already says. Turn on **Sit on the dock** in its settings, or drag it down to the dock, to have it perch there instead; drag it up to bring it back.
+- **Dock**, *off at first*. Your programs at the bottom of the screen, with previews of their windows. Drag a kept program to change its place. Turn the mouse wheel over a program to go through its windows. Right-click an empty part of the dock for its settings or to exit. When it steps aside, rest the pointer on the bottom edge of the screen to bring it back. It can also hide the Windows taskbar while it shows. Perch puts the taskbar back when the dock goes or Perch closes, even unexpectedly.
 
 ## Closing and exiting
 
@@ -150,7 +152,7 @@ Reminders, timers and power schedules carry on while the notch is closed or hidd
 
 ## Your data
 
-Everything stays in `%LOCALAPPDATA%\Perch`, or in `data` beside a portable copy. **Settings > Your data** can back up, import and export your tasks to a spreadsheet. Perch also keeps a copy of the database before any upgrade changes it.
+Everything stays in `%LOCALAPPDATA%\Perch`, or in `data` beside a portable copy. **Settings > Your data** can back up, import and export your tasks to a spreadsheet. A backup keeps your settings beside it, such as the theme and the dock's programs, and importing it offers to bring them back the next time Perch starts. Perch also keeps a copy of the database before any upgrade changes it.
 
 Once a day, Perch saves a copy in the `backups` folder there and keeps the last seven. If the task file is ever damaged, Perch offers to restore the newest good copy and keeps the damaged file beside it.
 

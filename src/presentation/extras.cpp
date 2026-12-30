@@ -66,7 +66,10 @@ void Extras::tick() {
         try { part->tick(); } catch (const std::exception& error) { impl_->context.host.extrasNotice(fromUtf8(error.what()), true); }
     }
 }
-void Extras::snapshot(NotchSnapshot& snapshot) { for (auto& part : impl_->parts) part->snapshot(snapshot); }
+void Extras::snapshot(NotchSnapshot& snapshot) {
+    for (auto& part : impl_->parts) part->snapshot(snapshot);
+    for (auto& part : impl_->parts) part->seen(snapshot);
+}
 bool Extras::translate(MSG& message) {
     for (auto& part : impl_->parts) if (part->translate(message)) return true;
     return false;

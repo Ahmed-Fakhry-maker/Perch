@@ -48,6 +48,7 @@ public:
     virtual bool open(int id) { return run(id); } // a click on what it shows in the notch
     virtual void tick() {}
     virtual void snapshot(NotchSnapshot& snapshot) { (void)snapshot; }
+    virtual void seen(const NotchSnapshot& snapshot) { (void)snapshot; } // once every companion has added to it
     virtual bool translate(MSG& message) { (void)message; return false; }
     virtual bool message(UINT message, WPARAM w, LPARAM l, LRESULT& result) { (void)message; (void)w; (void)l; (void)result; return false; }
     virtual std::vector<std::wstring> running() const { return {}; }

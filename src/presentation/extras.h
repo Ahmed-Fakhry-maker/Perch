@@ -19,6 +19,8 @@ struct ExtrasHost {
     virtual CardStack& extrasCards() = 0;
     virtual void extrasChanged() = 0;                                  // the notch has something new to show
     virtual void extrasShelve(const std::vector<std::wstring>& paths) = 0; // puts files on the file shelf
+    virtual void extrasExit() {}                                       // asks first when something is running or unsaved
+    virtual void extrasRun(int id) { (void)id; }                       // one feature, as if chosen in the notch
 };
 struct ExtrasOptions {
     // Tests never change volume, brightness, radios or the taskbar, keep the PC awake, read the

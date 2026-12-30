@@ -2,6 +2,7 @@
 #include "responsive_layout.h"
 #include "theme.h"
 #include "motion.h"
+#include "bird.h"
 #include <dwmapi.h>
 #include <windowsx.h>
 #include <algorithm>
@@ -15,11 +16,11 @@ constexpr int iconSize = 40, bigIcon = 46, gap = 10, pad = 12, barHeight = 60, h
 constexpr int previewWidth = 220, pictureHeight = 130, titleHeight = 28, previewPad = 10, previewGap = 8, mostPreviews = 4;
 // The notch's colors, so the dock looks like part of it.
 struct Colors {
-    COLORREF bar, raised, text, muted, accent, edge;
+    COLORREF bar, raised, text, muted, accent, edge, ink;
     bool contrast = false, dark = false, glass = false;
     Colors() {
         ui::Palette p; p.update();
-        bar = p.canvas; raised = p.field; text = p.text; muted = p.muted; accent = p.accent; edge = p.edge; contrast = p.highContrast; dark = p.dark; glass = p.glass;
+        bar = p.canvas; raised = p.field; text = p.text; muted = p.muted; accent = p.accent; edge = p.edge; ink = p.accentText; contrast = p.highContrast; dark = p.dark; glass = p.glass;
     }
 };
 Gdiplus::Color argb(COLORREF c, BYTE alpha = 255) { return Gdiplus::Color(alpha, GetRValue(c), GetGValue(c), GetBValue(c)); }
@@ -179,6 +180,12 @@ void DockWindow::draw() {
             glassRim(g, left + .5f + line, top + .5f + line, barWidth - 1 - 2 * line, height - 1.f - 2 * line, radius - line, c.dark, line);
         }
         Pen edge(look.glass ? Color(c.dark ? 110 : 45, 0, 0, 0) : argb(c.edge, c.contrast ? 255 : 120), line); g.DrawPath(&edge, &bar);
+        birdBox_ = RECT{};
+        if (bird_) { // on the bar's top edge, at its left end: its perch is the bar
+            float size = static_cast<float>(px(28)), bx = left + px(14), by = top - size * .92f + px(1);
+            birdBox_ = {static_cast<LONG>(bx), static_cast<LONG>(by - px(4)), static_cast<LONG>(bx + size + .5f), static_cast<LONG>(top + px(3))};
+            if (!birdDragging_) drawBird(g, bx, by, size, static_cast<BirdMood>(bird_), c.accent, c.ink, c.accent);
+        }
         FontFamily family(L"Segoe UI");
         Font letter(&family, static_cast<REAL>(px(18)), FontStyleBold, UnitPixel), name(&family, static_cast<REAL>(px(12)), FontStyleRegular, UnitPixel);
         StringFormat centered; centered.SetAlignment(StringAlignmentCenter); centered.SetLineAlignment(StringAlignmentCenter);
@@ -240,6 +247,10 @@ void DockWindow::draw() {
         if (tagBox.right > tagBox.left) {
             HRGN tag = CreateRoundRectRgn(tagBox.left, tagBox.top, tagBox.right + 1, tagBox.bottom + 1, px(16), px(16));
             CombineRgn(shape, shape, tag, RGN_OR); DeleteObject(tag);
+        }
+        if (birdBox_.right > birdBox_.left) {
+            HRGN perch = CreateRectRgn(birdBox_.left, birdBox_.top, birdBox_.right, birdBox_.bottom);
+            CombineRgn(shape, shape, perch, RGN_OR); DeleteObject(perch);
         }
         if (!SetWindowRgn(window_, shape, FALSE)) DeleteObject(shape);
         shaped_ = true;
@@ -358,7 +369,7 @@ void DockWindow::poll() {
     bool atEdge = onBottomEdge(cursor.x, cursor.y, screen);
     if (!atEdge) edgeSince_ = 0; else if (!edgeSince_) edgeSince_ = now;
     bool nearby = calledBack(atEdge, cursor.x, bar.left, bar.right, px(60), atEdge ? static_cast<unsigned long>(now - edgeSince_) : 0) ||
-                (revealed_ && PtInRect(&bar, cursor)) || (previewing && PtInRect(&shown, cursor));
+                (revealed_ && PtInRect(&bar, cursor)) || (previewing && PtInRect(&shown, cursor)) || birdPress_; // a dragged bird keeps the dock
     if (nearby) touchedAt_ = now;
     bool blocked = false, fullscreen = false;
     HWND front = reinterpret_cast<HWND>(list_.foreground());
@@ -389,8 +400,55 @@ void DockWindow::click(int index) {
     }
     refresh();
 }
+void DockWindow::bird(int mood) {
+    if (mood == bird_) return;
+    bird_ = mood;
+    if (!bird_) endBirdDrag(false);
+    if (revealed_) draw();
+}
+// Let go in the highest third of the screen, the bird flies back to the notch. Anywhere else it stays.
+void DockWindow::endBirdDrag(bool drop) {
+    if (!birdPress_) return;
+    bool dragged = birdDragging_;
+    birdPress_ = birdDragging_ = false; // before letting go of the pointer, which reports a change of capture
+    birdDrag_.end();
+    if (GetCapture() == window_) ReleaseCapture();
+    if (drop && dragged) {
+        POINT at{}; GetCursorPos(&at);
+        auto monitor = primary();
+        if (birdLanding(at.y, monitor.rcMonitor.top, monitor.rcMonitor.bottom) == birdToNotch && actions_.bird) actions_.bird(birdToNotch);
+    }
+    if (revealed_) draw();
+}
+// The dock's empty part: its settings, and Exit, as the notch offers on a right-click.
+void DockWindow::emptyMenu() {
+    closePreview();
+    HMENU m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING, IdSettings, L"Dock settings");
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, IdExit, L"Exit Perch");
+    POINT at{}; GetCursorPos(&at);
+    SetForegroundWindow(window_);
+    int chosen = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_CENTERALIGN | TPM_NONOTIFY, at.x, at.y, 0, window_, nullptr);
+    PostMessageW(window_, WM_NULL, 0, 0);
+    DestroyMenu(m);
+    if (chosen == IdSettings && actions_.settings) actions_.settings();
+    else if (chosen == IdExit && actions_.exit) actions_.exit();
+}
+void DockWindow::turn(int index, int delta) {
+    if (index < 0 || index >= static_cast<int>(model_.items().size())) { wheel_ = 0; return; }
+    wheel_ += delta;
+    bool moved = false;
+    while (std::abs(wheel_) >= WHEEL_DELTA) {
+        int step = wheel_ < 0 ? 1 : -1; wheel_ += step * WHEEL_DELTA;
+        const auto& windows = model_.items()[index].windows;
+        if (windows.empty()) break;
+        if (auto next = nextWindow(windows, list_.foreground(), step)) { list_.activate(next); moved = true; }
+    }
+    if (moved) { closePreview(); refresh(); }
+}
 void DockWindow::menu(int index) {
-    if (index < 0 || index >= static_cast<int>(model_.items().size())) return;
+    if (index < 0 || index >= static_cast<int>(model_.items().size())) { emptyMenu(); return; }
     DockItem item = model_.items()[index]; // a copy: the list may change while the menu is open
     closePreview();
     HMENU m = CreatePopupMenu();
@@ -528,6 +586,13 @@ LRESULT DockWindow::dockMessage(UINT message, WPARAM w, LPARAM l) {
     case WM_MOUSEMOVE: {
         if (!tracking_) { TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, window_, 0}; tracking_ = TrackMouseEvent(&track) != FALSE; }
         POINT p{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+        if (birdPress_) { // the bird follows the pointer once it moves far enough to be a drag
+            if (!birdDragging_ && (std::abs(p.x - birdAt_.x) > GetSystemMetrics(SM_CXDRAG) || std::abs(p.y - birdAt_.y) > GetSystemMetrics(SM_CYDRAG))) {
+                birdDragging_ = true; closePreview(); birdDrag_.begin(static_cast<BirdMood>(bird_), dpi_); draw();
+            }
+            if (birdDragging_) { POINT at{}; GetCursorPos(&at); birdDrag_.follow(at); }
+            return 0;
+        }
         if (pressed_ >= 0 && (w & MK_LBUTTON)) drag(p);
         if (dragging_) return 0;
         int now = hit(p);
@@ -541,18 +606,27 @@ LRESULT DockWindow::dockMessage(UINT message, WPARAM w, LPARAM l) {
     }
     case WM_MOUSELEAVE: tracking_ = false; KillTimer(window_, Hover); if (hover_ >= 0 && !dragging_) { hover_ = -1; draw(); } return 0;
     case WM_LBUTTONDOWN:
+        if (bird_ && PtInRect(&birdBox_, POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)})) {
+            birdPress_ = true; birdAt_ = POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}; SetCapture(window_); return 0;
+        }
         pressAt_ = POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
         pressed_ = hit(pressAt_);
         if (pressed_ >= 0 && pressed_ < kept()) SetCapture(window_); // the drag goes on when the pointer leaves the dock
         return 0;
     case WM_LBUTTONUP: {
+        if (birdPress_) { endBirdDrag(true); return 0; }
         if (dragging_) { endDrag(true); return 0; }
         if (GetCapture() == window_) ReleaseCapture();
         int at = hit(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}); if (at >= 0 && at == pressed_) click(at); pressed_ = -1; return 0;
     }
-    case WM_CAPTURECHANGED: if (reinterpret_cast<HWND>(l) != window_) endDrag(false); return 0; // another window took the pointer: nothing moves
+    case WM_CAPTURECHANGED: if (reinterpret_cast<HWND>(l) != window_) { endDrag(false); endBirdDrag(false); } return 0; // another window took the pointer: nothing moves
     case WM_MBUTTONUP: { int at = hit(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}); if (at >= 0) { list_.launch(model_.items()[at].path); refresh(); } return 0; }
     case WM_RBUTTONUP: menu(hit(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)})); return 0;
+    case WM_MOUSEWHEEL: { // a program's windows, one after another
+        POINT at{GET_X_LPARAM(l), GET_Y_LPARAM(l)}; ScreenToClient(window_, &at);
+        turn(hit(at), GET_WHEEL_DELTA_WPARAM(w));
+        return 0;
+    }
     case WM_DPICHANGED: dpi_ = HIWORD(w); icons_.clear(); position(); if (revealed_) draw(); return 0;
     case WM_DISPLAYCHANGE: case WM_SETTINGCHANGE: position(); if (revealed_) draw(); return 0;
     }

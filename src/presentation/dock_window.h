@@ -1,6 +1,7 @@
 #pragma once
 #include "../domain/dock_model.h"
 #include "../domain/slide.h"
+#include "bird_drag.h"
 #include "../platform/window_list.h"
 #include <functional>
 #include <map>
@@ -17,6 +18,8 @@ public:
         std::function<void(const std::wstring& path, bool pin)> pin;
         std::function<void(std::size_t from, std::size_t to)> move; // a kept program to a new place
         std::function<void()> settings;      // "Dock settings" in its menu
+        std::function<void()> exit;          // "Exit Perch" in the menu of the dock's empty part
+        std::function<void(int move)> bird;  // the bird was dragged up to the notch: birdToNotch
         std::function<void()> taskbarCreated; // Explorer started again, with a new taskbar
     };
     DockWindow(WindowList& list, DockModel& model, const Options& options, Actions actions);
@@ -26,15 +29,16 @@ public:
     void show(bool on);
     bool on() const { return on_; }
     void refresh(); // reads the windows again and redraws
+    void bird(int mood); // Perch's bird at the left of the dock (BirdMood); 0 when it sits elsewhere
 private:
-    enum { Poll = 1, Hover, IdNew = 1, IdPin, IdUnpin, IdClose, IdSettings, IdLeft, IdRight, IdWindow = 100 };
+    enum { Poll = 1, Hover, IdNew = 1, IdPin, IdUnpin, IdClose, IdSettings, IdLeft, IdRight, IdExit, IdWindow = 100 };
     struct Thumb { std::uintptr_t window = 0; void* handle = nullptr; RECT cell{}, picture{}, close{}; std::wstring title; bool minimized = false; };
     WindowList& list_;
     DockModel& model_;
     const Options& options_;
     Actions actions_;
     HWND window_ = nullptr, preview_ = nullptr;
-    int dpi_ = 96, hover_ = -1, pressed_ = -1, previewItem_ = -1, thumbHover_ = -1, polls_ = 0;
+    int dpi_ = 96, hover_ = -1, pressed_ = -1, previewItem_ = -1, thumbHover_ = -1, polls_ = 0, wheel_ = 0;
     bool on_ = false, revealed_ = false, tracking_ = false, previewTracking_ = false;
     bool blurred_ = false, shaped_ = false; // Windows blurs behind the glass bar, and the window is cut to its shape
     // A kept program being dragged: the one pressed (pressed_), where it would land, and the pointer.
@@ -48,6 +52,13 @@ private:
     double slideStart_ = 0, shown_ = 0;
     bool sliding_ = false;
     int shift_ = 0, slideWay_ = 0;
+    // Perch's bird, perched on the bar, and its drag back up to the notch.
+    int bird_ = 0;
+    RECT birdBox_{};
+    bool birdPress_ = false, birdDragging_ = false;
+    POINT birdAt_{};
+    BirdDrag birdDrag_;
+    void endBirdDrag(bool drop);
     std::vector<RECT> slots_;               // each program, in the dock's own pixels
     std::map<std::wstring, std::shared_ptr<Gdiplus::Bitmap>> icons_;
     std::vector<Thumb> thumbs_;
@@ -65,6 +76,8 @@ private:
     void poll();
     void click(int item);
     void menu(int item);
+    void emptyMenu();
+    void turn(int item, int delta); // the wheel over a program
     int kept() const;            // how many of the first places are kept programs
     int landing(long x) const;   // the kept place a drag over x would land in
     void drag(POINT client);

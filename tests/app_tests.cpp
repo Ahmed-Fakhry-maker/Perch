@@ -136,11 +136,26 @@ void settingsScreens(MainWindow& application,HWND notch,const std::wstring& dire
         expect(AppSettings(old).appearance==1,"the light theme stays light");
         DeleteFileW(ini.c_str());RemoveDirectoryW(old.c_str());
     }
+    { // settings saved with a backup come back the next time Perch starts, and the replaced ones are kept
+        expect(settingsBesideBackup(L"C:\\b\\Perch backup 2026-12-30.db")==L"C:\\b\\Perch backup 2026-12-30.settings.ini"&&settingsBesideBackup(L"tasks-backup")==L"tasks-backup.settings.ini",
+            "a backup's settings sit beside it");
+        std::wstring dir=directory+L"\\restore",ini=dir+L"\\settings.ini";CreateDirectoryW(dir.c_str(),nullptr);
+        expect(!applyWaitingSettings(dir),"nothing waits at first");
+        WritePrivateProfileStringW(L"Perch",L"Theme",L"2",ini.c_str());
+        WritePrivateProfileStringW(L"Perch",L"Theme",L"1",waitingSettings(dir).c_str());
+        expect(applyWaitingSettings(dir)&&AppSettings(dir).appearance==1&&GetFileAttributesW(waitingSettings(dir).c_str())==INVALID_FILE_ATTRIBUTES,"the saved settings take their place once");
+        expect(GetPrivateProfileIntW(L"Perch",L"Theme",0,(dir+L"\\settings-before-restore.ini").c_str())==2,"and the ones replaced are kept");
+        for(auto name:{L"\\settings.ini",L"\\settings-before-restore.ini"})DeleteFileW((dir+name).c_str());
+        RemoveDirectoryW(dir.c_str());
+    }
     expect(!IsWindowEnabled(GetDlgItem(screen,503)),"a portable copy cannot start with Windows");
     click(notch,3151);pump(application,320);screen=panel(notch,L"Perch.NotchSettings");
     bool follow=AppSettings(directory).notchFollow;expect(chosen(screen,519)==follow,"a card shows its setting");
     click(screen,519);pump(application,60);expect(AppSettings(directory).notchFollow!=follow&&chosen(screen,519)!=follow&&windowText(notch)==L"Perch notch","it changes in place, without a message");
     click(screen,519);pump(application,60);expect(AppSettings(directory).notchFollow==follow,"and back");
+    expect(!AppSettings(directory).notchHover&&chosen(screen,586)==false,"the notch opens on a click unless asked");
+    click(screen,586);pump(application,60);expect(AppSettings(directory).notchHover&&chosen(screen,586),"opening on hover is a Notch setting, and it is remembered");
+    click(screen,586);pump(application,60);expect(!AppSettings(directory).notchHover,"and off again");
     click(screen,1501);pump(application,320);expect(panel(notch,L"Perch.Weather")!=nullptr,"a setting that needs the weather opens it first");
     click(notch,3003);pump(application,320);
 }
@@ -152,7 +167,7 @@ void features(MainWindow& application,SqliteRepository& repository,HWND window,H
     expect(IsWindowVisible(finder)!=FALSE,"the search opens");checkFit(notch,"search");
     const wchar_t* names[]={L"Today & overdue",L"Focus session",L"Stopwatch",L"File shelf",L"Calendar",L"Prayer times",L"Power schedule",L"New task",L"Theme",
         L"Back up tasks",L"General settings",L"Notch settings",L"Reminder settings",L"Your data",L"Low battery warnings",L"Surat Al-Kahf on Fridays",L"Microphone and camera dot",L"About & shortcuts",L"Quick capture",L"All tasks",L"Upcoming tasks",L"Important tasks",L"Completed tasks",L"Undo last change",L"Import tasks",
-        L"Export to a spreadsheet",L"Open data folder",L"Dark theme",L"Light theme",L"Match Windows theme",L"Quick capture shortcut",L"Prayer time reminders",L"Next prayer in the notch",L"What's playing in the notch",L"Notch follows your screen",L"Start with Windows",L"Hide the notch",L"Exit Perch"};
+        L"Export to a spreadsheet",L"Open data folder",L"Dark theme",L"Light theme",L"Match Windows theme",L"Quick capture shortcut",L"Prayer time reminders",L"Next prayer in the notch",L"What's playing in the notch",L"Notch follows your screen",L"Open the notch on hover",L"Start with Windows",L"Hide the notch",L"Exit Perch"};
     for(auto name:names) {
         SetWindowTextW(finder,name);
         auto message="first result for \""+toUtf8(name)+"\" is \""+toUtf8(best(notch)?windowText(best(notch)):L"nothing")+"\"";

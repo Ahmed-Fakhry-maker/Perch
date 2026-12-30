@@ -39,7 +39,7 @@ struct Canvas {
 };
 void run() {
     Canvas canvas;bool outside=false;
-    for(int kind=0;kind<=static_cast<int>(ui::Icon::Glass);++kind)for(int size:{12,14,18,22,44}) {
+    for(int kind=0;kind<=static_cast<int>(ui::Icon::BirdDock);++kind)for(int size:{12,14,18,22,44}) {
         auto name="icon "+std::to_string(kind)+" at "+std::to_string(size);
         expect(canvas.draw(static_cast<ui::Icon>(kind),size,false,outside)>=size,name+" is drawn");
         expect(!outside,name+" stays inside its square");

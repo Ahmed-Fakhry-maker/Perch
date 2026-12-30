@@ -2,6 +2,7 @@
 #include "platform/google_time.h"
 #include "platform/tray.h"
 #include "platform/taskbar.h"
+#include "platform/app_settings.h"
 #include "infrastructure/sqlite_repository.h"
 #include "presentation/window.h"
 #include "presentation/message_dialog.h"
@@ -112,6 +113,7 @@ int WINAPI WinMain(HINSTANCE instance,HINSTANCE,LPSTR arguments,int) {
             }
         }
         else {
+            dayapp::applyWaitingSettings(directory); // settings brought back from a backup, before anything reads them
             std::wstring database=directory+L"\\tasks.db";
             if(dayapp::SqliteRepository::damaged(database)&&!recoverTasks(directory,database)) {
                 if(SUCCEEDED(ole))OleUninitialize();

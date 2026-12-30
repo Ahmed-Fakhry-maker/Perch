@@ -115,6 +115,28 @@ On 24 December 2026 the published 2.0.0 installer was updated to 2.1.0 while Per
 
 Not checked: the new notch with a real mouse and keyboard over a full day, a screen narrower than 830 pixels by hand, and Narrator.
 
+## Dock gestures, hover, the bird on the dock and settings in backups
+
+Checked on 30 December 2026 on the same computer, with a copy of Perch built from the source and disposable data. Not released yet.
+
+| Suite | Covers |
+| --- | --- |
+| `dock_tests` | The wheel over a program goes through its windows in a steady order and back, and a program in the background brings its front window first |
+| `app_tests` | **Open on hover** in Settings > Notch, saved and found by search; a backup's settings file beside it; settings brought back take the place of `settings.ini` once, and the replaced ones are kept |
+| `companion_app_tests` | **Sit on the dock** in the bird's settings, remembered, with a picture of the bird on the dock |
+
+By hand, with a script moving the real pointer:
+
+- **Open on hover.** The closed notch was still closed 150 ms after the pointer came to rest on it, open by 700 ms, still open 250 ms after the pointer left, and closed by one second.
+- **The wheel over the dock.** With two Notepad windows open, each turn brought the other window to the front, and turning back returned.
+- **Right-click on the dock's empty end.** The menu had **Dock settings** and **Exit Perch**. The first opened the Dock settings in the notch; the second closed Perch.
+- **Dragging the bird.** From the closed notch, the bird followed the pointer down and landed on the dock's left end, and the notch showed Perch's mark again. Dragged from the dock to the top of the screen, it went back to the notch. Both were remembered.
+- **Settings in a backup.** **Back up tasks** saved `b.settings.ini` beside `b.db`. After switching to Light, **Import tasks** with that file asked whether to bring the settings back. After a restart the theme was Dark again, and the Light settings were in `settings-before-restore.ini`.
+
+The whole pass, A to Z, is in [Test scenario](TEST_SCENARIO.md). All 26 steps passed.
+
+Not checked: the drag with a real mouse, a touch screen or pen, several screens, and hover while a full-screen app is in front.
+
 ## Not checked
 
 - Narrator, the real Windows high contrast setting and reduced motion by hand

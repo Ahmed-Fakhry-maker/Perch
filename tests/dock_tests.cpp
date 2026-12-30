@@ -119,6 +119,13 @@ void reordering() {
            "A drag lands in the kept place nearest the pointer, never past the last");
     expect(dropPlace(std::vector<long>{40}, 400) == 0, "With one kept program it stays where it is");
 }
+void turning() {
+    std::vector<std::uintptr_t> windows{30, 10, 20}; // front to back
+    expect(nextWindow(windows, 99, 1) == 30 && nextWindow(windows, 99, -1) == 30, "Turning the wheel over a program in the background brings its front window");
+    expect(nextWindow(windows, 10, 1) == 20 && nextWindow({20, 30, 10}, 20, 1) == 30 && nextWindow({30, 20, 10}, 30, 1) == 10, "then each turn the next window, whatever came to the front");
+    expect(nextWindow(windows, 10, -1) == 30 && nextWindow(windows, 30, -1) == 20, "and turning back returns");
+    expect(nextWindow({}, 10, 1) == 0 && nextWindow({7}, 7, 1) == 7, "A program with one window keeps it, and one without has none");
+}
 void looks() {
     auto solid = dockLook(false, false);
     expect(!solid.glass && !solid.blur && solid.fill == 240, "The usual bar is nearly solid, without glass");
@@ -130,8 +137,8 @@ void looks() {
 }
 int main() {
     try {
-        rules(); grouping(); reordering(); looks(); stepping(); guard(); standIn();
-        std::cout << "PASS: " << checks << " dock checks (window rules, kept programs and their order, solid and glass looks, stepping aside and coming back, taskbar guard; stand-in windows and taskbar only).\n";
+        rules(); grouping(); reordering(); turning(); looks(); stepping(); guard(); standIn();
+        std::cout << "PASS: " << checks << " dock checks (window rules, kept programs and their order, the wheel over a program, solid and glass looks, stepping aside and coming back, taskbar guard; stand-in windows and taskbar only).\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "FAIL after " << checks << ": " << error.what() << "\n";

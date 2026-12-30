@@ -71,6 +71,18 @@ struct DockItem {
     std::vector<std::uintptr_t> windows; // in the order Windows lists them, which is front to back
     bool running() const { return !windows.empty(); }
 };
+// The window one turn of the wheel over a program brings forward. While none of its windows is in front, the
+// front one of them. After that, one after another in a steady order, so each turn reaches the next window
+// and turning back returns. step is 1 for down and -1 for up.
+inline std::uintptr_t nextWindow(const std::vector<std::uintptr_t>& frontToBack, std::uintptr_t inFront, int step) {
+    if (frontToBack.empty()) return 0;
+    std::vector<std::uintptr_t> steady = frontToBack;
+    std::sort(steady.begin(), steady.end());
+    auto at = std::find(steady.begin(), steady.end(), inFront);
+    if (at == steady.end()) return frontToBack.front();
+    long n = static_cast<long>(steady.size()), next = (static_cast<long>(at - steady.begin()) + step) % n;
+    return steady[static_cast<std::size_t>(next < 0 ? next + n : next)];
+}
 // Pinned programs first, in the order they were pinned, then the others in the order they started.
 class DockModel {
     std::vector<std::wstring> pinned_;  // paths

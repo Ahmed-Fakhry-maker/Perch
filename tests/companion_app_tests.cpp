@@ -495,6 +495,17 @@ void dockTools(Notch& n, const std::wstring& directory) {
     expect(place.bottom <= screen.rcWork.bottom && place.bottom >= screen.rcWork.bottom - 40 && middle >= -2 && middle <= 2, "at the bottom of the screen, in the middle");
     snapshot(dock, L"dock");
     checkFit(settings, "dock");
+    { // the bird can sit on the dock instead of the notch, and goes back with one switch
+        HWND bird = n.open(L"Perch bird", L"Perch.Bird");
+        expect(!IsWindowEnabled(GetDlgItem(bird, 1703)), "the dock is a place for a bird that is on");
+        press(bird, 1701); press(bird, 1703); pump(n.app, 300);
+        expect(extra(directory, L"Bird") == L"1" && extra(directory, L"BirdOnDock") == L"1" && IsWindowVisible(dock), "the bird moves to the dock, and that is remembered");
+        checkFit(bird, "bird, on the dock");
+        snapshot(dock, L"dock-bird");
+        press(bird, 1703); press(bird, 1701); pump(n.app, 100);
+        expect(extra(directory, L"BirdOnDock") == L"0" && extra(directory, L"Bird") == L"0", "and back to the notch, then off");
+        n.close();
+    }
     // The glass theme, from General settings, reaches the notch and the dock together.
     auto general = [&](const wchar_t* key) { wchar_t v[16]{}; GetPrivateProfileStringW(L"Perch", key, L"", v, 16, (directory + L"\\settings.ini").c_str()); return std::wstring(v); };
     auto clearGlass = [&] { COLORREF key = 0; BYTE alpha = 0; DWORD flags = 0; GetLayeredWindowAttributes(n.notch, &key, &alpha, &flags); return (flags & LWA_COLORKEY) != 0; };

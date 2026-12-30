@@ -12,6 +12,21 @@ inline const CaptureShortcut* captureShortcuts() {
 }
 constexpr int captureShortcutCount=5;
 
+// A backup keeps the settings beside its tasks: "Perch backup 2026-12-30.db" and "Perch backup 2026-12-30.settings.ini".
+inline std::wstring settingsBesideBackup(const std::wstring& backup) {
+    std::wstring base=backup;
+    if(base.size()>3&&_wcsicmp(base.c_str()+base.size()-3,L".db")==0)base.resize(base.size()-3);
+    return base+L".settings.ini";
+}
+// Settings brought back from a backup wait here, so the running Perch cannot write over them, and take the place
+// of settings.ini the next time Perch starts. The replaced file stays as settings-before-restore.ini.
+inline std::wstring waitingSettings(const std::wstring& directory) {return directory+L"\\settings-restore.ini";}
+inline bool applyWaitingSettings(const std::wstring& directory) {
+    std::wstring waiting=waitingSettings(directory),current=directory+L"\\settings.ini";
+    if(GetFileAttributesW(waiting.c_str())==INVALID_FILE_ATTRIBUTES)return false;
+    if(GetFileAttributesW(current.c_str())!=INVALID_FILE_ATTRIBUTES&&!CopyFileW(current.c_str(),(directory+L"\\settings-before-restore.ini").c_str(),FALSE))return false;
+    return MoveFileExW(waiting.c_str(),current.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=FALSE;
+}
 // Small interface choices, stored beside the database so portable copies keep their own.
 class AppSettings {
     std::wstring file_;
@@ -21,7 +36,7 @@ class AppSettings {
             throw std::runtime_error("Could not save this setting. Check that your data folder is writable.");
     }
 public:
-    bool notch=true,notchPrayer=false,notchMedia=true,notchFollow=true,notchAside=false;
+    bool notch=true,notchPrayer=false,notchMedia=true,notchFollow=true,notchAside=false,notchHover=false;
     int shortcut=0,appearance=2; // 0 follows Windows, 1 light, 2 dark, 3 glass
     FocusDurations focus;
     bool importOffered=false,startupOffered=false;
@@ -31,6 +46,7 @@ public:
         notchMedia=read(L"NotchMedia",1)!=0;
         notchFollow=read(L"NotchFollow",1)!=0;
         notchAside=read(L"NotchAside",0)!=0;
+        notchHover=read(L"NotchHover",0)!=0;
         shortcut=read(L"CaptureShortcut",0);
         if(shortcut<0||shortcut>=captureShortcutCount)shortcut=0;
         focus.focus=FocusDurations::clamp(read(L"FocusMinutes",25));
@@ -49,7 +65,7 @@ public:
         write(L"Theme",appearance);
         // The theme now holds the old glass switch, so the switch goes.
         WritePrivateProfileStringW(L"Perch",L"Glass",nullptr,file_.c_str());WritePrivateProfileStringW(L"Extras",L"DockGlass",nullptr,file_.c_str());
-        write(L"Notch",notch);write(L"NotchPrayer",notchPrayer);write(L"NotchMedia",notchMedia);write(L"NotchFollow",notchFollow);write(L"NotchAside",notchAside);write(L"CaptureShortcut",shortcut);
+        write(L"Notch",notch);write(L"NotchPrayer",notchPrayer);write(L"NotchMedia",notchMedia);write(L"NotchFollow",notchFollow);write(L"NotchAside",notchAside);write(L"NotchHover",notchHover);write(L"CaptureShortcut",shortcut);
         write(L"FocusMinutes",focus.focus);write(L"BreakMinutes",focus.rest);write(L"LongBreakMinutes",focus.longRest);
         write(L"ImportOffered",importOffered);write(L"StartupOffered",startupOffered);
     }

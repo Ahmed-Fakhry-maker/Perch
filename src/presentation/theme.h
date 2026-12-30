@@ -164,7 +164,7 @@ enum class Icon {
     // The tools added beside the core.
     Beads, PrayerLog, Ramadan, Hourglass, Water, Awake, Week, Gauge, NotchSystem, Battery, Speaker, MuteSound, SoundOutput, MuteMic,
     Brightness, Brighter, Dimmer, Wifi, Bluetooth, Airplane, Clipboard, KeepClipboard, Download, DownloadsFolder, Camera, Scan, ScanPicture,
-    Cloud, NotchWeather, Sunny, ClearNight, Rain, Lyrics, NotchLyrics, Bird, NotchBird, Dock, ShowDock, HideTaskbar, Glass };
+    Cloud, NotchWeather, Sunny, ClearNight, Rain, Lyrics, NotchLyrics, Bird, NotchBird, Dock, ShowDock, HideTaskbar, Glass, NotchHover, BirdDock };
 // True when the first letter belongs to a right-to-left script, such as Arabic.
 inline bool startsRightToLeft(const std::wstring& text) {
     for (wchar_t c : text) {
